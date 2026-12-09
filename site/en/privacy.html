@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DroidWindow — Privacy policy</title>
+<meta name="description" content="DroidWindow's privacy policy: what information the Windows app and the Android helper handle, what it is used for, and where it is stored. Nothing is sent to servers on the internet.">
+<link rel="canonical" href="https://droidwindow.honna-yuzuki.com/en/privacy.html">
+<meta property="og:title" content="DroidWindow — Privacy policy">
+<meta property="og:description" content="DroidWindow's privacy policy: what information the Windows app and the Android helper handle, what it is used for, and where it is stored. Nothing is sent to servers on the internet.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://droidwindow.honna-yuzuki.com/en/privacy.html">
+<link rel="alternate" hreflang="ja" href="https://droidwindow.honna-yuzuki.com/privacy.html">
+<link rel="alternate" hreflang="en" href="https://droidwindow.honna-yuzuki.com/en/privacy.html">
+<link rel="alternate" hreflang="zh" href="https://droidwindow.honna-yuzuki.com/zh/privacy.html">
+<link rel="alternate" hreflang="x-default" href="https://droidwindow.honna-yuzuki.com/en/privacy.html">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="./">DroidWindow</a>
+  <nav>
+    <a href="./">Home</a>
+    <a href="guide.html">Setup guide</a>
+    <a href="faq.html">FAQ</a>
+    <a href="privacy.html" aria-current="page">Privacy</a>
+    <a href="../privacy.html">日本語</a>
+    <a href="privacy.html" aria-current="page">English</a>
+    <a href="../zh/privacy.html">中文</a>
+  </nav>
+</div></header>
+
+<main><div class="wrap">
+  <h1>Privacy policy</h1>
+  <p>Effective: December 6, 2026　Last updated: December 7, 2026</p>
+  <p>This policy explains the information handled by the Windows app "DroidWindow" and the Android app "DroidWindow helper" (below, "the helper"). Together, the two are called "this app".</p>
+
+  <h2>Summary</h2>
+  <ul>
+    <li>This app does not send your information to servers on the internet. The developer never receives your information either.</li>
+    <li>Communication happens only between your phone and your PC (over a USB cable, or on the same network).</li>
+    <li>There are no ads, no analytics, and no collection of usage data.</li>
+  </ul>
+
+  <h2>Information this app handles</h2>
+  <table>
+    <tr><th>Information</th><th>What it's for</th><th>Where it's stored</th></tr>
+    <tr>
+      <td>Video and audio of your phone's screen</td>
+      <td>To display it in a window on your PC and play the sound from your PC</td>
+      <td>Not normally saved (it is only displayed)</td>
+    </tr>
+    <tr>
+      <td>Screenshots and recordings (only when you take them)</td>
+      <td>To save the screen (and, for recordings, the audio too) when you press Ctrl+Shift+S or choose "Record and open"</td>
+      <td>The scrcpy-launcher folder in your PC's "Pictures" and "Videos". Screenshots also go into your PC's clipboard. If you sync those folders with a service such as OneDrive, they are saved to that service as well</td>
+    </tr>
+    <tr>
+      <td>The list of apps installed on your phone, and their icons</td>
+      <td>For the screen where you choose which apps to open on your PC, and for the Start menu shortcuts</td>
+      <td>On your PC (the names of the apps you chose, and their icons)</td>
+    </tr>
+    <tr>
+      <td>Text typed or pasted on your PC</td>
+      <td>To enter it into input fields on your phone</td>
+      <td>Not saved</td>
+    </tr>
+    <tr>
+      <td>Images pasted from your PC</td>
+      <td>To paste them into input fields on your phone</td>
+      <td>A temporary folder of the helper on your phone (deleted the next time you paste an image). For pasting, they also go into your phone's clipboard (and may remain in places such as your keyboard app's clipboard history)</td>
+    </tr>
+    <tr>
+      <td>Images sent from your phone with "Copy to PC"</td>
+      <td>To put them into your PC's clipboard</td>
+      <td>Your PC's clipboard (not saved to a file). If Windows clipboard history or clipboard sync is on, they remain there as well</td>
+    </tr>
+    <tr>
+      <td>Your phone's notifications (app name, title, and body) — only when "Show phone notifications on the PC too" is turned on in the settings</td>
+      <td>To display them in your PC's notifications</td>
+      <td>Not saved. However, Windows keeps notifications in its notification history (the notification center) for a while. Notifications that the app itself marks to hide their content on the lock screen, and notifications for which you have set content to be hidden on the lock screen per app or per notification type (Android 12 and later), send only the app name (the device-wide "hide sensitive content" setting cannot be read by the helper, so it is not reflected)</td>
+    </tr>
+    <tr>
+      <td>The name (SSID) of the Wi-Fi you are currently connected to</td>
+      <td>To turn wireless debugging on only on Wi-Fi networks you have decided to trust</td>
+      <td>On your phone (only the names of trusted Wi-Fi networks)</td>
+    </tr>
+  </table>
+
+  <h2>Android permissions the helper uses</h2>
+  <table>
+    <tr><th>Permission</th><th>Why</th></tr>
+    <tr>
+      <td>Accessibility (accessibility service)</td>
+      <td>To type text sent from your PC directly into input fields, and to put images sent from your PC into your phone's clipboard and paste them into input fields. Also, to display a black cover over your phone's screen while you are using it on your PC. It never reads the contents of your screen to save or send them.</td>
+    </tr>
+    <tr>
+      <td>Location</td>
+      <td>On Android, the location permission is required to read the name of a Wi-Fi network. Your location itself (latitude and longitude) is not obtained.</td>
+    </tr>
+    <tr>
+      <td>Writing secure settings (WRITE_SECURE_SETTINGS)</td>
+      <td>To turn wireless debugging on and off according to trusted Wi-Fi networks. This permission becomes effective only when you grant it from your PC.</td>
+    </tr>
+    <tr>
+      <td>Notification access</td>
+      <td>Allowed from your PC only when "Show phone notifications on the PC too" is turned on in the PC settings (turning it off removes it from the connected phone right away). Notification contents are sent only to your PC, over the USB cable or the same network. Wireless debugging communication on Android 11 and later is encrypted, but if you are connected with the old method (adb tcpip; DroidWindow's tcpip command), it travels over the network unencrypted</td>
+    </tr>
+    <tr>
+      <td>Preventing sleep / foreground service</td>
+      <td>So that, while you are using your phone on your PC, the phone doesn't fall asleep and stop the PC window. It is released automatically when you close the PC window.</td>
+    </tr>
+  </table>
+  <p>The helper does not have the permission to connect to the internet (INTERNET).</p>
+
+  <h2>Providing information to third parties</h2>
+  <p>This app does not provide the information above to third parties.</p>
+  <p>Information about downloads and purchases from the Microsoft Store is handled by Microsoft. See Microsoft's privacy statement for details.</p>
+
+  <h2>Deleting information</h2>
+  <ul>
+    <li>PC: When you uninstall this app, the settings and icons it saved are also deleted. Screenshots and recordings are your files, so they are not deleted. If you don't need them, delete the scrcpy-launcher folders in "Pictures" and "Videos".</li>
+    <li>Phone: When you uninstall the helper, the trusted Wi-Fi settings are also deleted.</li>
+  </ul>
+
+  <h2>Changes</h2>
+  <p>When this policy changes, this page will be updated and the dates at the top revised.</p>
+
+  <h2>Contact</h2>
+  <p>For questions about this policy or this app, please use <a href="https://github.com/gonzaresu-jp/droidwindow/issues">Issues</a> on GitHub (a GitHub account is required, and what you post will be public).</p>
+</div></main>
+
+<footer class="site"><div class="wrap">
+  <a href="privacy.html">Privacy policy</a> ・ <a href="licenses.html">Licenses</a><br>
+  DroidWindow is a personal project by an individual, built on scrcpy (Genymobile), and is not affiliated with Genymobile.
+</div></footer>
+</body>
+</html>

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://droidwindow.honna-yuzuki.com/sitemap.xml

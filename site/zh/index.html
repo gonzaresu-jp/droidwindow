@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DroidWindow — 在 Windows 窗口中打开手机应用</title>
+<meta name="description" content="一款启动器，可从 Windows 开始菜单一键将 Android 手机应用打开为 PC 窗口。">
+<link rel="canonical" href="https://droidwindow.honna-yuzuki.com/zh/">
+<meta property="og:title" content="DroidWindow — 在 Windows 窗口中打开手机应用">
+<meta property="og:description" content="一款启动器，可从 Windows 开始菜单一键将 Android 手机应用打开为 PC 窗口。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://droidwindow.honna-yuzuki.com/zh/">
+<link rel="alternate" hreflang="ja" href="https://droidwindow.honna-yuzuki.com/">
+<link rel="alternate" hreflang="en" href="https://droidwindow.honna-yuzuki.com/en/">
+<link rel="alternate" hreflang="zh" href="https://droidwindow.honna-yuzuki.com/zh/">
+<link rel="alternate" hreflang="x-default" href="https://droidwindow.honna-yuzuki.com/en/">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "DroidWindow",
+  "operatingSystem": "Windows 10, Windows 11",
+  "applicationCategory": "UtilitiesApplication",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "description": "一款启动器，可从 Windows 开始菜单一键将 Android 手机应用打开为 PC 窗口。",
+  "url": "https://droidwindow.honna-yuzuki.com/zh/"
+}
+</script>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="./">DroidWindow</a>
+  <nav>
+    <a href="./" aria-current="page">首页</a>
+    <a href="guide.html">安装指南</a>
+    <a href="faq.html">常见问题</a>
+    <a href="privacy.html">隐私</a>
+    <a href="../">日本語</a>
+    <a href="../en/">English</a>
+    <a href="./" aria-current="page">中文</a>
+  </nav>
+</div></header>
+
+<main><div class="wrap">
+  <h1>在 PC 的窗口中，打开手机的应用。</h1>
+  <p class="lead">从 Windows 开始菜单一键打开 Android 手机的应用。每个应用都有自己独立的窗口，还可以用键盘输入日语。</p>
+
+  <div class="buttons">
+    <a class="button primary" href="guide.html">查看安装指南</a>
+    <a class="button" href="guide.html#download">下载</a>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <h3>每个应用一个窗口</h3>
+      <p>可以像使用其他 PC 应用一样，把 LINE、YouTube 等并排使用。而不是把手机的整个画面投射出来。</p>
+    </div>
+    <div class="card">
+      <h3>从开始菜单启动</h3>
+      <p>您选中的应用会以原来的图标排列在开始菜单中。</p>
+    </div>
+    <div class="card">
+      <h3>日语输入与粘贴</h3>
+      <p>输入使用手机的日语输入法。可以用 <kbd>半角/全角</kbd> 键切换，用 <kbd>Ctrl</kbd>+<kbd>V</kbd> 粘贴 PC 上的文字和图片。</p>
+    </div>
+    <div class="card">
+      <h3>手机照常使用</h3>
+      <p>在 PC 上打开应用期间，手机也可以像平时一样用电源键点亮或熄灭屏幕。PC 上的窗口不会停下来。</p>
+    </div>
+  </div>
+
+  <h2>需要的设备</h2>
+  <ul>
+    <li>Windows 10 / 11 的 PC</li>
+    <li>Android 11 或更高版本的手机</li>
+    <li>仅首次设置时需要一根连接手机和 PC 的 USB 数据线</li>
+  </ul>
+
+  <h2>工作原理</h2>
+  <p>PC 端的应用使用开源软件 <a href="https://github.com/Genymobile/scrcpy">scrcpy</a> 来显示手机画面。手机端则安装一个小巧的“助手”应用。助手负责协助粘贴、屏幕开关等细微操作。</p>
+  <p>通信只在手机和 PC 之间进行，不会向互联网发送任何信息（<a href="privacy.html">隐私政策</a>）。</p>
+</div></main>
+
+<footer class="site"><div class="wrap">
+  <a href="privacy.html">隐私政策</a> ・ <a href="licenses.html">许可证</a><br>
+  DroidWindow 是使用 scrcpy（Genymobile）的个人作品，与 Genymobile 无关。
+</div></footer>
+</body>
+</html>

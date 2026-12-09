@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DroidWindow — Setup guide</title>
+<meta name="description" content="A step-by-step setup guide for DroidWindow: install the PC app, reveal Developer options on your phone, connect over USB, install the helper, and open your phone's apps from the Start menu.">
+<link rel="canonical" href="https://droidwindow.honna-yuzuki.com/en/guide.html">
+<meta property="og:title" content="DroidWindow — Setup guide">
+<meta property="og:description" content="A step-by-step setup guide for DroidWindow: install the PC app, reveal Developer options on your phone, connect over USB, install the helper, and open your phone's apps from the Start menu.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://droidwindow.honna-yuzuki.com/en/guide.html">
+<link rel="alternate" hreflang="ja" href="https://droidwindow.honna-yuzuki.com/guide.html">
+<link rel="alternate" hreflang="en" href="https://droidwindow.honna-yuzuki.com/en/guide.html">
+<link rel="alternate" hreflang="zh" href="https://droidwindow.honna-yuzuki.com/zh/guide.html">
+<link rel="alternate" hreflang="x-default" href="https://droidwindow.honna-yuzuki.com/en/guide.html">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="./">DroidWindow</a>
+  <nav>
+    <a href="./">Home</a>
+    <a href="guide.html" aria-current="page">Setup guide</a>
+    <a href="faq.html">FAQ</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="../guide.html">日本語</a>
+    <a href="guide.html" aria-current="page">English</a>
+    <a href="../zh/guide.html">中文</a>
+  </nav>
+</div></header>
+
+<main><div class="wrap">
+  <h1>Setup guide</h1>
+  <p class="lead">The first time takes about 10 minutes. From the second time on, you just open apps from the Start menu.</p>
+  <p>When you start the PC app for the first time, a "Getting started" screen opens. You can follow the same order as this page, checking how far you've got as you go.</p>
+
+  <ol>
+    <li><a href="#download">Install the app on your PC</a></li>
+    <li><a href="#developer">Reveal "Developer options" on your phone</a></li>
+    <li><a href="#usb">Connect over USB and allow it</a></li>
+    <li><a href="#helper">Install the helper on your phone</a></li>
+    <li><a href="#apps">Choose which apps to open on your PC</a></li>
+    <li><a href="#wifi">(Optional) Connect over Wi-Fi</a></li>
+  </ol>
+
+  <h2 id="download">1. Install the app on your PC</h2>
+  <p>Install it from the Microsoft Store. Once installed, an icon appears at the bottom right of the taskbar (the notification area).</p>
+  <div class="buttons">
+    <span class="button" aria-disabled="true">Microsoft Store (coming soon)</span>
+  </div>
+  <p>The phone helper is included in the PC app and can be installed from your PC in step 4. If you want to install it directly on your phone, download it here.</p>
+  <div class="buttons">
+    <span class="button" aria-disabled="true">Download the helper (Android) (coming soon)</span>
+  </div>
+
+  <h2 id="developer">2. Reveal "Developer options" on your phone</h2>
+  <p>To control your phone from your PC, Android's "USB debugging" needs to be on. This setting is normally hidden.</p>
+  <ol class="steps">
+    <li>Open your phone's <b>Settings</b>, then open <b>About phone</b> (on some models this is called "Device information" or similar).</li>
+    <li>Tap <b>Build number</b> 7 times in a row. If you see "You are now a developer!", it worked.<br>
+      <small>On some models, the build number is under "Software information".</small></li>
+    <li>Go back in Settings and open <b>System</b> → <b>Developer options</b>.</li>
+    <li>Turn on <b>USB debugging</b>.</li>
+  </ol>
+  <div class="note">Developer options are the settings that let a PC control your phone. If you stop using this app, you can turn them back off.</div>
+
+  <h2 id="usb">3. Connect over USB and allow it</h2>
+  <ol class="steps">
+    <li>Connect your phone and PC with a USB cable.</li>
+    <li>When "Allow USB debugging?" appears on your phone, check <b>Always allow from this computer</b> and tap <b>Allow</b>.</li>
+    <li>Click the icon in the PC's notification area and open <b>Connection status / Helper…</b>. If your phone's model name is shown, you're connected.</li>
+  </ol>
+  <div class="note">Some cables are charge-only and can't carry data. If it won't connect, try a different cable.</div>
+
+  <h2 id="helper">4. Install the helper on your phone</h2>
+  <p>The helper is a small app in charge of the following:</p>
+  <ul>
+    <li>Pasting with <kbd>Ctrl</kbd>+<kbd>V</kbd> (works even while the phone is locked)</li>
+    <li>Keeping the PC window running even if you turn your phone's screen off while using it on your PC</li>
+    <li>Passing app icons to your PC</li>
+  </ul>
+  <ol class="steps">
+    <li>On the <b>Connection status / Helper…</b> screen, press <b>Install the helper</b>. Permission setup is done automatically.</li>
+    <li>When the helper's version and "Accessibility for paste: On" are shown, you're done.</li>
+  </ol>
+  <div class="note">The helper uses the "Accessibility" feature. It uses it only to type text into input fields and to show a black cover over your phone's screen. It never reads the contents of your screen to save or send them anywhere.</div>
+
+  <h2 id="apps">5. Choose which apps to open on your PC</h2>
+  <ol class="steps">
+    <li>Click the notification area icon and open <b>Choose apps…</b>.</li>
+    <li>From the list of apps on your phone on the left, pick the ones you want to use on your PC and move them to the right (double-clicking also moves them).</li>
+    <li>Press <b>Save</b>. Shortcuts for the apps are created in the "Phone" folder of the Start menu.</li>
+  </ol>
+  <p>After that, just open the apps from the Start menu. To have everything ready automatically when your PC starts, turn on <b>Start when Windows starts</b> in the notification area menu.</p>
+  <p>Things like how the screen-off state is handled and the Japanese input method can be changed under <b>Settings…</b> in the notification area menu.</p>
+
+  <h3>Usage tips</h3>
+  <table>
+    <tr><th>What you want to do</th><th>How</th></tr>
+    <tr><td>Go back</td><td>Right-click, or <kbd>Alt</kbd>+<kbd>B</kbd></td></tr>
+    <tr><td>Go home</td><td><kbd>Alt</kbd>+<kbd>H</kbd></td></tr>
+    <tr><td>Switch between Japanese and alphanumeric input</td><td><kbd>Hankaku/Zenkaku</kbd></td></tr>
+    <tr><td>Take a screenshot (saved to "Pictures")</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
+    <tr><td>Record the screen (saved to "Videos")</td><td><b>Record and open</b> in the notification area menu</td></tr>
+    <tr><td>Paste text or images from your PC</td><td><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
+    <tr><td>Copy an image from your phone to your PC</td><td>Share the image on your phone → <b>Copy to PC</b> (after you have opened an app or the phone's screen on your PC once, while the phone is connected)</td></tr>
+    <tr><td>Use the phone itself</td><td>Press the phone's power button once (the PC window keeps running as it is)</td></tr>
+  </table>
+
+  <h2 id="wifi">6. (Optional) Connect over Wi-Fi</h2>
+  <p>If you're connected over USB, you don't need this step. Set it up only if you want to use it without a cable.</p>
+  <ol class="steps">
+    <li>In your phone's <b>Developer options</b>, turn on <b>Wireless debugging</b>, and connect to the same Wi-Fi as your PC.</li>
+    <li>On the Wireless debugging screen, tap <b>Pair device with pairing code</b> and leave that screen open.</li>
+    <li>From the menu of the PC's tray icon, open <b>Connection status / Helper…</b> and press <b>Pair over Wi-Fi…</b>. Enter the <b>6-digit code</b> shown on your phone and press <b>Pair</b>; it pairs and then connects over Wi-Fi right away (the IP address and port are found automatically).</li>
+    <li>Open the helper on your phone and press <b>Trust this Wi-Fi</b>. From then on, wireless debugging turns on automatically on this Wi-Fi, and turns off on other Wi-Fi networks.</li>
+  </ol>
+
+  <p>If something doesn't work, see the <a href="faq.html">FAQ</a>.</p>
+</div></main>
+
+<footer class="site"><div class="wrap">
+  <a href="privacy.html">Privacy policy</a> ・ <a href="licenses.html">Licenses</a><br>
+  DroidWindow is a personal project by an individual, built on scrcpy (Genymobile), and is not affiliated with Genymobile.
+</div></footer>
+</body>
+</html>

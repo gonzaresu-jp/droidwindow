@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DroidWindow — FAQ</title>
+<meta name="description" content="Answers to common questions about DroidWindow: connection problems, display and input, Japanese text input, and safety.">
+<link rel="canonical" href="https://droidwindow.honna-yuzuki.com/en/faq.html">
+<meta property="og:title" content="DroidWindow — FAQ">
+<meta property="og:description" content="Answers to common questions about DroidWindow: connection problems, display and input, Japanese text input, and safety.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://droidwindow.honna-yuzuki.com/en/faq.html">
+<link rel="alternate" hreflang="ja" href="https://droidwindow.honna-yuzuki.com/faq.html">
+<link rel="alternate" hreflang="en" href="https://droidwindow.honna-yuzuki.com/en/faq.html">
+<link rel="alternate" hreflang="zh" href="https://droidwindow.honna-yuzuki.com/zh/faq.html">
+<link rel="alternate" hreflang="x-default" href="https://droidwindow.honna-yuzuki.com/en/faq.html">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="./">DroidWindow</a>
+  <nav>
+    <a href="./">Home</a>
+    <a href="guide.html">Setup guide</a>
+    <a href="faq.html" aria-current="page">FAQ</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="../faq.html">日本語</a>
+    <a href="faq.html" aria-current="page">English</a>
+    <a href="../zh/faq.html">中文</a>
+  </nav>
+</div></header>
+
+<main><div class="wrap">
+  <h1>FAQ</h1>
+
+  <h2>Connection problems</h2>
+  <details>
+    <summary>It says "Phone not found"</summary>
+    <ul>
+      <li>Over USB: check that your cable supports data transfer. A charge-only cable won't connect.</li>
+      <li>Check that <b>USB debugging</b> is on in your phone's <b>Developer options</b>.</li>
+      <li>If "Allow USB debugging?" is shown on your phone's screen, tap <b>Allow</b>.</li>
+      <li>Over Wi-Fi: check that your phone and PC are connected to the same Wi-Fi, and that wireless debugging is on.</li>
+    </ul>
+  </details>
+  <details>
+    <summary>It won't connect on Wi-Fi away from home</summary>
+    <p>For safety, the helper turns wireless debugging on only on "trusted Wi-Fi" networks. On other Wi-Fi networks it turns off automatically. Open the helper on a Wi-Fi network you use regularly, such as at home, and press <b>Trust this Wi-Fi</b>.</p>
+  </details>
+
+  <h2>Display and input</h2>
+  <details>
+    <summary>There's no sound</summary>
+    <p>The sound is affected by your phone's volume. Check that your phone's media volume isn't turned down. Also check your PC's volume and which speakers the sound is going to.</p>
+    <p>Sending audio to your PC requires Android 11 or later.</p>
+  </details>
+  <details>
+    <summary>My phone's screen stays black</summary>
+    <p>While you're using an app on your PC, your phone shows its "screen off" state as a black screen (because if the screen really turned off, the PC window would stop too). Press the phone's power button once and you can use it as usual. Press it once more and it goes black again.</p>
+    <p>Closing the PC window puts things back to normal.</p>
+  </details>
+  <details>
+    <summary>I can't type Japanese</summary>
+    <p>Character conversion is done by your phone's Japanese input (keyboard app). The <kbd>Hankaku/Zenkaku</kbd> key switches the phone between Japanese and alphanumeric input. Your PC's Japanese input (IME) is not used.</p>
+  </details>
+  <details>
+    <summary>Pasting with <kbd>Ctrl</kbd>+<kbd>V</kbd> doesn't work</summary>
+    <p>Pasting needs the helper's "Accessibility". From the notification area menu, open <b>Connection status / Helper…</b> and check that "Accessibility for paste" is On. If it's off, press <b>Grant permission</b>.</p>
+    <p>Images can be pasted too (helper 0.7.0 or later) — but only into input fields of apps that accept images, such as LINE. Also, while your phone is locked, images can't be pasted due to an Android limitation (text can be pasted). Unlock the phone and press it again.</p>
+    <p>When you paste an image, the contents of your phone's clipboard are replaced with that image.</p>
+  </details>
+  <details>
+    <summary>There are no Back or Home buttons</summary>
+    <p>To keep the window roomy, Android's navigation bar isn't shown. Right-click or press <kbd>Alt</kbd>+<kbd>B</kbd> to go back, and <kbd>Alt</kbd>+<kbd>H</kbd> to go home.</p>
+  </details>
+
+  <h2>Safety</h2>
+  <details>
+    <summary>Is it safe to turn on USB debugging?</summary>
+    <p>USB debugging is a setting that lets an allowed PC control your phone. A connection from a new PC can't be used until you allow it on the phone. If "Allow?" appears when you connect to a PC you don't know, don't allow it.</p>
+    <p>If you stop using this app, you can turn it back off in Developer options.</p>
+  </details>
+  <details>
+    <summary>Why does the helper use "Accessibility"?</summary>
+    <p>For two features:</p>
+    <ul>
+      <li>To type text from your PC directly into input fields (because Android stops clipboard reading while the phone is locked)</li>
+      <li>To show a black cover over your phone's screen while you're using it on your PC</li>
+    </ul>
+    <p>It never saves the contents of your screen or sends them anywhere outside. The helper has no permission to connect to the internet. See the <a href="privacy.html">privacy policy</a> for details.</p>
+  </details>
+  <details>
+    <summary>Why does the helper ask for the location permission?</summary>
+    <p>To read the name of the Wi-Fi you're currently connected to. On Android, reading the Wi-Fi name requires the location permission. Your location itself is not used.</p>
+  </details>
+</div></main>
+
+<footer class="site"><div class="wrap">
+  <a href="privacy.html">Privacy policy</a> ・ <a href="licenses.html">Licenses</a><br>
+  DroidWindow is a personal project by an individual, built on scrcpy (Genymobile), and is not affiliated with Genymobile.
+</div></footer>
+</body>
+</html>

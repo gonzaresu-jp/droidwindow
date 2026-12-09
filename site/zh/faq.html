@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DroidWindow — 常见问题</title>
+<meta name="description" content="DroidWindow 常见问题：连接不上、没有声音、无法输入日语，以及 USB 调试与助手无障碍功能的安全性等问题的解答。">
+<link rel="canonical" href="https://droidwindow.honna-yuzuki.com/zh/faq.html">
+<meta property="og:title" content="DroidWindow — 常见问题">
+<meta property="og:description" content="DroidWindow 常见问题：连接不上、没有声音、无法输入日语，以及 USB 调试与助手无障碍功能的安全性等问题的解答。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://droidwindow.honna-yuzuki.com/zh/faq.html">
+<link rel="alternate" hreflang="ja" href="https://droidwindow.honna-yuzuki.com/faq.html">
+<link rel="alternate" hreflang="en" href="https://droidwindow.honna-yuzuki.com/en/faq.html">
+<link rel="alternate" hreflang="zh" href="https://droidwindow.honna-yuzuki.com/zh/faq.html">
+<link rel="alternate" hreflang="x-default" href="https://droidwindow.honna-yuzuki.com/en/faq.html">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="./">DroidWindow</a>
+  <nav>
+    <a href="./">首页</a>
+    <a href="guide.html">安装指南</a>
+    <a href="faq.html" aria-current="page">常见问题</a>
+    <a href="privacy.html">隐私</a>
+    <a href="../faq.html">日本語</a>
+    <a href="../en/faq.html">English</a>
+    <a href="faq.html" aria-current="page">中文</a>
+  </nav>
+</div></header>
+
+<main><div class="wrap">
+  <h1>常见问题</h1>
+
+  <h2>连接不上</h2>
+  <details>
+    <summary>显示“找不到手机”</summary>
+    <ul>
+      <li>使用 USB 时：请确认数据线支持数据传输。只能充电的数据线无法连接。</li>
+      <li>请确认手机<b>开发者选项</b>中的 <b>USB 调试</b>已开启。</li>
+      <li>如果手机屏幕上出现“允许 USB 调试吗？”，请点击<b>允许</b>。</li>
+      <li>使用 Wi-Fi 时：请确认手机和 PC 连接的是同一个 Wi-Fi，且无线调试已开启。</li>
+    </ul>
+  </details>
+  <details>
+    <summary>在外面的 Wi-Fi 下连不上</summary>
+    <p>出于安全考虑，助手只会在“受信任的 Wi-Fi”下开启无线调试。在其他 Wi-Fi 下会自动关闭。请在家里等常用的 Wi-Fi 下打开助手，点击<b>信任当前 Wi-Fi</b>。</p>
+  </details>
+
+  <h2>显示与操作</h2>
+  <details>
+    <summary>没有声音</summary>
+    <p>声音受手机音量的影响。请确认手机的媒体音量没有调低。也请确认 PC 的音量和输出扬声器。</p>
+    <p>将声音传输到 PC 需要 Android 11 或更高版本。</p>
+  </details>
+  <details>
+    <summary>手机屏幕一直是黑的</summary>
+    <p>在 PC 上使用应用期间，手机用黑屏来表示“屏幕已关闭”的状态（因为真正关掉屏幕的话，PC 的窗口也会停下来）。按一下手机的电源键，就可以像平时一样使用。再按一下，又会变黑。</p>
+    <p>关闭 PC 的窗口后，就会恢复原状。</p>
+  </details>
+  <details>
+    <summary>无法输入日语</summary>
+    <p>文字的转换由手机的日语输入法（键盘应用）完成。用 <kbd>半角/全角</kbd> 键可以切换手机端的日语和英文/数字。不使用 PC 的日语输入法（IME）。</p>
+  </details>
+  <details>
+    <summary>按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 无法粘贴</summary>
+    <p>粘贴需要助手的“无障碍”功能。从通知区域的菜单打开<b>连接状态・助手…</b>，确认“粘贴用无障碍功能：已开启”。如果未开启，请点击<b>授予权限</b>。</p>
+    <p>图片也可以粘贴（需要助手 0.7.0 或更高版本）。不过，仅限能接收图片的应用（如 LINE）的输入框。另外，手机锁屏时，由于 Android 的限制，图片无法粘贴（文字可以）。请解锁后再按一次。</p>
+    <p>粘贴图片后，手机剪贴板中的内容会被替换为该图片。</p>
+  </details>
+  <details>
+    <summary>没有返回键和主屏幕键</summary>
+    <p>为了让窗口空间更大，没有显示 Android 的导航栏。右键点击或 <kbd>Alt</kbd>+<kbd>B</kbd> 返回，<kbd>Alt</kbd>+<kbd>H</kbd> 回到主屏幕。</p>
+  </details>
+
+  <h2>安全性</h2>
+  <details>
+    <summary>开启 USB 调试安全吗？</summary>
+    <p>USB 调试是一项允许已授权的 PC 操作手机的设置。从一台新 PC 首次连接时，必须在手机端允许才能使用。如果连接到不认识的 PC 时出现“是否允许”，请不要允许。</p>
+    <p>如果不再使用本应用，可以在开发者选项中将其关闭。</p>
+  </details>
+  <details>
+    <summary>助手为什么要使用“无障碍”功能？</summary>
+    <p>是为了两个功能。</p>
+    <ul>
+      <li>把来自 PC 的文字直接写入输入框（因为锁屏时 Android 会阻止读取剪贴板）</li>
+      <li>在 PC 上使用期间，在手机屏幕上显示一层黑色遮罩</li>
+    </ul>
+    <p>它不会保存屏幕内容，也不会向外部发送。助手没有连接互联网的权限。详情请查看<a href="privacy.html">隐私政策</a>。</p>
+  </details>
+  <details>
+    <summary>助手为什么要求位置权限？</summary>
+    <p>是为了读取当前连接的 Wi-Fi 名称。在 Android 上，读取 Wi-Fi 名称需要位置权限。位置本身不会被使用。</p>
+  </details>
+</div></main>
+
+<footer class="site"><div class="wrap">
+  <a href="privacy.html">隐私政策</a> ・ <a href="licenses.html">许可证</a><br>
+  DroidWindow 是使用 scrcpy（Genymobile）的个人作品，与 Genymobile 无关。
+</div></footer>
+</body>
+</html>

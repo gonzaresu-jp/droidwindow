@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DroidWindow — Licenses</title>
+<meta name="description" content="Licenses of the software used by DroidWindow, including scrcpy, FFmpeg, SDL, libusb, and Android Debug Bridge (adb).">
+<link rel="canonical" href="https://droidwindow.honna-yuzuki.com/en/licenses.html">
+<meta property="og:title" content="DroidWindow — Licenses">
+<meta property="og:description" content="Licenses of the software used by DroidWindow, including scrcpy, FFmpeg, SDL, libusb, and Android Debug Bridge (adb).">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://droidwindow.honna-yuzuki.com/en/licenses.html">
+<link rel="alternate" hreflang="ja" href="https://droidwindow.honna-yuzuki.com/licenses.html">
+<link rel="alternate" hreflang="en" href="https://droidwindow.honna-yuzuki.com/en/licenses.html">
+<link rel="alternate" hreflang="zh" href="https://droidwindow.honna-yuzuki.com/zh/licenses.html">
+<link rel="alternate" hreflang="x-default" href="https://droidwindow.honna-yuzuki.com/en/licenses.html">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="./">DroidWindow</a>
+  <nav>
+    <a href="./">Home</a>
+    <a href="guide.html">Setup guide</a>
+    <a href="faq.html">FAQ</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="../licenses.html">日本語</a>
+    <a href="licenses.html" aria-current="page">English</a>
+    <a href="../zh/licenses.html">中文</a>
+  </nav>
+</div></header>
+
+<main><div class="wrap">
+  <h1>Licenses</h1>
+  <p>This app uses the following software.</p>
+
+  <h2>scrcpy</h2>
+  <p>Copyright (C) 2018 Genymobile<br>Copyright (C) 2018-2026 Romain Vimont</p>
+  <p>Licensed under the Apache License, Version 2.0. <a href="https://www.apache.org/licenses/LICENSE-2.0">https://www.apache.org/licenses/LICENSE-2.0</a></p>
+  <p>Source: <a href="https://github.com/Genymobile/scrcpy">https://github.com/Genymobile/scrcpy</a></p>
+  <p>The bundled scrcpy (Windows version v5.0.1) includes the following libraries. Their license texts are in <code>scrcpy\licenses</code> in the app's folder, and their versions and where to obtain their sources are in <code>scrcpy\SOURCES-scrcpy.txt</code>.</p>
+  <ul>
+    <li>FFmpeg 9.0.2 (avcodec, avformat, avutil, swresample) — GNU LGPL 2.1 or later. Source: <a href="https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz">https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz</a> (build configuration: <code>app/deps/ffmpeg.sh</code> in scrcpy v5.0.1)</li>
+    <li>dav1d 1.5.4 (built into FFmpeg) — BSD 2-Clause. Source: <a href="https://code.videolan.org/videolan/dav1d">https://code.videolan.org/videolan/dav1d</a></li>
+    <li>zlib 1.3.1 (built into FFmpeg) — zlib License. Source: <a href="https://github.com/madler/zlib">https://github.com/madler/zlib</a></li>
+    <li>SDL 3.4.18 — zlib License. Source: <a href="https://github.com/libsdl-org/SDL">https://github.com/libsdl-org/SDL</a></li>
+    <li>libusb 1.0.30 — GNU LGPL 2.1 or later. Source: <a href="https://github.com/libusb/libusb">https://github.com/libusb/libusb</a></li>
+  </ul>
+  <p>The LGPL libraries (FFmpeg and libusb) are bundled as DLLs. If you want to use them replaced, specify a scrcpy folder with the DLLs replaced (one that also contains adb.exe — you can use the official Windows version of scrcpy as it is) under "scrcpy folder" in the settings. It will be used instead of the bundled one.</p>
+
+  <h2>Android Debug Bridge (adb)</h2>
+  <p>The adb bundled with this app was built from the Android Open Source Project sources, following the procedures of <a href="https://github.com/nmeum/android-tools">android-tools</a> and <a href="https://github.com/msys2/MINGW-packages">MSYS2</a>. AdbWinApi.dll / AdbWinUsbApi.dll, used for USB connections, were also built from the AOSP sources (platform/development) (neither is a binary from the SDK Platform-Tools distributed by Google).</p>
+  <p>Copyright (C) The Android Open Source Project<br>Licensed under the Apache License, Version 2.0.</p>
+  <p>Built into adb.exe are BoringSSL (under the OpenSSL license and others) and libusb (GNU LGPL 2.1), among others. Together with the libraries adb loads (such as Protocol Buffers, Abseil, zstd, LZ4, Brotli, and the C++ runtime), their license texts are in <code>scrcpy\licenses</code> in the app's folder, and their versions and where to obtain their sources are in <code>scrcpy\SOURCES.txt</code>. The complete source of adb, including the built-in libraries, can be obtained from the sources listed in <code>SOURCES.txt</code> (the android-tools releases), and can be rebuilt with the same procedure.</p>
+
+  <h2>About DroidWindow</h2>
+  <p>DroidWindow is a personal project by an individual, unrelated to the developers of scrcpy or to Genymobile (it was previously called "scrcpy launcher"; the name was changed so that it would not be confused with the official scrcpy).</p>
+</div></main>
+
+<footer class="site"><div class="wrap">
+  <a href="privacy.html">Privacy policy</a> ・ <a href="licenses.html">Licenses</a><br>
+  DroidWindow is a personal project by an individual, built on scrcpy (Genymobile), and is not affiliated with Genymobile.
+</div></footer>
+</body>
+</html>
