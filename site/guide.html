@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>導入ガイド — phonelaunch</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="./">phonelaunch</a>
+  <nav>
+    <a href="./">トップ</a>
+    <a href="guide.html" aria-current="page">導入ガイド</a>
+    <a href="faq.html">よくある質問</a>
+    <a href="privacy.html">プライバシー</a>
+  </nav>
+</div></header>
+
+<main><div class="wrap">
+  <h1>導入ガイド</h1>
+  <p class="lead">はじめの 1 回だけ、10 分ほどかかります。2 回目からは、スタートメニューからアプリを開くだけです。</p>
+  <p>PC 版を初めて起動すると、「はじめに」の画面が開きます。このページと同じ順番で、いまどこまで済んでいるかを見ながら進められます。</p>
+
+  <ol>
+    <li><a href="#download">PC にアプリを入れる</a></li>
+    <li><a href="#developer">スマホで「開発者向けオプション」を出す</a></li>
+    <li><a href="#usb">USB でつないで許可する</a></li>
+    <li><a href="#helper">スマホにヘルパーを入れる</a></li>
+    <li><a href="#apps">PC で開くアプリを選ぶ</a></li>
+    <li><a href="#wifi">（任意）Wi-Fi でつなぐ</a></li>
+  </ol>
+
+  <h2 id="download">1. PC にアプリを入れる</h2>
+  <p>Microsoft Store から入れます。入れると、タスクバーの右下（通知領域）にアイコンが出ます。</p>
+  <div class="buttons">
+    <span class="button" aria-disabled="true">Microsoft Store（準備中）</span>
+  </div>
+  <p>スマホ側のヘルパーは PC のアプリに入っていて、手順 4 で PC から入れられます。スマホから直接入れる場合は、こちらからダウンロードしてください。</p>
+  <div class="buttons">
+    <span class="button" aria-disabled="true">ヘルパー（Android）をダウンロード（準備中）</span>
+  </div>
+
+  <h2 id="developer">2. スマホで「開発者向けオプション」を出す</h2>
+  <p>PC からスマホを操作するには、Android の「USB デバッグ」をオンにする必要があります。この設定は、普段は隠れています。</p>
+  <ol class="steps">
+    <li>スマホの <b>設定</b> を開き、<b>デバイス情報</b>（機種によっては「端末情報」「スマートフォン情報」）を開きます。</li>
+    <li><b>ビルド番号</b> を 7 回続けてタップします。「これでデベロッパーになりました」と出れば成功です。<br>
+      <small>ビルド番号は「ソフトウェア情報」の中にある機種もあります。</small></li>
+    <li>設定に戻り、<b>システム</b> → <b>開発者向けオプション</b> を開きます。</li>
+    <li><b>USB デバッグ</b> をオンにします。</li>
+  </ol>
+  <div class="note">開発者向けオプションは、スマホの操作を PC に許すための設定です。このアプリを使わなくなったら、オフに戻してかまいません。</div>
+
+  <h2 id="usb">3. USB でつないで許可する</h2>
+  <ol class="steps">
+    <li>スマホと PC を USB ケーブルでつなぎます。</li>
+    <li>スマホに「USB デバッグを許可しますか？」と出たら、<b>このパソコンからの USB デバッグを常に許可する</b> にチェックを入れて <b>許可</b> を押します。</li>
+    <li>PC の通知領域のアイコンをクリックし、<b>接続状態・ヘルパー…</b> を開きます。スマホの機種名が出ていれば、つながっています。</li>
+  </ol>
+  <div class="note">ケーブルによっては充電しかできず、データ通信ができないものがあります。つながらないときは、別のケーブルを試してください。</div>
+
+  <h2 id="helper">4. スマホにヘルパーを入れる</h2>
+  <p>ヘルパーは、次のことを担当する小さなアプリです。</p>
+  <ul>
+    <li><kbd>Ctrl</kbd>+<kbd>V</kbd> の貼り付け（ロック中でも使えます）</li>
+    <li>PC で使っている間、スマホの画面を消しても PC のウィンドウが止まらないようにする</li>
+    <li>アプリのアイコンを PC に渡す</li>
+  </ul>
+  <ol class="steps">
+    <li><b>接続状態・ヘルパー…</b> の画面で <b>ヘルパーを入れる</b> を押します。権限の設定まで自動で行います。</li>
+    <li>ヘルパーのバージョンと「貼り付け用のユーザー補助: オン」が表示されれば完了です。</li>
+  </ol>
+  <div class="note">ヘルパーは「ユーザー補助」の機能を使います。使うのは、入力欄に文字を書き込むことと、スマホの画面に黒い覆いを出すことだけです。画面の内容を読み取って保存したり、送ったりすることはありません。</div>
+
+  <h2 id="apps">5. PC で開くアプリを選ぶ</h2>
+  <ol class="steps">
+    <li>通知領域のアイコンをクリックし、<b>アプリを選ぶ…</b> を開きます。</li>
+    <li>左側のスマホのアプリ一覧から、PC で使いたいアプリを選んで右側に移します（ダブルクリックでも移せます）。</li>
+    <li><b>保存</b> を押します。スタートメニューの「Phone」フォルダーに、アプリのショートカットができます。</li>
+  </ol>
+  <p>あとは、スタートメニューからアプリを開くだけです。PC の起動時に自動で準備しておくには、通知領域のメニューで <b>Windows 起動時に開始</b> をオンにします。</p>
+  <p>画面オフの扱いや日本語入力の方式などは、通知領域のメニューの <b>設定…</b> で変えられます。</p>
+
+  <h3>使い方のヒント</h3>
+  <table>
+    <tr><th>やりたいこと</th><th>操作</th></tr>
+    <tr><td>戻る</td><td>右クリック、または <kbd>Alt</kbd>+<kbd>B</kbd></td></tr>
+    <tr><td>ホーム</td><td><kbd>Alt</kbd>+<kbd>H</kbd></td></tr>
+    <tr><td>日本語と英数を切り替える</td><td><kbd>半角/全角</kbd></td></tr>
+    <tr><td>スクリーンショットを撮る（「ピクチャ」に保存）</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
+    <tr><td>録画する（「ビデオ」に保存）</td><td>通知領域のメニューの <b>録画して開く</b></td></tr>
+    <tr><td>PC の文字・画像を貼り付ける</td><td><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
+    <tr><td>スマホの画像を PC にコピーする</td><td>スマホで画像を共有 → <b>PC にコピー</b>（PC でアプリかスマホの画面を一度開いた後、スマホがつながっている間）</td></tr>
+    <tr><td>スマホ本体を使う</td><td>スマホの電源ボタンを 1 回押す（PC のウィンドウはそのまま動きます）</td></tr>
+  </table>
+
+  <h2 id="wifi">6. （任意）Wi-Fi でつなぐ</h2>
+  <p>USB でつながっていれば、この手順は要りません。ケーブルなしで使いたい場合だけ設定します。</p>
+  <ol class="steps">
+    <li>スマホの <b>開発者向けオプション</b> で <b>ワイヤレス デバッグ</b> をオンにし、PC と同じ Wi-Fi につなぎます。</li>
+    <li>ワイヤレス デバッグの画面で <b>ペア設定コードによるデバイスのペア設定</b> を押し、その画面を開いたままにします。</li>
+    <li>PC のタスクトレイのアイコンのメニューから <b>接続状態・ヘルパー…</b> を開き、<b>Wi-Fi でペアリング…</b> を押します。スマホに出た <b>6 桁のコード</b> を入れて <b>ペアリング</b> を押すと、ペアリングしてそのまま Wi-Fi でつながります（IP アドレスとポートは自動で見つけます）。</li>
+    <li>スマホのヘルパーを開き、<b>今の Wi-Fi を信頼する</b> を押します。以後、この Wi-Fi ではワイヤレス デバッグが自動でオンになり、ほかの Wi-Fi ではオフになります。</li>
+  </ol>
+
+  <p>うまくいかないときは <a href="faq.html">よくある質問</a> を見てください。</p>
+</div></main>
+
+<footer class="site"><div class="wrap">
+  <a href="privacy.html">プライバシーポリシー</a> ・ <a href="licenses.html">ライセンス</a><br>
+  phonelaunch は、scrcpy（Genymobile）を使った、Genymobile とは関係のない個人の制作物です。
+</div></footer>
+</body>
+</html>

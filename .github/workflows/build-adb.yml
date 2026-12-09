@@ -1,0 +1,50 @@
+name: build-adb
+
+# Store 版に同梱する adb を、AOSP のソースから自分たちでビルドする（docs/STORE.md §4 案 B）。
+# 手順は scripts/build/build-adbwinapi.sh（USB 用の DLL）と scripts/build/build-adb.sh（adb.exe とまとめ）。
+# できたものは成果物（adb-selfbuilt）として 14 日間置く。各ファイルの SHA-256 はログと SHA256SUMS に残る。
+# 手で動かす（Actions の画面の「Run workflow」）か、これらのファイルを変えた PR で動く
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/build/**
+      - .github/workflows/build-adb.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: adb をソースからビルド
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      # 外部のアクションはコミットで固定する（タグの付け替えで中身が変わらないように）。
+      # 第三者のビルド手順を動かすので、checkout の認証情報はディスクに残さない
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      # AdbWinApi のビルド手順（msys2/adbwinapi の CMakeLists.txt とパッチ。37.0.0 のコミット）
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: msys2/adbwinapi
+          ref: 630c546647bd92c1b0540a8fed0ae880f35da785
+          path: _adbwinapi
+          persist-credentials: false
+      - name: AdbWinApi をビルド（MSVC）
+        shell: bash
+        run: bash scripts/build/build-adbwinapi.sh _adbwinapi "$PWD/_adbwinapi-out"
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        with:
+          msystem: UCRT64
+          update: true
+          install: git base-devel
+      - name: adb をビルド
+        shell: msys2 {0}
+        run: bash scripts/build/build-adb.sh "$PWD/adb-dist" "$PWD/_adbwinapi-out"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: adb-selfbuilt
+          path: adb-dist
+          retention-days: 14

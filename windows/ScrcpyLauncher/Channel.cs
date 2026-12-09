@@ -1,0 +1,192 @@
+using System.Buffers.Binary;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace ScrcpyLauncher;
+
+/// スマホのヘルパーから PC へ知らせる通り道（トレイ常駐中だけ）。
+///  - IMG: スマホの共有メニュー「PC にコピー」で送られた画像を、PC のクリップボードに入れる
+///  - NTF: スマホの通知を PC の通知に出す（設定でオンにしたときだけ）
+/// しくみ: トレイが 127.0.0.1 の空いているポートで待ち、アプリを開くたびに
+/// adb reverse localabstract:scrcpyhelper_pc tcp:<ポート> でスマホ側の入口を作る（adb がつながっている間残る）。
+/// ヘルパーは用があるときだけそこへつなぐ（常時接続・ポーリングなし）。
+/// スマホの他のアプリも同じ入口につなげ、入口の名前を先に取って PC のふりもできるので、互いに合言葉を知っていることを確かめてから受け取る:
+///   ヘルパー → "SH2 <ヘルパーの乱数> <合言葉の ID>"
+///   PC      → "HMAC(合言葉, pc:<ヘルパーの乱数>:<PC の乱数>) <PC の乱数>"
+///   ヘルパーが確かめてから → 本文の見出し 1 行と HMAC(合言葉, phone:<両方の乱数>:<見出し>)、続けて本文
+/// 両方の乱数を入れるので、やりとりを一度見られても使い回せない。合言葉はヘルパーが作って持ち、
+/// PC は adb（shell だけが呼べる窓口）の出力で受け取る。コマンドの引数には出さない
+internal static class Channel
+{
+    public const string SocketName = "scrcpyhelper_pc";
+    const int MaxSide = 4096, MaxLine = 8192, MaxPng = 64 << 20, MaxConnections = 4;
+    static TcpListener? _listener;
+    static readonly object _gate = new();
+    static readonly Dictionary<string, byte[]> _tokens = new(); // 合言葉の ID → 合言葉（つないだ端末ごと）
+    static int _active;
+    static bool _warned;
+
+    /// 端末とのあいだに通り道を作る（アプリを開くたびに呼ぶ。トレイのプロセスだけ）。ヘルパーが古いなどで使えなければ false
+    public static bool Connect(Config cfg, string serial)
+    {
+        var hex = Helper.ChannelToken(cfg, serial, cfg.ForwardNotifications);
+        if (hex is not { Length: 64 } || !hex.All(Uri.IsHexDigit)) return false;
+        var token = Convert.FromHexString(hex);
+        int port;
+        lock (_gate)
+        {
+            if (_listener == null)
+            {
+                var l = new TcpListener(IPAddress.Loopback, 0);
+                l.Start();
+                _listener = l;
+                new Thread(() => AcceptLoop(l)) { IsBackground = true, Name = "channel" }.Start();
+            }
+            port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+            _tokens[Id(token)] = token;
+        }
+        var (code, _) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "reverse", "localabstract:" + SocketName, "tcp:" + port]);
+        if (code != 0 && !_warned)
+        {
+            // 入口の名前を他のアプリに取られている等。黙って使えないままにしない（トレイを起動している間に 1 回だけ）
+            _warned = true;
+            Tray.Balloon(L.T("スマホとの通り道を作れませんでした", "Couldn’t connect to the phone’s helper app", "无法与手机建立通道"),
+                L.T("スマホの画像のコピーと通知の転送は使えません。スマホを再起動すると直ることがあります。", "Copying images from the phone and notification forwarding won’t work. Restarting the phone may fix this.", "无法复制手机图片和转发通知。重启手机可能会解决此问题。"), null);
+        }
+        return code == 0;
+    }
+
+    /// 設定画面で通知の転送を切り替えたとき、つながっているスマホにすぐ伝える（次に開くのを待たない）
+    public static void ApplyNotifySetting(Config cfg)
+    {
+        foreach (var d in Connector.Online(cfg))
+        {
+            try { Helper.ChannelToken(cfg, d.Serial, cfg.ForwardNotifications); }
+            catch (Exception) { /* 伝えられなくても、PC 側で表示しない */ }
+        }
+    }
+
+    static string Id(byte[] token) => Convert.ToHexString(SHA256.HashData(token))[..16].ToLowerInvariant();
+    static string Mac(byte[] token, string msg) => Convert.ToHexString(HMACSHA256.HashData(token, Encoding.UTF8.GetBytes(msg))).ToLowerInvariant();
+
+    static void AcceptLoop(TcpListener l)
+    {
+        while (true)
+        {
+            TcpClient c;
+            try { c = l.AcceptTcpClient(); }
+            catch (Exception)
+            {
+                // 待ち受けが止まったら、次に開くときに作り直す（死んだポートに入口を向け続けない）
+                lock (_gate) if (_listener == l) _listener = null;
+                try { l.Stop(); } catch (Exception) { }
+                return;
+            }
+            // 同時に受けるのは数本まで（認証前の接続を大量に張られても、トレイの他の処理を止めない）
+            if (Interlocked.Increment(ref _active) > MaxConnections)
+            {
+                Interlocked.Decrement(ref _active);
+                c.Dispose();
+                continue;
+            }
+            new Thread(() =>
+            {
+                // ここで例外が漏れるとトレイごと落ちるので、つなぎ直しは相手に任せて捨てる
+                try { using (c) Handle(c); }
+                catch (Exception) { }
+                finally { Interlocked.Decrement(ref _active); }
+            }) { IsBackground = true, Name = "channel-client" }.Start();
+        }
+    }
+
+    static void Handle(TcpClient c)
+    {
+        c.ReceiveTimeout = 5000; // 確かめ合うまでは短く
+        c.SendTimeout = 5000;
+        var s = new BufferedStream(c.GetStream());
+        var hello = ReadLine(s).Split(' ');
+        if (hello.Length != 3 || hello[0] != "SH2" || hello[1].Length != 32 || !hello[1].All(Uri.IsHexDigit)) return;
+        byte[]? token;
+        lock (_gate) _tokens.TryGetValue(hello[2], out token);
+        if (token == null) return;
+        var nonce = hello[1] + ":" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        WriteLine(s, Mac(token, "pc:" + nonce) + " " + nonce[33..]);
+        var headLine = ReadLine(s);
+        var proof = Encoding.ASCII.GetBytes(ReadLine(s));
+        if (!CryptographicOperations.FixedTimeEquals(proof, Encoding.ASCII.GetBytes(Mac(token, "phone:" + nonce + ":" + headLine)))) return;
+
+        c.ReceiveTimeout = 15000; // 本文（画像）は大きいことがある
+        var head = headLine.Split(' ');
+        bool ok = head[0] switch
+        {
+            "IMG" => Image(s, head),
+            "NTF" => Notice(head),
+            _ => false,
+        };
+        WriteLine(s, ok ? "OK" : "NG");
+    }
+
+    /// "IMG <幅> <高さ> <PNG のバイト数>" の後に PNG と、上から下の BGRA の画素が続く
+    static bool Image(Stream s, string[] head)
+    {
+        if (head.Length != 4 || !int.TryParse(head[1], out var w) || !int.TryParse(head[2], out var h) || !int.TryParse(head[3], out var len)
+            || w is < 1 or > MaxSide || h is < 1 or > MaxSide || len is < 1 or > MaxPng) return false;
+        var png = new byte[len];
+        s.ReadExactly(png);
+        int stride = w * 4;
+        var dib = new byte[40 + stride * h];
+        // CF_DIB は下から上の向きで置く（上から下を逆さに貼るアプリがあるため）
+        for (int y = 0; y < h; y++) s.ReadExactly(dib.AsSpan(40 + (h - 1 - y) * stride, stride));
+        BinaryPrimitives.WriteInt32LittleEndian(dib, 40);
+        BinaryPrimitives.WriteInt32LittleEndian(dib.AsSpan(4), w);
+        BinaryPrimitives.WriteInt32LittleEndian(dib.AsSpan(8), h);
+        BinaryPrimitives.WriteInt16LittleEndian(dib.AsSpan(12), 1);
+        BinaryPrimitives.WriteInt16LittleEndian(dib.AsSpan(14), 32);
+        if (!ClipboardImage.Write(dib, png))
+        {
+            Tray.Balloon(L.T("スマホの画像をコピーできませんでした", "Couldn’t copy the image from the phone", "无法复制手机上的图片"), L.T("PC のクリップボードを使っているアプリがあります。もう一度試してください。", "Another app is using the PC clipboard. Please try again.", "有其他应用正在使用电脑剪贴板。请重试。"), null);
+            return false;
+        }
+        Tray.Balloon(L.T("スマホの画像をコピーしました", "Copied the image from the phone", "已复制手机上的图片"), L.T($"{w}×{h}。PC のアプリに Ctrl+V で貼り付けられます。", $"{w}×{h}. Paste it into a PC app with Ctrl+V.", $"{w}×{h}。可在电脑应用中按 Ctrl+V 粘贴。"), null);
+        return true;
+    }
+
+    /// "NTF <パッケージ> <アプリ名> <題名> <本文>"（それぞれ UTF-8 の base64）
+    static bool Notice(string[] head)
+    {
+        if (head.Length != 5) return false;
+        string[] f;
+        try { f = head[1..].Select(x => Encoding.UTF8.GetString(Convert.FromBase64String(x))).ToArray(); }
+        catch (FormatException) { return false; }
+        var cfg = Config.Load();
+        if (!cfg.ForwardNotifications) return true; // 設定でオフにした後に届いた分は出さない
+        var (pkg, label, title, text) = (f[0], f[1], f[2], f[3]);
+        // 選んであるアプリの通知なら、押すとそのアプリを PC で開く
+        // （Windows の通知を押したイベントにはどの通知かの情報が無いので、押して動くのは最後に出した通知だけ）
+        var pinned = cfg.PinnedApps.FirstOrDefault(p => p.Package == pkg);
+        Tray.Balloon(title == "" ? label : $"{label}: {title}", text == "" ? " " : text,
+            pinned == null ? null : () => Tray.Open(pinned.Package));
+        return true;
+    }
+
+    static string ReadLine(Stream s)
+    {
+        var buf = new List<byte>();
+        while (true)
+        {
+            int b = s.ReadByte();
+            if (b < 0) throw new EndOfStreamException();
+            if (b == '\n') return Encoding.UTF8.GetString(buf.ToArray());
+            if (buf.Count >= MaxLine) throw new InvalidDataException("line too long");
+            buf.Add((byte)b);
+        }
+    }
+
+    static void WriteLine(Stream s, string line)
+    {
+        s.Write(Encoding.ASCII.GetBytes(line + "\n"));
+        s.Flush();
+    }
+}

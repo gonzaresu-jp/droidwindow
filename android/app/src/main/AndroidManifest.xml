@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- adb shell pm grant jp.gonzaresu.scrcpyhelper android.permission.WRITE_SECURE_SETTINGS で付与する -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 接続中の Wi-Fi 名（SSID）を読むため（Android の仕様で位置情報の権限が要る）。信頼する Wi-Fi の判定にだけ使う -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- PC で使用中だけ画面を起こしておく（KeepAwakeService） -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <!-- アプリのアイコンを読むため（ランチャーに出るアプリだけ見えればよい） -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:label="phonelaunch helper"
+        android:icon="@android:drawable/ic_menu_share"
+        android:allowBackup="false">
+
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- 常駐サービスは持たない。起動完了とネットワーク変化のイベントでだけ起きる -->
+        <receiver android:name=".RestoreReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <service android:name=".KeepAwakeService" android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keep the device awake while its virtual display is shown on a PC" />
+        </service>
+        <!-- PC からの貼り付けを入力欄へ直接書き込む（ロック中でも動く） -->
+        <service android:name=".InputService" android:exported="false"
+            android:label="@string/label_input_service"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/input_service" />
+        </service>
+        <!-- adb（shell は DUMP を持つ）からだけ受け付ける -->
+        <receiver android:name=".PasteReceiver" android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="jp.gonzaresu.scrcpyhelper.PASTE" />
+                <action android:name="jp.gonzaresu.scrcpyhelper.PASTE_IMAGE" />
+            </intent-filter>
+        </receiver>
+        <!-- PC から貼る画像の置き場所。読み書きとも adb（DUMP）だけ。貼り付け先のアプリにはクリップボードが一時的に読み取りを許す -->
+        <provider android:name=".ImageProvider"
+            android:authorities="jp.gonzaresu.scrcpyhelper.images"
+            android:exported="true"
+            android:readPermission="android.permission.DUMP"
+            android:writePermission="android.permission.DUMP"
+            android:grantUriPermissions="true" />
+        <receiver android:name=".InfoReceiver" android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="jp.gonzaresu.scrcpyhelper.ICON" />
+                <action android:name="jp.gonzaresu.scrcpyhelper.STATUS" />
+                <action android:name="jp.gonzaresu.scrcpyhelper.CHANNEL" />
+            </intent-filter>
+        </receiver>
+        <!-- 共有メニューの「PC にコピー」（画像を PC のクリップボードへ）。画面は出さない -->
+        <activity android:name=".ShareActivity" android:exported="true"
+            android:label="@string/label_share"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+        <!-- スマホの通知を PC へ（PC の設定でオンにしたときだけ、PC が adb で許可する） -->
+        <service android:name=".NotifyService" android:exported="true"
+            android:label="@string/label_notify_service"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

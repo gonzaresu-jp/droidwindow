@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Manifest labels -->
+    <string name="label_input_service">phonelaunch helper (paste from PC)</string>
+    <string name="label_share">Copy to PC</string>
+    <string name="label_notify_service">phonelaunch helper (forward notifications to PC)</string>
+    <string name="input_service_desc">Types text you paste with Ctrl+V on your PC (phonelaunch) straight into the phone\'s text field, so pasting works even while the phone is locked. For images, the image is put on the phone\'s clipboard and pasted into the text field. While you use the phone from your PC, its screen is hidden behind a black cover. Screen content is never read or sent.</string>
+
+    <!-- KeepAwakeService -->
+    <string name="keep_awake_title">In use on PC</string>
+    <string name="keep_awake_text">Ends automatically when you close the window on your PC</string>
+
+    <!-- NotifyService (sent to the PC in place of hidden notification content) -->
+    <string name="notify_hidden">You have a new notification</string>
+
+    <!-- ShareActivity -->
+    <string name="share_ok">Copied to PC clipboard</string>
+    <string name="share_not_connected">Not connected to PC (open the app or the phone screen on your PC once, then try again)</string>
+    <string name="share_failed">Couldn\'t copy to PC (%1$s)</string>
+    <string name="share_too_large">The image is too large to copy to PC</string>
+
+    <!-- MainActivity -->
+    <string name="main_toggle">Turn wireless debugging on/off automatically based on Wi-Fi</string>
+    <string name="main_trusted_head">\nTrusted Wi-Fi (wireless debugging is on only here, off on other Wi-Fi)</string>
+    <string name="main_guide">\nThis app works together with phonelaunch on your PC (Windows).\nDownload for PC: %1$s\nOn your PC, open \"Connection status / helper…\" from the tray to check this app\'s status.</string>
+    <string name="main_ssid_unknown">Can\'t read the current Wi-Fi name (turn on Location)</string>
+    <string name="main_untrust">Stop trusting \"%1$s\"</string>
+    <string name="main_trust">Trust current Wi-Fi \"%1$s\"</string>
+    <string name="main_trusted_none">(None. Wireless debugging won\'t turn on for any Wi-Fi.)</string>
+    <string name="main_trusted_unset">(Not set. Nothing switches automatically until you set it.)</string>
+    <string name="main_remove">%1$s　✕ Remove</string>
+    <string name="main_permission">WRITE_SECURE_SETTINGS permission: %1$s</string>
+    <string name="main_wifi_debug">Wireless debugging: %1$s</string>
+    <string name="main_current_wifi">Connected Wi-Fi: %1$s</string>
+    <string name="main_last_switch">Last automatic switch: %1$s</string>
+    <string name="main_grant">With the phone connected to your PC, run this on the PC:\n\nphonelaunch grant</string>
+    <string name="main_note">Runs only after a restart and when connecting to Wi-Fi. It doesn\'t stay running in the background.\nIf the Wi-Fi name can\'t be read (e.g. Location is off), it turns wireless debugging off to be safe.</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="none">None</string>
+    <string name="ssid_unreadable">Can\'t read name</string>
+
+    <!-- Restorer: last action, stored and shown in MainActivity -->
+    <string name="last_action">%1$s (%2$s)</string>
+    <string name="ssid_unknown_short">unknown Wi-Fi</string>
+</resources>

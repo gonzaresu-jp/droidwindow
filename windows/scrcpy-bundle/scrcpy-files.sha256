@@ -1,0 +1,16 @@
+# 上の SOURCES-scrcpy.txt とライセンス文を書いたときの scrcpy（Windows 版 v5.0.1）のファイル。
+# 同梱する scrcpy がこれと違えば dotnet publish が止まる（版を上げたら、ライブラリの版とライセンスを調べ直して、
+# SOURCES-scrcpy.txt・licenses/・このファイルを更新する。docs/STORE.md §4-2）。
+# Google の adb（adb.exe・AdbWinApi.dll・AdbWinUsbApi.dll）と、コマンドプロンプト用の .bat / .vbs は同梱しないので載せない。
+# 行の書式: SHA-256（小文字）・空白 2 つ・scrcpy のフォルダーからの相対パス（サブフォルダーは \ 区切り）。# で始まる行は読まない
+01c12035bf35af37241298dc7ad538eb2a07e5c940437bc6876feeaa9d1951d0  LICENSE.txt
+288aaf5b4f246bd84c276351867e3132cfcd9b0a9d25fb679c8d94b30cdf333e  SDL3.dll
+159928e3bbe7beaca046ccf831fdf44f1e5559c0e63417f007889a6bb2c5de88  avcodec-63.dll
+4dbb0c1c8262f7ae45e7edc4866e26f53b358bf4fc7a0b971f15d1f2d7baf22f  avformat-63.dll
+52eb504ced0ea6d9e936d348df51c8aaeec1cae8fa4a7dba339fea87d7cce725  avutil-61.dll
+e394873cd3e2cc3ab0cca6212b10ed2a8a0fad11a05675c8a9fa6f26f3ae12c0  disconnected.png
+0c82e969c046d816507a2fe1e57253a334cb203bd6ea223194ad17c007154f32  libusb-1.0.dll
+764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536  scrcpy-server
+64bcee493d9243dab1e84093928014348738e31f3225e67558210e6b6cfb9cd6  scrcpy.exe
+8e8ca237898faa16014cdd118396af53405b423f3db0508c50cc3edce08eb313  scrcpy.png
+7b57e891bf09c43422d79f98cf9d1830c4b1d48a251423ce5fb8c2048eb8fc1e  swresample-7.dll

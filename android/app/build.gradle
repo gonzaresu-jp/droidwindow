@@ -1,0 +1,74 @@
+plugins {
+    id "com.android.application"
+}
+
+// 配る APK の署名の鍵（docs/STORE.md §5）。android/keystore.properties（コミットしない。書式は keystore.properties.example）に
+// 鍵のファイルの場所とパスワードを書くと、release をその鍵で署名する。無ければ今までどおり debug の鍵で署名する（手元で使う分）。
+// 配るものは -PrequireReleaseKey を付けてビルドする。鍵が設定されていなければ止める（debug の鍵の APK を配らないように）
+def keystoreFile = rootProject.file("keystore.properties")
+def keystore = new Properties()
+if (keystoreFile.exists()) {
+    keystoreFile.withInputStream { keystore.load(it) }
+    def missing = ["storeFile", "storePassword", "keyAlias", "keyPassword"].findAll { !keystore.getProperty(it) }
+    if (missing) {
+        throw new GradleException("keystore.properties に次の項目がありません: ${missing.join(", ")}")
+    }
+    if (!file(keystore.getProperty("storeFile")).exists()) {
+        throw new GradleException("keystore.properties の storeFile が見つかりません（パスは android/app からの相対か絶対で書く）")
+    }
+} else if (project.hasProperty("requireReleaseKey")) {
+    throw new GradleException("-PrequireReleaseKey: android/keystore.properties がありません（配る APK は正式な鍵で署名する。docs/STORE.md §5）")
+}
+
+// 正式な鍵で署名したときだけ、APK の隣に「release と APK の SHA-256」を書く。PC 版の Store 用ビルド（ScrcpyLauncher.csproj）が
+// これを見て、debug の鍵の APK を同梱しないようにする。debug の鍵のときは消す
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    doLast {
+        def dir = layout.buildDirectory.dir("outputs/apk/release").get().asFile
+        def apk = new File(dir, "app-release.apk")
+        def marker = new File(dir, "app-release.signing.txt")
+        if (keystoreFile.exists() && apk.exists()) {
+            def md = java.security.MessageDigest.getInstance("SHA-256")
+            apk.eachByte(65536) { buf, n -> md.update(buf, 0, n) }
+            marker.text = "release " + md.digest().encodeHex().toString() + "\n"
+        } else {
+            marker.delete()
+        }
+    }
+}
+
+// 軽さ優先（design.md §2-5）: Kotlin も AndroidX も使わず、素の Java + フレームワーク API だけで作る
+android {
+    namespace "jp.gonzaresu.scrcpyhelper"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "jp.gonzaresu.scrcpyhelper"
+        minSdk 30 // ワイヤレスデバッグ（adb_wifi_enabled）は Android 11 から
+        targetSdk 34
+        versionCode 8
+        versionName "0.8.0" // 上げたら windows/ScrcpyLauncher/Helper.cs の BundledVersion も同じにする
+    }
+    signingConfigs {
+        if (keystoreFile.exists()) {
+            release {
+                storeFile file(keystore.getProperty("storeFile"))
+                storePassword keystore.getProperty("storePassword")
+                keyAlias keystore.getProperty("keyAlias")
+                keyPassword keystore.getProperty("keyPassword")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+            // 鍵が設定されていれば正式な鍵、無ければ debug の鍵（手元で使う分。上の説明を参照）
+            signingConfig keystoreFile.exists() ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

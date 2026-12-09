@@ -1,0 +1,208 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace ScrcpyLauncher;
+
+/// scrcpy のウィンドウが前面のときだけ、一部のキーをランチャー側で処理する（トレイ常駐中のみ）。
+///  - Ctrl+V: クリップボードのテキストを Android ヘルパーに送り、入力欄へ直接書き込む（ロック中でも貼れる）。
+///    テキストが無く画像があれば、画像を送って貼り付けさせる（受け付けるかは貼り付け先のアプリしだい）
+///  - 半角/全角: Windows の IME を切り替えず、スマホ側の IME を切り替える
+///  - Ctrl+Shift+S: スクリーンショット（Capture）
+/// キー入力のイベントで動くだけで、ポーリングはしない。
+internal static unsafe partial class KeyHook
+{
+    const int WH_KEYBOARD_LL = 13, WM_KEYDOWN = 0x100, WM_SYSKEYDOWN = 0x104, WM_KEYUP = 0x101, WM_SYSKEYUP = 0x105;
+    const int VK_CONTROL = 0x11, VK_SHIFT = 0x10, VK_MENU = 0x12, VK_V = 0x56, VK_S = 0x53;
+    // 半角/全角キー（環境により VK_OEM_AUTO / VK_OEM_ENLW / VK_KANJI のどれかで届く）
+    static readonly HashSet<uint> ZenkakuKeys = [0xF3, 0xF4, 0x19];
+    const uint WM_IME_CONTROL = 0x283, IMC_SETOPENSTATUS = 0x6;
+    const uint EVENT_SYSTEM_FOREGROUND = 3, WINEVENT_OUTOFCONTEXT = 0;
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct KBDLLHOOKSTRUCT { public uint vkCode, scanCode, flags, time; public nint extra; }
+
+    [LibraryImport("user32.dll")] private static partial nint SetWindowsHookExW(int id, delegate* unmanaged<int, nint, nint, nint> fn, nint mod, uint thread);
+    [LibraryImport("user32.dll")] private static partial nint CallNextHookEx(nint h, int code, nint w, nint l);
+    [LibraryImport("user32.dll")] private static partial nint SetWinEventHook(uint min, uint max, nint mod, delegate* unmanaged<nint, uint, nint, int, int, uint, uint, void> fn, uint pid, uint tid, uint flags);
+    [LibraryImport("user32.dll")] private static partial nint GetForegroundWindow();
+    [LibraryImport("user32.dll")] private static partial uint GetWindowThreadProcessId(nint h, out uint pid);
+    [LibraryImport("user32.dll")] private static partial short GetAsyncKeyState(int vk);
+    [LibraryImport("imm32.dll")] private static partial nint ImmGetDefaultIMEWnd(nint h);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool OpenClipboard(nint h);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool CloseClipboard();
+    [LibraryImport("user32.dll")] private static partial nint GetClipboardData(uint fmt);
+    [LibraryImport("kernel32.dll")] private static partial nint GlobalLock(nint h);
+    [LibraryImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GlobalUnlock(nint h);
+
+    static nint _hook;
+    static uint _scrcpyPid;      // 前面にある scrcpy の PID（0 なら scrcpy は前面にない）
+    static readonly object _gate = new();
+    static bool _shotDown;       // Ctrl+Shift+S を押し続けているあいだ（キーのリピートで何枚も撮らない）
+
+    public static void Install()
+    {
+        _hook = SetWindowsHookExW(WH_KEYBOARD_LL, &OnKey, Win32.HInstance, 0);
+        SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, &OnForeground, 0, 0, WINEVENT_OUTOFCONTEXT);
+        UpdateForeground(GetForegroundWindow());
+    }
+
+    [UnmanagedCallersOnly]
+    static void OnForeground(nint hook, uint ev, nint hwnd, int obj, int child, uint thread, uint time) => UpdateForeground(hwnd);
+
+    static void UpdateForeground(nint hwnd)
+    {
+        _scrcpyPid = 0;
+        if (hwnd == 0) return;
+        GetWindowThreadProcessId(hwnd, out var pid);
+        try { if (Process.GetProcessById((int)pid).ProcessName.Equals("scrcpy", StringComparison.OrdinalIgnoreCase)) _scrcpyPid = pid; }
+        catch { return; }
+        // scrcpy ではキーをそのままスマホへ送るので、Windows の IME は閉じておく
+        if (_scrcpyPid != 0) SetWindowsIme(hwnd, false);
+    }
+
+    static void SetWindowsIme(nint hwnd, bool open)
+    {
+        var ime = ImmGetDefaultIMEWnd(hwnd);
+        if (ime != 0) Win32.SendMessageW(ime, WM_IME_CONTROL, (nint)IMC_SETOPENSTATUS, open ? 1 : 0);
+    }
+
+    static bool Down(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
+
+    [UnmanagedCallersOnly]
+    static nint OnKey(int code, nint w, nint l)
+    {
+        if (code >= 0 && (w == WM_KEYUP || w == WM_SYSKEYUP) && ((KBDLLHOOKSTRUCT*)l)->vkCode == VK_S) _shotDown = false;
+        if (code >= 0 && _scrcpyPid != 0 && (w == WM_KEYDOWN || w == WM_SYSKEYDOWN))
+        {
+            var k = (KBDLLHOOKSTRUCT*)l;
+            if (k->vkCode == VK_V && Down(VK_CONTROL) && !Down(VK_SHIFT) && !Down(VK_MENU))
+            {
+                var text = ReadClipboard();
+                if (!string.IsNullOrEmpty(text)) { ThreadPool.QueueUserWorkItem(_ => Paste(text)); return 1; }
+                // 文字が無く画像があるときは画像を貼る（読み出しと変換は時間がかかるのでフックの外で）
+                if (ClipboardImage.Available()) { ThreadPool.QueueUserWorkItem(_ => PasteImage()); return 1; }
+            }
+            else if (k->vkCode == VK_S && Down(VK_CONTROL) && Down(VK_SHIFT) && !Down(VK_MENU))
+            {
+                // スクリーンショット（Ctrl+Shift+S）。前面の scrcpy のウィンドウを写す。
+                // 前面が切り替わった直後は _scrcpyPid の更新が遅れることがあるので、前面のウィンドウが scrcpy のものか確かめる
+                var fg = GetForegroundWindow();
+                GetWindowThreadProcessId(fg, out var pid);
+                if (pid == _scrcpyPid)
+                {
+                    if (!_shotDown) ThreadPool.QueueUserWorkItem(_ => Capture.Screenshot(fg));
+                    _shotDown = true;
+                    return 1;
+                }
+            }
+            else if (ZenkakuKeys.Contains(k->vkCode))
+            {
+                SetWindowsIme(GetForegroundWindow(), false);
+                ThreadPool.QueueUserWorkItem(_ => ToggleImeOnPhone());
+                return 1; // Windows 側には渡さない
+            }
+        }
+        return CallNextHookEx(_hook, code, w, l);
+    }
+
+    static string? ReadClipboard()
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            if (!OpenClipboard(0)) { Thread.Sleep(10); continue; }
+            try
+            {
+                var h = GetClipboardData(13); // CF_UNICODETEXT
+                if (h == 0) return null;
+                var p = GlobalLock(h);
+                if (p == 0) return null;
+                try { return new string((char*)p); } finally { GlobalUnlock(h); }
+            }
+            finally { CloseClipboard(); }
+        }
+        return null;
+    }
+
+    static string? Serial(Config cfg) => Launcher.LastSerial ?? Connector.Online(cfg).FirstOrDefault()?.Serial;
+
+    static void Paste(string text)
+    {
+        lock (_gate)
+        {
+            var cfg = Config.Load();
+            var serial = Serial(cfg);
+            if (serial == null) return;
+            var b64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n")));
+            var (_, o) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "am", "broadcast",
+                "-a", "jp.gonzaresu.scrcpyhelper.PASTE", "-n", "jp.gonzaresu.scrcpyhelper/.PasteReceiver", "--es", "b64", b64]);
+            if (o.Contains("result=2"))
+                Tools.Error(L.T("スマホのヘルパーの「ユーザー補助」がオフのため貼り付けできません。\nPC とつないだ状態で phonelaunch grant を実行してください。", "Can’t paste because the helper app’s accessibility service is off.\nWith the phone connected, run: phonelaunch grant", "助手应用的无障碍服务已关闭，无法粘贴。\n请在手机连接电脑时运行 phonelaunch grant。"));
+        }
+    }
+
+    /// クリップボードの画像を PNG にしてヘルパーに渡し、入力欄に貼り付けさせる。
+    /// 画像は大きいことがあるので、引数ではなくファイルで送る（adb push → ヘルパーの ImageProvider に content write）
+    static void PasteImage()
+    {
+        // ThreadPool で動くので、ここで例外が漏れるとトレイ常駐ごと落ちる。必ず受け止めて表示する
+        try { lock (_gate) PasteImageCore(); }
+        catch (Exception e) { Tools.Error(L.T("画像を貼れませんでした。\n", "Couldn’t paste the image.\n", "无法粘贴图片。\n") + e.Message); }
+    }
+
+    static void PasteImageCore()
+    {
+        var png = ClipboardImage.Read();
+        if (png == null)
+        {
+            // Ctrl+V を横取りしたので、何も起きないままにはしない
+            Tools.Error(L.T("この画像は貼れません（対応していない形式か、大きすぎます）。", "This image can’t be pasted (unsupported format or too large).", "无法粘贴此图片（格式不支持或文件过大）。"));
+            return;
+        }
+        var cfg = Config.Load();
+        var serial = Serial(cfg);
+        if (serial == null) return;
+        var tmp = Path.Combine(Path.GetTempPath(), "scrcpy-launcher-paste.png");
+        try
+        {
+            File.WriteAllBytes(tmp, png);
+            const string remote = "/data/local/tmp/scrcpy-launcher-paste.png";
+            var (_, push) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "push", tmp, remote], 60000);
+            if (!push.Contains("pushed")) { Tools.Error(L.T("画像をスマホに送れませんでした。\n", "Couldn’t send the image to the phone.\n", "无法将图片发送到手机。\n") + push.Trim()); return; }
+            // 書き込みに失敗したら broadcast しない（前に残った画像を貼らないため）。一時ファイルはどちらでも消す
+            var (_, o) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell",
+                $"content write --uri content://jp.gonzaresu.scrcpyhelper.images/incoming.png < {remote}; rc=$?; rm -f {remote}; " +
+                "[ $rc -eq 0 ] && am broadcast -a jp.gonzaresu.scrcpyhelper.PASTE_IMAGE -n jp.gonzaresu.scrcpyhelper/.PasteReceiver"]);
+            if (o.Contains("result=0")) return;
+            if (o.Contains("Could not find provider") || o.Contains("Unknown authority") || o.Contains("Unknown URI"))
+                Tools.Error(L.T("画像を貼るには、スマホのヘルパーを新しくしてください（0.7.0 以降）。\n状態ウィンドウの「ヘルパーを入れる」で更新できます。", "To paste images, update the helper app on the phone (0.7.0 or later).\nUse “Install helper app” in the status window.", "要粘贴图片，请更新手机上的助手应用（0.7.0 或更高）。\n可在状态窗口中点击“安装助手应用”进行更新。"));
+            else if (o.Contains("result=2"))
+                Tools.Error(L.T("スマホのヘルパーの「ユーザー補助」がオフのため貼り付けできません。\nPC とつないだ状態で phonelaunch grant を実行してください。", "Can’t paste because the helper app’s accessibility service is off.\nWith the phone connected, run: phonelaunch grant", "助手应用的无障碍服务已关闭，无法粘贴。\n请在手机连接电脑时运行 phonelaunch grant。"));
+            else if (o.Contains("result=3"))
+                Tools.Error(L.T("スマホがロック中のため、画像は貼れません（Android の制限です。文字は貼れます）。\nスマホのロックを解除してから、もう一度 Ctrl+V を押してください。", "Images can’t be pasted while the phone is locked (an Android limitation; text still works).\nUnlock the phone, then press Ctrl+V again.", "手机锁定时无法粘贴图片（Android 的限制；文字可以粘贴）。\n请解锁手机后再按一次 Ctrl+V。"));
+            else if (o.Contains("result=1"))
+                Tools.Error(L.T("画像を貼れませんでした。\nPC で開いているアプリの入力欄を選んでから、もう一度 Ctrl+V を押してください。", "Couldn’t paste the image.\nClick a text field in the app opened on the PC, then press Ctrl+V again.", "无法粘贴图片。\n请先选中电脑上所打开应用的输入框，再按一次 Ctrl+V。"));
+            else
+                Tools.Error(L.T("画像を貼れませんでした。\n", "Couldn’t paste the image.\n", "无法粘贴图片。\n") + o.Trim());
+        }
+        finally { try { File.Delete(tmp); } catch (IOException) { } }
+    }
+
+    /// スマホ側 IME の日本語/英数を切り替える（PC で開いている仮想ディスプレイへ送る）
+    static void ToggleImeOnPhone()
+    {
+        lock (_gate)
+        {
+            var cfg = Config.Load();
+            var serial = Serial(cfg);
+            if (serial == null) return;
+            var (_, displays) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "dumpsys", "display"]);
+            var id = ScrcpyDisplay().Matches(displays).Select(m => int.Parse(m.Groups[1].Value)).DefaultIfEmpty(0).Max();
+            Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "input", "-d", id.ToString(), "keyevent", cfg.ImeToggleKeycode.ToString()]);
+        }
+    }
+
+    [GeneratedRegex(@"DisplayInfo\{""scrcpy"", displayId (\d+)")]
+    private static partial Regex ScrcpyDisplay();
+}

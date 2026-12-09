@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="label_input_service">phonelaunch helper（从电脑粘贴）</string>
+    <string name="label_share">复制到电脑</string>
+    <string name="label_notify_service">phonelaunch helper（将通知转发到电脑）</string>
+    <string name="input_service_desc">将你在电脑（phonelaunch）上按 Ctrl+V 粘贴的文字直接写入手机的输入框，这样手机锁屏时也能粘贴。如果是图片，会先放入手机剪贴板，再粘贴到输入框。在电脑上使用手机期间，手机屏幕会被黑色遮罩挡住。不会读取或发送屏幕内容。</string>
+
+    <string name="keep_awake_title">正在电脑上使用</string>
+    <string name="keep_awake_text">关闭电脑上的窗口后会自动结束</string>
+
+    <string name="notify_hidden">有新通知</string>
+
+    <string name="share_ok">已复制到电脑剪贴板</string>
+    <string name="share_not_connected">未连接到电脑（请先在电脑上打开一次应用或手机画面）</string>
+    <string name="share_failed">无法复制到电脑（%1$s）</string>
+    <string name="share_too_large">图片太大，无法复制到电脑</string>
+
+    <string name="main_toggle">根据 Wi-Fi 自动开关无线调试</string>
+    <string name="main_trusted_head">\n信任的 Wi-Fi（仅在这些 Wi-Fi 下开启无线调试，其他 Wi-Fi 下关闭）</string>
+    <string name="main_guide">\n本应用需配合电脑上的 phonelaunch（Windows）使用。\n电脑版下载：%1$s\n在电脑托盘中打开“连接状态 / 助手…”即可查看本应用的状态。</string>
+    <string name="main_ssid_unknown">无法读取当前 Wi-Fi 名称（请开启位置信息）</string>
+    <string name="main_untrust">不再信任“%1$s”</string>
+    <string name="main_trust">信任当前 Wi-Fi“%1$s”</string>
+    <string name="main_trusted_none">（无。在任何 Wi-Fi 下都不会开启无线调试）</string>
+    <string name="main_trusted_unset">（未设置。设置前不会自动切换）</string>
+    <string name="main_remove">%1$s　✕ 移除</string>
+    <string name="main_permission">WRITE_SECURE_SETTINGS 权限：%1$s</string>
+    <string name="main_wifi_debug">无线调试：%1$s</string>
+    <string name="main_current_wifi">当前 Wi-Fi：%1$s</string>
+    <string name="main_last_switch">上次自动切换：%1$s</string>
+    <string name="main_grant">请将手机连接到电脑，然后在电脑上运行：\n\nphonelaunch grant</string>
+    <string name="main_note">仅在重启后和连接 Wi-Fi 时运行，不会常驻后台。\n无法读取 Wi-Fi 名称时（如位置信息已关闭），为安全起见会关闭无线调试。</string>
+    <string name="yes">有</string>
+    <string name="no">无</string>
+    <string name="on">开</string>
+    <string name="off">关</string>
+    <string name="none">无</string>
+    <string name="ssid_unreadable">无法读取名称</string>
+
+    <string name="last_action">%1$s（%2$s）</string>
+    <string name="ssid_unknown_short">Wi-Fi 名称未知</string>
+</resources>

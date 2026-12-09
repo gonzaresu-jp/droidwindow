@@ -1,0 +1,52 @@
+# 秘密情報
+.env
+.env.*
+!.env.example
+# ヘルパーの署名の鍵と、そのパスワードを書いた設定
+android/keystore.properties
+*.jks
+*.keystore
+*.pem
+*.key
+id_rsa*
+
+# 依存・生成物
+node_modules/
+dist/
+build/
+# ビルド用のスクリプト置き場は生成物ではない
+!scripts/build/
+target/
+__pycache__/
+*.pyc
+
+# DB・ログ・一時ファイル
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+logs/
+*.log
+tmp/
+*.bak
+*.bak-*
+
+# OS / エディタ
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# --- AI agent tooling (local only, not published) ---
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.agents/
+.claude/
+.codex/
+.cursor/
+.cursorignore
+.gemini/
+.opencode/
+docs/agents/
+scripts/guard/

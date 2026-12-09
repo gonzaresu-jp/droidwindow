@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="label_input_service">phonelaunch helper（PC からの貼り付け）</string>
+    <string name="label_share">PC にコピー</string>
+    <string name="label_notify_service">phonelaunch helper（PC への通知の転送）</string>
+    <string name="input_service_desc">PC（phonelaunch）で Ctrl+V したテキストを、スマホの入力欄へ直接書き込みます（ロック中でも貼り付けられるようにするため）。画像のときは、画像をスマホのクリップボードに入れて入力欄に貼り付けます。PC で使っている間は、スマホの画面を黒い覆いで隠します。画面の内容は読み取り・送信しません。</string>
+
+    <string name="keep_awake_title">PC で使用中</string>
+    <string name="keep_awake_text">PC のウィンドウを閉じると自動で終わります</string>
+
+    <string name="notify_hidden">新しい通知があります</string>
+
+    <string name="share_ok">PC のクリップボードにコピーしました</string>
+    <string name="share_not_connected">PC につながっていません（PC でアプリかスマホの画面を一度開くと使えます）</string>
+    <string name="share_failed">PC にコピーできませんでした（%1$s）</string>
+    <string name="share_too_large">画像が大きすぎて、PC にコピーできませんでした</string>
+
+    <string name="main_toggle">Wi-Fi に合わせてワイヤレスデバッグを自動で切り替える</string>
+    <string name="main_trusted_head">\n信頼する Wi-Fi（ここでだけワイヤレスデバッグをオン。ほかの Wi-Fi ではオフ）</string>
+    <string name="main_guide">\nこのアプリは PC の phonelaunch（Windows）と組み合わせて使います。\nPC 版のダウンロード: %1$s\nPC 側でトレイの「接続状態・ヘルパー…」を開くと、このアプリの状態を確認できます。</string>
+    <string name="main_ssid_unknown">今の Wi-Fi 名を読めません（位置情報をオンに）</string>
+    <string name="main_untrust">「%1$s」を信頼しない</string>
+    <string name="main_trust">今の Wi-Fi「%1$s」を信頼する</string>
+    <string name="main_trusted_none">（なし。どの Wi-Fi でもオンにしません）</string>
+    <string name="main_trusted_unset">（未設定。設定するまでは自動で切り替えません）</string>
+    <string name="main_remove">%1$s　✕ 外す</string>
+    <string name="main_permission">権限 WRITE_SECURE_SETTINGS: %1$s</string>
+    <string name="main_wifi_debug">ワイヤレスデバッグ: %1$s</string>
+    <string name="main_current_wifi">接続中の Wi-Fi: %1$s</string>
+    <string name="main_last_switch">最後の自動切り替え: %1$s</string>
+    <string name="main_grant">PC とつないだ状態で、PC で次を実行してください:\n\nphonelaunch grant</string>
+    <string name="main_note">再起動後と Wi-Fi 接続時にだけ動きます。常駐はしません。\nWi-Fi 名が読めないとき（位置情報がオフなど）は、安全のためオフにします。</string>
+    <string name="yes">あり</string>
+    <string name="no">なし</string>
+    <string name="on">オン</string>
+    <string name="off">オフ</string>
+    <string name="none">なし</string>
+    <string name="ssid_unreadable">名前を読めません</string>
+
+    <string name="last_action">%1$s（%2$s）</string>
+    <string name="ssid_unknown_short">Wi-Fi 名不明</string>
+</resources>

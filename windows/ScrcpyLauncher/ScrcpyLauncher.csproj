@@ -1,0 +1,100 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>phonelaunch</AssemblyName>
+    <RootNamespace>ScrcpyLauncher</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+  <!-- NativeAOT のコンパイラー（と、exe に組み込まれる .NET の実行時ライブラリ）の版を固定する。
+       SDK が既定で選ぶ版（SDK 9.0.318 では 9.0.20）に脆弱性がある（GHSA-p3jp-9v83-76w9 / CVE-2026-111497、9.0.22 で修正）。
+       SDK を上げて既定が新しくなったら、この行は外してよい（docs/agents/05-dependencies.md） -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.DotNet.ILCompiler" Version="9.0.23" />
+  </ItemGroup>
+  <!-- スマホ用ヘルパーの APK を exe の隣に同梱する（「接続状態」画面から adb で入れる） -->
+  <ItemGroup Condition="Exists('../../android/app/build/outputs/apk/release/app-release.apk')">
+    <None Include="../../android/app/build/outputs/apk/release/app-release.apk" Link="scrcpy-helper.apk" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- scrcpy を同梱する（Store 版など）:
+       dotnet publish -p:ScrcpyBundleDir=<scrcpy の Windows 版を展開したフォルダー> -p:AdbBundleDir=<自前ビルドの adb のフォルダー>
+       exe の隣の scrcpy\ に入れる。設定の scrcpyDir が空なら、ここを使う。
+       adb は Google の配布物（scrcpy の Windows 版に入っているもの）を使わず、scripts/build/build-adb.sh で
+       AOSP のソースからビルドしたものに差し替える（docs/STORE.md §4 案 B。SDK の利用規約が再配布を禁じているため） -->
+  <PropertyGroup>
+    <GoogleAdbFiles>$(ScrcpyBundleDir)\adb.exe;$(ScrcpyBundleDir)\AdbWinApi.dll;$(ScrcpyBundleDir)\AdbWinUsbApi.dll</GoogleAdbFiles>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ScrcpyBundleDir)' != ''">
+    <!-- コマンドプロンプト用の補助ファイルと、Google の adb は入れない -->
+    <None Include="$(ScrcpyBundleDir)\**\*" Exclude="$(ScrcpyBundleDir)\**\*.bat;$(ScrcpyBundleDir)\**\*.vbs;$(GoogleAdbFiles)"
+          Link="scrcpy\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(AdbBundleDir)\**\*" Condition="'$(AdbBundleDir)' != ''"
+          Link="scrcpy\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <!-- scrcpy に入っているライブラリ（FFmpeg・SDL・libusb など）の版・ソースの入手先とライセンス文（docs/STORE.md §4-2） -->
+    <None Include="$(MSBuildThisFileDirectory)..\scrcpy-bundle\SOURCES-scrcpy.txt"
+          Link="scrcpy\SOURCES-scrcpy.txt" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(MSBuildThisFileDirectory)..\scrcpy-bundle\licenses\**\*"
+          Link="scrcpy\licenses\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- 指定したフォルダーに scrcpy や自前ビルドの adb が無ければ止める（scrcpy 抜き・adb 抜きのパッケージを作らない） -->
+  <Target Name="CheckScrcpyBundle" BeforeTargets="Build" Condition="'$(ScrcpyBundleDir)' != ''">
+    <Error Condition="!Exists('$(ScrcpyBundleDir)\scrcpy.exe')"
+           Text="ScrcpyBundleDir に scrcpy.exe がありません: $(ScrcpyBundleDir)" />
+    <Error Condition="'$(AdbBundleDir)' == '' Or !Exists('$(AdbBundleDir)\adb.exe') Or !Exists('$(AdbBundleDir)\AdbWinApi.dll') Or !Exists('$(AdbBundleDir)\AdbWinUsbApi.dll') Or !Exists('$(AdbBundleDir)\SOURCES.txt')"
+           Text="scrcpy を同梱するときは、scripts/build/build-adb.sh でビルドした adb のフォルダー（adb.exe・AdbWinApi.dll・AdbWinUsbApi.dll・SOURCES.txt）を AdbBundleDir に指定してください（Google の adb は同梱しない。docs/STORE.md §4）: '$(AdbBundleDir)'" />
+    <!-- 自前ビルドの adb と scrcpy に同じ名前のファイル（DLL など）があると、どちらかが黙って上書きされるので止める
+         （Google の adb の 3 ファイルは外すので除く） -->
+    <ItemGroup>
+      <_AdbBundleFile Include="$(AdbBundleDir)\**\*" />
+      <_AdbBundleClash Include="@(_AdbBundleFile)"
+                       Condition="(Exists('$(ScrcpyBundleDir)\%(RecursiveDir)%(Filename)%(Extension)') And '%(RecursiveDir)%(Filename)%(Extension)' != 'adb.exe' And '%(RecursiveDir)%(Filename)%(Extension)' != 'AdbWinApi.dll' And '%(RecursiveDir)%(Filename)%(Extension)' != 'AdbWinUsbApi.dll') Or Exists('$(MSBuildThisFileDirectory)..\scrcpy-bundle\%(RecursiveDir)%(Filename)%(Extension)')" />
+    </ItemGroup>
+    <Error Condition="'@(_AdbBundleClash)' != ''"
+           Text="自前ビルドの adb と、scrcpy または windows/scrcpy-bundle（ライセンス文）に同じ名前のファイルがあります（どちらを入れるか決めてから同梱する）: @(_AdbBundleClash->'%(RecursiveDir)%(Filename)%(Extension)')" />
+    <!-- 同梱する scrcpy が、ライセンスを調べた版（windows/scrcpy-bundle/scrcpy-files.sha256）と同じかを確かめる。
+         違えば止める（版を上げたら、入っているライブラリとライセンスを調べ直してから、このリストを更新する） -->
+    <ItemGroup>
+      <_ScrcpyBundleFile Include="$(ScrcpyBundleDir)\**\*" Exclude="$(ScrcpyBundleDir)\**\*.bat;$(ScrcpyBundleDir)\**\*.vbs;$(GoogleAdbFiles)" />
+    </ItemGroup>
+    <GetFileHash Files="@(_ScrcpyBundleFile)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_ScrcpyBundleHashed" />
+    </GetFileHash>
+    <ReadLinesFromFile File="$(MSBuildThisFileDirectory)..\scrcpy-bundle\scrcpy-files.sha256">
+      <Output TaskParameter="Lines" ItemName="_ScrcpyExpectedLine" />
+    </ReadLinesFromFile>
+    <ItemGroup>
+      <!-- ファイル名だけでなく scrcpy のフォルダーからの相対パスごと照合する（サブフォルダーに移した・増えたものも見つける） -->
+      <_ScrcpyActual Include="$([System.String]::Copy('%(_ScrcpyBundleHashed.FileHash)').ToLowerInvariant())  $([MSBuild]::MakeRelative($([MSBuild]::EnsureTrailingSlash('$(ScrcpyBundleDir)')), '%(_ScrcpyBundleHashed.FullPath)'))" />
+      <_ScrcpyExpected Include="@(_ScrcpyExpectedLine)" Condition="!$([System.String]::Copy('%(Identity)').StartsWith('#'))" />
+      <_ScrcpyUnexpected Include="@(_ScrcpyActual)" Exclude="@(_ScrcpyExpected)" />
+      <_ScrcpyMissing Include="@(_ScrcpyExpected)" Exclude="@(_ScrcpyActual)" />
+    </ItemGroup>
+    <Error Condition="'@(_ScrcpyUnexpected)' != '' Or '@(_ScrcpyMissing)' != ''"
+           Text="同梱する scrcpy が、ライセンスを調べた版（windows/scrcpy-bundle/scrcpy-files.sha256）と違います。scrcpy の版を上げたなら、入っているライブラリの版とライセンスを調べ直し、windows/scrcpy-bundle/ を更新してください（docs/STORE.md §4-2）。リストの行は「SHA-256（小文字）・空白 2 つ・scrcpy のフォルダーからの相対パス」。リストに無い・中身が違う: @(_ScrcpyUnexpected) / 見つからない: @(_ScrcpyMissing)" />
+    <!-- Store 版などで配るヘルパーの APK は、正式な鍵で署名したものに限る（docs/STORE.md §5）。
+         gradle が正式な鍵で署名したときだけ、APK の隣に「release と APK の SHA-256」を書く（app-release.signing.txt）。
+         それが無い・APK と合わないときは止める（debug の鍵の APK を配らない）。手元で試すときは -p:AllowDebugHelper=true -->
+    <PropertyGroup>
+      <_HelperApk>$(MSBuildThisFileDirectory)..\..\android\app\build\outputs\apk\release\app-release.apk</_HelperApk>
+      <_HelperSigning>$(MSBuildThisFileDirectory)..\..\android\app\build\outputs\apk\release\app-release.signing.txt</_HelperSigning>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_HelperApk)')"
+           Text="ヘルパーの APK がありません（先に android で gradlew assembleRelease -PrequireReleaseKey を実行する。docs/STORE.md §5）: $(_HelperApk)" />
+    <GetFileHash Files="$(_HelperApk)" Algorithm="SHA256" Condition="'$(AllowDebugHelper)' != 'true'">
+      <Output TaskParameter="Hash" PropertyName="_HelperApkHash" />
+    </GetFileHash>
+    <ReadLinesFromFile File="$(_HelperSigning)" Condition="'$(AllowDebugHelper)' != 'true' And Exists('$(_HelperSigning)')">
+      <Output TaskParameter="Lines" PropertyName="_HelperSigningLine" />
+    </ReadLinesFromFile>
+    <Error Condition="'$(AllowDebugHelper)' != 'true' And '$(_HelperSigningLine)' != 'release $(_HelperApkHash.ToLowerInvariant())'"
+           Text="ヘルパーの APK が正式な鍵で署名されていません（または署名の記録と APK が合いません）。android で gradlew assembleRelease -PrequireReleaseKey を実行してください（docs/STORE.md §5）。手元で試すだけなら -p:AllowDebugHelper=true" />
+  </Target>
+</Project>

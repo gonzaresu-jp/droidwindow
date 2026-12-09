@@ -1,0 +1,13 @@
+# 改行は LF に統一する（Windows で CRLF が混ざって作業ツリーが dirty になる事故を防ぐ）
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.exe binary
+*.apk binary

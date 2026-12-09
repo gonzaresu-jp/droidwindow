@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "scrcpy-launcher config (%APPDATA%\\scrcpy-launcher\\config.json)",
+  "type": "object",
+  "properties": {
+    "scrcpyDir": {
+      "type": "string",
+      "default": "",
+      "description": "scrcpy.exe と adb.exe があるフォルダ。空なら同梱の scrcpy（phonelaunch.exe の隣の scrcpy フォルダー）を使う"
+    },
+    "fallbackHosts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "mDNS で見つからないときの接続先（tailnet IP:5555 など）。公開ネットワークのアドレスは書かない"
+    },
+    "scrcpyArgs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "すべての起動に付ける scrcpy 引数"
+    },
+    "appArgs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "アプリ起動時だけ付ける引数（例: --new-display=1080x1920）"
+    },
+    "pinnedApps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string",
+            "default": "",
+            "description": "アプリの画面の大きさ（例 1920x1080）。空ならスマホと同じ。トレイの「アプリの画面の形」から設定"
+          },
+          "window": {
+            "type": "string",
+            "default": "",
+            "description": "最後に動かした・大きさを変えたときのウィンドウの位置と大きさ（\"x,y,幅,高さ\"、物理画素、表示部分）。トレイ常駐中、ウィンドウを動かす・大きさを変えたときに自動で記録。空なら scrcpy に任せる"
+          }
+        },
+        "required": [
+          "name",
+          "package"
+        ]
+      },
+      "description": "ピン留めアプリ。このファイルを別 PC にコピーすれば持ち回れる"
+    },
+    "keepPhoneScreenOff": {
+      "type": "boolean",
+      "default": true,
+      "description": "スマホの画面が消えていたら、アプリを開いても本体の画面は消えたままにする"
+    },
+    "screenOffTimeoutSeconds": {
+      "type": "integer",
+      "default": 3600,
+      "description": "scrcpy 使用中に延長する画面タイムアウト（秒）。終了時に元の値へ戻る"
+    },
+    "showNavigationBar": {
+      "type": "boolean",
+      "default": false,
+      "description": "アプリのウィンドウ下部に Android のナビゲーションバーを出す（既定は出さない。戻る=右クリック/Alt+B、ホーム=Alt+H）"
+    },
+    "keyboard": {
+      "type": "string",
+      "enum": [
+        "",
+        "uhid",
+        "sdk"
+      ],
+      "default": "",
+      "description": "\"\"/uhid: 物理キーボードとして送り、スマホ側の IME で変換（既定）。sdk: PC の IME で確定した文字をテキストで送る（英数字のみ確実）"
+    },
+    "rememberWindow": {
+      "type": "boolean",
+      "default": true,
+      "description": "アプリのウィンドウの位置と大きさを覚えて、次も同じ場所に開く"
+    },
+    "imeToggleKeycode": {
+      "type": "integer",
+      "default": 211,
+      "description": "半角/全角キーでスマホ側 IME の切り替えとして送る Android キーコード（211 = ZENKAKU_HANKAKU）"
+    },
+    "autoReconnect": {
+      "type": "boolean",
+      "default": true,
+      "description": "スマホとの接続が切れて PC のウィンドウが閉じたら、つなぎ直して開き直す（トレイ常駐中。最大 1 分試す）"
+    },
+    "forwardNotifications": {
+      "type": "boolean",
+      "default": false,
+      "description": "スマホの通知を PC の通知にも出す（ヘルパー 0.8.0 以降、トレイ常駐中。通知の内容が PC に表示される）"
+    }
+  }
+}

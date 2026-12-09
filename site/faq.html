@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>よくある質問 — phonelaunch</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="./">phonelaunch</a>
+  <nav>
+    <a href="./">トップ</a>
+    <a href="guide.html">導入ガイド</a>
+    <a href="faq.html" aria-current="page">よくある質問</a>
+    <a href="privacy.html">プライバシー</a>
+  </nav>
+</div></header>
+
+<main><div class="wrap">
+  <h1>よくある質問</h1>
+
+  <h2>つながらない</h2>
+  <details>
+    <summary>「スマホが見つかりません」と出る</summary>
+    <ul>
+      <li>USB の場合：ケーブルがデータ通信に対応しているか確かめてください。充電専用のケーブルではつながりません。</li>
+      <li>スマホの <b>開発者向けオプション</b> で <b>USB デバッグ</b> がオンになっているか確かめてください。</li>
+      <li>スマホの画面に「USB デバッグを許可しますか？」が出ていたら、<b>許可</b> を押してください。</li>
+      <li>Wi-Fi の場合：スマホと PC が同じ Wi-Fi につながっているか、ワイヤレス デバッグがオンになっているかを確かめてください。</li>
+    </ul>
+  </details>
+  <details>
+    <summary>外出先の Wi-Fi でつながらない</summary>
+    <p>ヘルパーは、安全のため「信頼する Wi-Fi」でだけワイヤレス デバッグをオンにします。ほかの Wi-Fi では自動でオフになります。家など、いつも使う Wi-Fi でヘルパーを開き、<b>今の Wi-Fi を信頼する</b> を押してください。</p>
+  </details>
+
+  <h2>表示・操作</h2>
+  <details>
+    <summary>音が出ない</summary>
+    <p>音は、スマホの音量の影響を受けます。スマホのメディアの音量が下がっていないか確かめてください。PC 側の音量や、出力先のスピーカーも確かめてください。</p>
+    <p>音を PC に送るには Android 11 以降が必要です。</p>
+  </details>
+  <details>
+    <summary>スマホの画面が真っ黒のまま</summary>
+    <p>PC でアプリを使っている間、スマホは「画面を消した状態」を黒い画面で表しています（本当に消すと PC のウィンドウも止まるためです）。スマホの電源ボタンを 1 回押せば、いつもどおり使えます。もう 1 回押すと、また黒くなります。</p>
+    <p>PC のウィンドウを閉じると、元に戻ります。</p>
+  </details>
+  <details>
+    <summary>日本語が入力できない</summary>
+    <p>文字の変換は、スマホの日本語入力（キーボードアプリ）が行います。<kbd>半角/全角</kbd> キーで、スマホ側の日本語と英数が切り替わります。PC の日本語入力（IME）は使いません。</p>
+  </details>
+  <details>
+    <summary><kbd>Ctrl</kbd>+<kbd>V</kbd> で貼り付けできない</summary>
+    <p>貼り付けにはヘルパーの「ユーザー補助」が必要です。通知領域のメニューから <b>接続状態・ヘルパー…</b> を開き、「貼り付け用のユーザー補助: オン」になっているか確かめてください。オフなら <b>権限を付与</b> を押してください。</p>
+    <p>画像も貼り付けられます（ヘルパー 0.7.0 以降）。ただし、画像を受け付けるアプリ（LINE など）の入力欄だけです。また、スマホがロック中のときは、Android の制限で画像は貼れません（文字は貼れます）。ロックを解除してからもう一度押してください。</p>
+    <p>画像を貼ると、スマホのクリップボードの中身はその画像に置き換わります。</p>
+  </details>
+  <details>
+    <summary>戻るボタン・ホームボタンがない</summary>
+    <p>ウィンドウを広く使うため、Android のナビゲーションバーは出していません。右クリックか <kbd>Alt</kbd>+<kbd>B</kbd> で戻る、<kbd>Alt</kbd>+<kbd>H</kbd> でホームです。</p>
+  </details>
+
+  <h2>安全性</h2>
+  <details>
+    <summary>USB デバッグをオンにしても大丈夫？</summary>
+    <p>USB デバッグは、許可した PC からスマホを操作できるようにする設定です。初めての PC からの接続は、スマホ側で許可しないと使えません。知らない PC につないだときに「許可しますか？」と出たら、許可しないでください。</p>
+    <p>このアプリを使わなくなったら、開発者向けオプションでオフに戻せます。</p>
+  </details>
+  <details>
+    <summary>ヘルパーが「ユーザー補助」を使うのはなぜ？</summary>
+    <p>2 つの機能のためです。</p>
+    <ul>
+      <li>PC からの文字を、入力欄に直接書き込むため（ロック中は Android がクリップボードの読み取りを止めるため）</li>
+      <li>PC で使っている間、スマホの画面に黒い覆いを出すため</li>
+    </ul>
+    <p>画面の内容を保存したり、外部に送ったりすることはありません。ヘルパーにはインターネットに接続する権限がありません。詳しくは <a href="privacy.html">プライバシーポリシー</a> を見てください。</p>
+  </details>
+  <details>
+    <summary>ヘルパーが位置情報の権限を求めるのはなぜ？</summary>
+    <p>今つながっている Wi-Fi の名前を読むためです。Android では、Wi-Fi の名前を読むのに位置情報の権限が必要です。位置そのものは使いません。</p>
+  </details>
+</div></main>
+
+<footer class="site"><div class="wrap">
+  <a href="privacy.html">プライバシーポリシー</a> ・ <a href="licenses.html">ライセンス</a><br>
+  phonelaunch は、scrcpy（Genymobile）を使った、Genymobile とは関係のない個人の制作物です。
+</div></footer>
+</body>
+</html>

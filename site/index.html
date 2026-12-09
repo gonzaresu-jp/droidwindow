@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>phonelaunch — スマホのアプリを PC のウィンドウで</title>
+<meta name="description" content="Android スマホのアプリを、Windows のスタートメニューから 1 クリックで PC のウィンドウとして開くランチャー。">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="./">phonelaunch</a>
+  <nav>
+    <a href="./" aria-current="page">トップ</a>
+    <a href="guide.html">導入ガイド</a>
+    <a href="faq.html">よくある質問</a>
+    <a href="privacy.html">プライバシー</a>
+  </nav>
+</div></header>
+
+<main><div class="wrap">
+  <h1>スマホのアプリを、PC のウィンドウで。</h1>
+  <p class="lead">Android スマホのアプリを、Windows のスタートメニューから 1 クリックで開けます。アプリごとに独立したウィンドウになり、キーボードで日本語入力もできます。</p>
+
+  <div class="buttons">
+    <a class="button primary" href="guide.html">導入ガイドを見る</a>
+    <a class="button" href="guide.html#download">ダウンロード</a>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <h3>アプリごとのウィンドウ</h3>
+      <p>LINE や YouTube を、PC のほかのアプリと同じように並べて使えます。スマホの画面全体を映すのではありません。</p>
+    </div>
+    <div class="card">
+      <h3>スタートメニューから起動</h3>
+      <p>選んだアプリが、元のアイコンのままスタートメニューに並びます。</p>
+    </div>
+    <div class="card">
+      <h3>日本語入力と貼り付け</h3>
+      <p>入力はスマホの日本語入力を使います。<kbd>半角/全角</kbd> で切り替えでき、<kbd>Ctrl</kbd>+<kbd>V</kbd> で PC の文字や画像を貼り付けられます。</p>
+    </div>
+    <div class="card">
+      <h3>スマホはそのまま使える</h3>
+      <p>PC で開いている間も、スマホは電源ボタンでいつもどおり点けたり消したりできます。PC のウィンドウは止まりません。</p>
+    </div>
+  </div>
+
+  <h2>必要なもの</h2>
+  <ul>
+    <li>Windows 10 / 11 の PC</li>
+    <li>Android 11 以降のスマホ</li>
+    <li>はじめの 1 回だけ、スマホと PC をつなぐ USB ケーブル</li>
+  </ul>
+
+  <h2>しくみ</h2>
+  <p>PC 側のアプリが、オープンソースの <a href="https://github.com/Genymobile/scrcpy">scrcpy</a> を使ってスマホの画面を表示します。スマホ側には小さな「ヘルパー」アプリを入れます。ヘルパーは、貼り付けや画面のオン・オフといった細かい動きを助けます。</p>
+  <p>通信はスマホと PC の間だけで行います。インターネットに情報を送ることはありません（<a href="privacy.html">プライバシーポリシー</a>）。</p>
+</div></main>
+
+<footer class="site"><div class="wrap">
+  <a href="privacy.html">プライバシーポリシー</a> ・ <a href="licenses.html">ライセンス</a><br>
+  phonelaunch は、scrcpy（Genymobile）を使った、Genymobile とは関係のない個人の制作物です。
+</div></footer>
+</body>
+</html>

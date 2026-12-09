@@ -1,0 +1,96 @@
+using ScrcpyLauncher;
+
+var cfg = Config.Load();
+var cmd = args.Length > 0 ? args[0] : "mirror";
+// 設定ファイルがまだ無い＝初めての起動。スマホをつなぐ前なので、いきなり接続せず「はじめに」の案内を開く
+var firstRun = !File.Exists(Config.FilePath);
+
+try
+{
+    if (cmd == "settings") return SettingsWindow.RunStandalone();
+    if (!File.Exists(Tools.Scrcpy(cfg)) || !File.Exists(Tools.Adb(cfg)))
+    {
+        cfg.Save();
+        Tools.Error(cfg.ScrcpyDir.Trim() == ""
+            ? L.T("このアプリには scrcpy が同梱されていません。\n\n次に開く設定画面で、scrcpy のフォルダー（scrcpy.exe と adb.exe があるところ）を指定してください。", "scrcpy is not bundled with this app.\n\nIn the settings window that opens next, specify the scrcpy folder (the one containing scrcpy.exe and adb.exe).", "此应用未附带 scrcpy。\n\n请在接下来打开的设置窗口中指定 scrcpy 文件夹（包含 scrcpy.exe 和 adb.exe 的文件夹）。")
+            : L.T($"scrcpy.exe / adb.exe が見つかりません:\n{cfg.ScrcpyDir}\n\n次に開く設定画面で、scrcpy のフォルダーを指定してください。", $"scrcpy.exe / adb.exe not found:\n{cfg.ScrcpyDir}\n\nIn the settings window that opens next, specify the scrcpy folder.", $"找不到 scrcpy.exe / adb.exe：\n{cfg.ScrcpyDir}\n\n请在接下来打开的设置窗口中指定 scrcpy 文件夹。"));
+        SettingsWindow.RunStandalone();
+        cfg = Config.Load();
+        // 初めての起動で、設定画面で scrcpy を指定してもらえたら、そのまま「はじめに」へ進む
+        // （設定ファイルはもうできているので、ここで進まないと次の起動では案内が出ない）
+        if (!firstRun || !File.Exists(Tools.Scrcpy(cfg)) || !File.Exists(Tools.Adb(cfg))) return 2;
+    }
+    if (!File.Exists(Config.FilePath)) cfg.Save();
+
+    switch (cmd)
+    {
+        case "mirror" when firstRun:
+        case "welcome":
+            return WelcomeWindow.RunStandalone();
+        // 開く処理はトレイに任せる（通り道・つなぎ直しのため）。任せられなければ自分で開く
+        case "mirror":
+            return Tray.Forward("mirror", null) ? 0 : Launcher.Launch(cfg, null);
+        case "app" when args.Length > 1:
+            return Tray.Forward("app", args[1]) ? 0 : Launcher.Launch(cfg, args[1]);
+        case "record":
+            var recPkg = args.Length > 1 ? args[1] : null;
+            return Tray.Forward("record", recPkg) ? 0 : Launcher.Launch(cfg, recPkg, record: true);
+        case "tray":
+            return Tray.Run(firstRun);
+        case "setup":
+            return Picker.RunStandalone();
+        case "info":
+            return StatusWindow.RunStandalone();
+        case "tcpip":
+            Tools.EnsureConsole();
+            return AdbCommand(cfg, ["tcpip", "5555"], L.T("固定ポート 5555 を設定しました（端末の再起動まで有効）。", "Set the fixed port 5555 (valid until the device restarts).", "已设置固定端口 5555（在设备重启前有效）。"));
+        case "grant":
+            Tools.EnsureConsole();
+            return Grant(cfg);
+        case "status":
+            Tools.EnsureConsole();
+            var s = Connector.Resolve(cfg, Console.WriteLine);
+            Console.WriteLine(s == null ? L.T("端末が見つかりません", "Device not found", "找不到设备") : L.T($"使用する端末: {s}", $"Using device: {s}", $"使用的设备：{s}"));
+            return s == null ? 1 : 0;
+        default:
+            Tools.EnsureConsole();
+            Console.WriteLine(L.T("使い方: phonelaunch [コマンド]", "Usage: phonelaunch [command]", "用法：phonelaunch [命令]"));
+            Console.WriteLine(L.T("  (なし)          画面をミラーリング", "  (none)          Mirror the screen", "  (无)            镜像手机屏幕"));
+            Console.WriteLine(L.T("  app <package>   アプリを独立ウィンドウで開く（--new-display --start-app）", "  app <package>   Open an app in its own window (--new-display --start-app)", "  app <package>   在独立窗口中打开应用（--new-display --start-app）"));
+            Console.WriteLine(L.T("  record [package] 録画しながら開く（「ビデオ」の scrcpy-launcher フォルダーに保存）", "  record [package] Open while recording (saved to the scrcpy-launcher folder in Videos)", "  record [package] 打开并录屏（保存到“视频”中的 scrcpy-launcher 文件夹）"));
+            Console.WriteLine(L.T("  tray            タスクトレイに常駐（メニューからアプリを開く・選ぶ・スタートアップ登録）", "  tray            Stay in the system tray (open/choose apps, run at startup from the menu)", "  tray            常驻系统托盘（可从菜单打开/选择应用、设置开机启动）"));
+            Console.WriteLine(L.T("  setup           アプリを選ぶ画面を開く", "  setup           Open the app chooser", "  setup           打开应用选择窗口"));
+            Console.WriteLine(L.T("  info            接続状態とヘルパーの状態を表示（ヘルパーの導入もここから）", "  info            Show connection and helper app status (and install the helper app)", "  info            显示连接和助手应用状态（也可在此安装助手应用）"));
+            Console.WriteLine(L.T("  welcome         はじめにの案内を開く", "  welcome         Open the getting-started guide", "  welcome         打开入门指南"));
+            Console.WriteLine(L.T("  settings        設定画面を開く", "  settings        Open settings", "  settings        打开设置"));
+            Console.WriteLine(L.T("  status          接続を試して結果を表示", "  status          Try connecting and show the result", "  status          尝试连接并显示结果"));
+            Console.WriteLine(L.T("  tcpip           固定ポート 5555 を設定（USB 接続中に。Tailscale 経由用）", "  tcpip           Set fixed port 5555 (while on USB; for use via Tailscale)", "  tcpip           设置固定端口 5555（需 USB 连接；用于 Tailscale）"));
+            Console.WriteLine(L.T("  grant           Android ヘルパーに WRITE_SECURE_SETTINGS を付与", "  grant           Grant WRITE_SECURE_SETTINGS to the Android helper app", "  grant           向 Android 助手应用授予 WRITE_SECURE_SETTINGS"));
+            Console.WriteLine(L.T($"設定ファイル: {Config.FilePath}", $"Settings file: {Config.FilePath}", $"设置文件：{Config.FilePath}"));
+            return 0;
+    }
+}
+catch (Exception e)
+{
+    Tools.Error(e.Message);
+    return 1;
+}
+
+// ヘルパーに権限を付与し、貼り付け用のユーザー補助サービスを有効にする（画面からは「接続状態」でも同じことができる）
+static int Grant(Config cfg)
+{
+    var serial = Connector.Resolve(cfg, Console.WriteLine);
+    if (serial == null) { Console.WriteLine(L.T("端末が見つかりません。", "Device not found.", "找不到设备。")); return 1; }
+    Console.WriteLine(Helper.Grant(cfg, serial));
+    return 0;
+}
+
+static int AdbCommand(Config cfg, string[] adbArgs, string ok)
+{
+    var serial = Connector.Resolve(cfg, Console.WriteLine);
+    if (serial == null) { Console.WriteLine(L.T("端末が見つかりません。", "Device not found.", "找不到设备。")); return 1; }
+    var (code, o) = Tools.Run(Tools.Adb(cfg), ["-s", serial, .. adbArgs]);
+    Console.WriteLine(o.Trim());
+    Console.WriteLine(code == 0 ? ok : L.T("失敗しました。", "Failed.", "失败。"));
+    return code;
+}

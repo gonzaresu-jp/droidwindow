@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ライセンス — phonelaunch</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="site"><div class="wrap">
+  <a class="brand" href="./">phonelaunch</a>
+  <nav>
+    <a href="./">トップ</a>
+    <a href="guide.html">導入ガイド</a>
+    <a href="faq.html">よくある質問</a>
+    <a href="privacy.html">プライバシー</a>
+  </nav>
+</div></header>
+
+<main><div class="wrap">
+  <h1>ライセンス</h1>
+  <p>本アプリは、次のソフトウェアを利用しています。</p>
+
+  <h2>scrcpy</h2>
+  <p>Copyright (C) 2018 Genymobile<br>Copyright (C) 2018-2026 Romain Vimont</p>
+  <p>Licensed under the Apache License, Version 2.0. <a href="https://www.apache.org/licenses/LICENSE-2.0">https://www.apache.org/licenses/LICENSE-2.0</a></p>
+  <p>ソース：<a href="https://github.com/Genymobile/scrcpy">https://github.com/Genymobile/scrcpy</a></p>
+  <p>同梱の scrcpy（Windows 版 v5.0.1）には、次のライブラリが含まれています。ライセンス文はアプリのフォルダーの <code>scrcpy\licenses</code> に、版とソースの入手先は <code>scrcpy\SOURCES-scrcpy.txt</code> にあります。</p>
+  <ul>
+    <li>FFmpeg 9.0.2（avcodec・avformat・avutil・swresample）— GNU LGPL 2.1 以降。ソース：<a href="https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz">https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz</a>（ビルドの設定は scrcpy v5.0.1 の <code>app/deps/ffmpeg.sh</code>）</li>
+    <li>dav1d 1.5.4（FFmpeg に組み込み）— BSD 2-Clause。ソース：<a href="https://code.videolan.org/videolan/dav1d">https://code.videolan.org/videolan/dav1d</a></li>
+    <li>zlib 1.3.1（FFmpeg に組み込み）— zlib License。ソース：<a href="https://github.com/madler/zlib">https://github.com/madler/zlib</a></li>
+    <li>SDL 3.4.18 — zlib License。ソース：<a href="https://github.com/libsdl-org/SDL">https://github.com/libsdl-org/SDL</a></li>
+    <li>libusb 1.0.30 — GNU LGPL 2.1 以降。ソース：<a href="https://github.com/libusb/libusb">https://github.com/libusb/libusb</a></li>
+  </ul>
+  <p>LGPL のライブラリ（FFmpeg・libusb）は DLL として同梱しています。差し替えて使いたいときは、DLL を差し替えた scrcpy のフォルダー（adb.exe も入っているもの。scrcpy の公式の Windows 版をそのまま使えます）を、設定の「scrcpy のフォルダー」に指定してください。同梱のものの代わりにそれを使います。</p>
+
+  <h2>Android Debug Bridge（adb）</h2>
+  <p>本アプリに同梱の adb は、Android Open Source Project のソースから、<a href="https://github.com/nmeum/android-tools">android-tools</a> と <a href="https://github.com/msys2/MINGW-packages">MSYS2</a> の手順でビルドしたものです。USB の接続に使う AdbWinApi.dll / AdbWinUsbApi.dll も、AOSP のソース（platform/development）からビルドしたものです（どちらも Google が配布する SDK Platform-Tools のバイナリではありません）。</p>
+  <p>Copyright (C) The Android Open Source Project<br>Licensed under the Apache License, Version 2.0.</p>
+  <p>adb.exe には、BoringSSL（OpenSSL ライセンスなど）と libusb（GNU LGPL 2.1）などが組み込まれています。adb が読み込むライブラリ（Protocol Buffers・Abseil・zstd・LZ4・Brotli・C++ ランタイムなど）とあわせて、ライセンス文はアプリのフォルダーの <code>scrcpy\licenses</code> に、版とソースの入手先は <code>scrcpy\SOURCES.txt</code> にあります。組み込まれたライブラリを含む adb の完全なソースは、<code>SOURCES.txt</code> に書いた入手先（android-tools のリリース）から入手でき、同じ手順で作り直せます。</p>
+
+  <h2>phonelaunch について</h2>
+  <p>phonelaunch は、scrcpy の開発者や Genymobile とは関係のない個人の制作物です（以前は「scrcpy launcher」と呼んでいました。公式の scrcpy と取り違えられないよう名前を変えました）。</p>
+</div></main>
+
+<footer class="site"><div class="wrap">
+  <a href="privacy.html">プライバシーポリシー</a> ・ <a href="licenses.html">ライセンス</a><br>
+  phonelaunch は、scrcpy（Genymobile）を使った、Genymobile とは関係のない個人の制作物です。
+</div></footer>
+</body>
+</html>

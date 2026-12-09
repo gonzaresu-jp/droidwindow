@@ -1,0 +1,3 @@
+MSYS2 の lz4 パッケージにはライセンス文が入っていないので、上流のものをここに置く。
+LICENSE: https://github.com/lz4/lz4/blob/v1.11.1/lib/LICENSE（タグ v1.11.1 = コミット aa4647fad575d01a874aaaadcdbe8e6a40e072f5。liblz4 は BSD 2-Clause）
+パッケージの版が VERSION と違うときは、build-adb.sh が止まる。上流の lib/LICENSE を確かめてから、LICENSE と VERSION を更新する。
