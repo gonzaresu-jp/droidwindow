@@ -23,7 +23,7 @@
   --accent-soft: var(--green-soft);
 }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 80px; }
 body {
   margin: 0;
   background: var(--bg);
@@ -95,7 +95,7 @@ li { margin-bottom: 6px; }
 .button:hover { color: var(--fg); border-color: #4a4b50; background: #2c2d32; }
 .button.primary { background: var(--green); border-color: var(--green); color: var(--on-green); }
 .button.primary:hover { background: var(--green-hover); border-color: var(--green-hover); color: var(--on-green); }
-.button[aria-disabled="true"] { background: transparent; border-color: var(--line); color: var(--faint); cursor: default; }
+.button[aria-disabled="true"] { background: transparent; border-color: var(--line); color: var(--muted); cursor: default; }
 
 .note, .warn { border-radius: 10px; padding: 12px 16px; margin: 16px 0; font-size: 15px; }
 .note { background: var(--green-soft); border: 1px solid #2a4a37; }
