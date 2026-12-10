@@ -45,9 +45,15 @@
     <li>dav1d 1.5.4（FFmpeg に組み込み）— BSD 2-Clause。ソース：<a href="https://code.videolan.org/videolan/dav1d">https://code.videolan.org/videolan/dav1d</a></li>
     <li>zlib 1.3.1（FFmpeg に組み込み）— zlib License。ソース：<a href="https://github.com/madler/zlib">https://github.com/madler/zlib</a></li>
     <li>SDL 3.4.18 — zlib License。ソース：<a href="https://github.com/libsdl-org/SDL">https://github.com/libsdl-org/SDL</a></li>
+    <li>hidapi（SDL に組み込み）— BSD 形式のライセンス、または元の HIDAPI ライセンス。ソース：<a href="https://github.com/libsdl-org/SDL/tree/release-3.4.18/src/hidapi">SDL の src/hidapi</a></li>
     <li>libusb 1.0.30 — GNU LGPL 2.1 以降。ソース：<a href="https://github.com/libusb/libusb">https://github.com/libusb/libusb</a></li>
+    <li>mingw-w64 の実行時ライブラリ（各 DLL に組み込み）— ZPL 2.1 ほか（表示の一覧はアプリのフォルダーの <code>scrcpy\licenses\mingw-w64</code>）。ソース：<a href="https://github.com/mingw-w64/mingw-w64">https://github.com/mingw-w64/mingw-w64</a></li>
   </ul>
   <p>LGPL のライブラリ（FFmpeg・libusb）は DLL として同梱しています。差し替えて使いたいときは、DLL を差し替えた scrcpy のフォルダー（adb.exe も入っているもの。scrcpy の公式の Windows 版をそのまま使えます）を、設定の「scrcpy のフォルダー」に指定してください。同梱のものの代わりにそれを使います。</p>
+
+  <h2>.NET</h2>
+  <p>本アプリ（phonelaunch.exe）には .NET の実行環境が組み込まれています。</p>
+  <p>Copyright (c) .NET Foundation and Contributors. Licensed under the MIT License. ライセンス文と第三者の表示は、アプリのフォルダーの <code>licenses\dotnet</code> にあります。ソース：<a href="https://github.com/dotnet/runtime">https://github.com/dotnet/runtime</a></p>
 
   <h2>Android Debug Bridge（adb）</h2>
   <p>本アプリに同梱の adb は、Android Open Source Project のソースから、<a href="https://github.com/nmeum/android-tools">android-tools</a> と <a href="https://github.com/msys2/MINGW-packages">MSYS2</a> の手順でビルドしたものです。USB の接続に使う AdbWinApi.dll / AdbWinUsbApi.dll も、AOSP のソース（platform/development）からビルドしたものです（どちらも Google が配布する SDK Platform-Tools のバイナリではありません）。</p>
