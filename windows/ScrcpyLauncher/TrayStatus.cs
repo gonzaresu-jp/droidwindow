@@ -13,30 +13,81 @@ internal static unsafe partial class TrayStatus
 
     public static volatile State Current = State.Checking;
     static nint _gray;
+    static readonly object _lock = new();
+    static bool _started;
+    static volatile Action<State, State> _notify = (_, _) => { };
 
     /// 状態が変わったら notify（トレイのウィンドウへのメッセージ送り）を呼ぶ。別のスレッドで動く
-    public static void Start(Action<State, State> notify)
+    /// 2 回目以降の呼び出しは、知らせる先を差し替えるだけ（見張りのスレッドは 1 本だけ）
+    /// channel: トレイのプロセスだけ true。スマホを見つけたら、アプリを開かなくても通り道（Channel）を作る
+    /// （共有メニューの「PC にコピー」と通知の転送を、トレイを起動しただけで使えるようにする）
+    public static void Start(Action<State, State> notify, bool channel = false)
     {
+        if (channel) _channel = true;
+        lock (_lock)
+        {
+            _notify = notify;
+            if (_started) { notify(Current, Current); return; }
+            _started = true;
+        }
         new Thread(() =>
         {
-            try { Set(ToState(Connector.Resolve(Config.Load(), useFallback: false)), notify); }
-            catch { Set(State.None, notify); }
+            try
+            {
+                var cfg0 = Config.Load();
+                var s0 = Connector.Resolve(cfg0, useFallback: false);
+                Set(ToState(s0), _notify);
+                if (s0 != null) Link(cfg0, [s0]);
+            }
+            catch { Set(State.None, _notify); }
             int misses = 0;
             while (true)
             {
                 Thread.Sleep(15000);
                 try
                 {
-                    var devs = Connector.Online(Config.Load());
+                    var cfg = Config.Load();
+                    var devs = Connector.Online(cfg);
                     var d = devs.FirstOrDefault(x => !x.Tcp) ?? devs.FirstOrDefault();
                     if (d == null && Current != State.None && ++misses < 2) continue;
                     misses = 0;
-                    Set(d == null ? State.None : d.Tcp ? State.Wifi : State.Usb, notify);
+                    Set(d == null ? State.None : d.Tcp ? State.Wifi : State.Usb, _notify);
+                    // つながっている全部のスマホに通り道を作る（2 台目のスマホからも「PC にコピー」と通知の転送を使えるように）
+                    if (_relink) { _relink = false; _linked.Clear(); }
+                    Link(cfg, devs.Select(x => x.Serial).ToList());
                 }
                 catch { /* adb が無い・固まったなど。次の回にまた見る */ }
             }
         }) { IsBackground = true, Name = "TrayStatus" }.Start();
     }
+
+    static volatile bool _channel;
+    // 端末ごとの「次に通り道を作り直す時刻」と、続けて失敗した回数（見張りのスレッドだけが触る）
+    static readonly Dictionary<string, (DateTime Next, int Fails)> _linked = new();
+    static readonly TimeSpan Refresh = TimeSpan.FromMinutes(5);
+
+    /// 新しく見つかった端末に通り道を作る。見えなくなった端末は忘れる（つなぎ直したら adb reverse が消えているので作り直す）。
+    /// 一覧に残ったまま adb reverse や合言葉だけ消えることもある（adb の再起動、ヘルパーの更新）ので、作れた端末も 5 分ごとに作り直す。
+    /// 失敗したら 1 分、2 分…と間を空けて（上限 15 分）試し直す（古いヘルパーなどに adb を呼び続けない）
+    static void Link(Config cfg, List<string> online)
+    {
+        if (!_channel) return;
+        foreach (var gone in _linked.Keys.Where(k => !online.Contains(k)).ToList()) _linked.Remove(gone);
+        var now = DateTime.UtcNow;
+        foreach (var s in online)
+        {
+            if (_linked.TryGetValue(s, out var e) && now < e.Next) continue;
+            bool ok = false;
+            try { ok = Channel.Connect(cfg, s); }
+            catch { /* ヘルパーが古い・adb が遅いなど */ }
+            int fails = ok ? 0 : Math.Min((e.Fails) + 1, 15);
+            _linked[s] = (now + (ok ? Refresh : TimeSpan.FromMinutes(fails)), fails);
+        }
+    }
+
+    /// ヘルパーを更新したあとなど、すぐに通り道を作り直してほしいとき（次の見張りの回で作る）
+    public static void Relink() => _relink = true;
+    static volatile bool _relink;
 
     static State ToState(string? serial)
     {
@@ -65,7 +116,7 @@ internal static unsafe partial class TrayStatus
     public static bool Connected => Current is State.Usb or State.Wifi;
 
     /// つながっていないときのアイコン（元のアイコンを灰色にしたもの）。作れなければ元のアイコン
-    public static nint Icon => Connected ? AppIcon : (_gray != 0 ? _gray : _gray = MakeGray(AppIcon));
+    public static nint Icon => Connected ? SmallIcon : (_gray != 0 ? _gray : _gray = MakeGray(SmallIcon));
 
     static nint MakeGray(nint icon)
     {

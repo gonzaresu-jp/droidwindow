@@ -8,8 +8,8 @@ internal static unsafe partial class Win32
     public const uint WM_DESTROY = 0x0002, WM_CLOSE = 0x0010, WM_SETFONT = 0x0030, WM_COMMAND = 0x0111,
         WM_LBUTTONUP = 0x0202, WM_RBUTTONUP = 0x0205, WM_APP = 0x8000, WM_CTLCOLORSTATIC = 0x0138;
     public const uint WS_OVERLAPPED = 0x0, WS_CAPTION = 0x00C00000, WS_SYSMENU = 0x00080000, WS_MINIMIZEBOX = 0x00020000,
-        WS_CHILD = 0x40000000, WS_VISIBLE = 0x10000000, WS_VSCROLL = 0x00200000, WS_BORDER = 0x00800000, WS_TABSTOP = 0x00010000;
-    public const uint WS_EX_CLIENTEDGE = 0x200;
+        WS_CHILD = 0x40000000, WS_VISIBLE = 0x10000000, WS_VSCROLL = 0x00200000, WS_BORDER = 0x00800000, WS_TABSTOP = 0x00010000, WS_CLIPCHILDREN = 0x02000000;
+    public const uint WS_EX_CLIENTEDGE = 0x200, WS_EX_CONTROLPARENT = 0x10000;
     public const uint LBS_NOTIFY = 0x1, LBS_MULTIPLESEL = 0x8, LBS_NOINTEGRALHEIGHT = 0x100, LBS_HASSTRINGS = 0x40;
     public const uint LB_ADDSTRING = 0x180, LB_RESETCONTENT = 0x184, LB_SETSEL = 0x185, LB_GETSEL = 0x187, LB_GETCOUNT = 0x18B;
     public const uint LBN_SELCHANGE = 1, EN_CHANGE = 0x300, BS_DEFPUSHBUTTON = 0x1, ES_AUTOHSCROLL = 0x80;
@@ -69,6 +69,7 @@ internal static unsafe partial class Win32
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool DestroyWindow(nint h);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool ShowWindow(nint h, int cmd);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool EnableWindow(nint h, [MarshalAs(UnmanagedType.Bool)] bool on);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool IsWindowEnabled(nint h);
     [LibraryImport("user32.dll")] public static partial nint SetFocus(nint h);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool SetForegroundWindow(nint h);
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
@@ -89,6 +90,7 @@ internal static unsafe partial class Win32
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial uint RegisterWindowMessageW(string s);
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial nint FindWindowW(string cls, string? title);
     [LibraryImport("user32.dll")] public static partial uint GetDpiForSystem();
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial int SetCurrentProcessExplicitAppUserModelID(string id);
     [LibraryImport("shell32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool Shell_NotifyIconW(uint msg, in NOTIFYICONDATAW d);
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial nint ExtractIconW(nint inst, string file, uint index);
     [LibraryImport("kernel32.dll")] public static partial nint GetModuleHandleW(nint name);
@@ -111,39 +113,61 @@ internal static unsafe partial class Win32
             var wc = new WNDCLASSEXW
             {
                 cbSize = (uint)sizeof(WNDCLASSEXW), lpfnWndProc = proc, hInstance = HInstance,
-                hCursor = LoadCursorW(0, 32512), hbrBackground = COLOR_WINDOW + 1, lpszClassName = p,
-                hIcon = AppIcon, hIconSm = AppIcon,
+                hCursor = LoadCursorW(0, 32512), hbrBackground = Theme.Brush(Theme.Bg), lpszClassName = p,
+                hIcon = AppIcon, hIconSm = SmallIcon,
             };
             RegisterClassExW(wc);
         }
     }
 
-    static nint _icon;
-    /// scrcpy.exe のアイコンを借りる（無ければ標準アイコン）
+    static nint _icon, _small;
+    [LibraryImport("user32.dll")] public static partial nint LoadImageW(nint inst, nint name, uint type, int cx, int cy, uint flags);
+    [LibraryImport("user32.dll")] public static partial int GetSystemMetrics(int index);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool DestroyIcon(nint icon);
+
+    /// トレイ・タイトルバー用の小さいアイコン（SM_CXSMICON。ico の 16/20/24px の画像を使い、縮小でぼやけないように）
+    public static nint SmallIcon
+    {
+        get
+        {
+            if (_small != 0) return _small;
+            _small = LoadImageW(HInstance, 32512, 1 /* IMAGE_ICON */, GetSystemMetrics(49 /* SM_CXSMICON */), GetSystemMetrics(50 /* SM_CYSMICON */), 0);
+            if (_small == 0) _small = AppIcon;
+            return _small;
+        }
+    }
+    /// exe に埋め込んだ DroidWindow のアイコン（app.ico）。トレイ・ウィンドウ・ショートカットで使う（取れなければ標準アイコン）
     public static nint AppIcon
     {
         get
         {
             if (_icon != 0) return _icon;
-            var cfg = Config.Load();
-            if (File.Exists(Tools.Scrcpy(cfg))) _icon = ExtractIconW(HInstance, Tools.Scrcpy(cfg), 0);
+            _icon = LoadIconW(HInstance, 32512); // ApplicationIcon は IDI_APPLICATION（32512）の番号で埋め込まれる
+            if (_icon == 0 && Environment.ProcessPath is { } exe) _icon = ExtractIconW(HInstance, exe, 0);
             if (_icon <= 1) _icon = LoadIconW(0, 32512);
             return _icon;
         }
     }
 
-    static nint _font;
-    public static nint UiFont => _font != 0 ? _font
-        : _font = CreateFontW(-(int)(15 * GetDpiForSystem() / 96), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Yu Gothic UI");
+    public static nint UiFont => Theme.Body;
 
     public static int Scale(int v) => (int)(v * GetDpiForSystem() / 96);
 
     public static nint Child(nint parent, string cls, string? text, uint style, int x, int y, int w, int h, int id, uint ex = 0)
     {
-        var c = CreateWindowExW(ex, cls, text, WS_CHILD | WS_VISIBLE | style, Scale(x), Scale(y), Scale(w), Scale(h), parent, id, HInstance, 0);
+        // ダークテーマに合わせる（ボタンは自前で描く・入力欄は角の丸い枠の内側に置く。Theme.cs）
+        var kind = Theme.Classify(cls, ref style, ref ex);
+        var outer = Theme.Rc.Of(x, y, w, h);
+        var r = Theme.Inner(kind, outer);
+        var c = CreateWindowExW(ex, cls, text, WS_CHILD | WS_VISIBLE | style, r.L, r.T, r.W, r.H, parent, id, HInstance, 0);
         SendMessageW(c, WM_SETFONT, UiFont, 1);
+        Theme.Attach(parent, c, kind, outer);
         return c;
     }
+
+    /// メイン画面の中に置く子パネル（各画面の中身）。WS_EX_CONTROLPARENT で、Tab キーがパネルの中のコントロールにも移るようにする
+    public static nint Panel(nint parent, string cls, int x, int y, int w, int h) =>
+        CreateWindowExW(WS_EX_CONTROLPARENT, cls, null, WS_CHILD | WS_CLIPCHILDREN, Scale(x), Scale(y), Scale(w), Scale(h), parent, 0, HInstance, 0);
 
     public static void RunLoop(Func<nint>? dialog = null)
     {

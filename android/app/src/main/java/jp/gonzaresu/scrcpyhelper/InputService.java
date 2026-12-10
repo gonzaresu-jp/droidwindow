@@ -1,12 +1,23 @@
 package jp.gonzaresu.scrcpyhelper;
 
 import android.accessibilityservice.AccessibilityService;
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Color;
 import android.net.Uri;
 import android.graphics.PixelFormat;
+import android.hardware.display.DisplayManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import android.util.SparseArray;
 import android.view.Display;
@@ -29,8 +40,182 @@ public final class InputService extends AccessibilityService {
 
     static InputService get() { return instance; }
 
-    @Override protected void onServiceConnected() { instance = this; }
-    @Override public void onDestroy() { setBlank(false); instance = null; super.onDestroy(); }
+    @Override protected void onServiceConnected() {
+        instance = this;
+        startWatchdog();
+        // 同一プロセスなので KeepAwakeService へ直接知らせる（bind された瞬間に覆いを掛け、
+        // フォールバックの WakeLock を掴んでいたら解放する）
+        KeepAwakeService k = KeepAwakeService.get();
+        if (k != null) k.onA11yBound();
+    }
+
+    @Override public boolean onUnbind(Intent intent) {
+        stopWatchdog();
+        setBlank(false);
+        instance = null;
+        return super.onUnbind(intent);
+    }
+
+    @Override public void onDestroy() {
+        stopWatchdog();
+        setBlank(false);
+        instance = null;
+        super.onDestroy();
+    }
+
+    // ---- フェイルセーフ ----
+    // 通常は KeepAwakeService がセッション終了時に A11yToggle でオフにするが、そちらが onDestroy を
+    // 経ずに死んだ場合にオンのまま残ると、スマホ単体で決済アプリが使えなくなる。
+    // scrcpy の仮想ディスプレイが無い状態が続いたら、自分でもオフにする。
+    // 猶予 5 分：仮想ディスプレイは再接続や回転で作り直されることがあり、短いとオン・オフがばたつく
+    // （bind の遅れと PayPay 側のチェックに引っかかる）。
+    // 不在の記録と判定はイベント駆動にする。Handler.postDelayed は uptimeMillis 基準でディープスリープ中は
+    // 時計が止まるため、何時間も寝たあとに起きてから新たな 5 分を待つことになってしまう。
+    // DisplayListener で不在の開始時刻（elapsedRealtime）を打ち、判定はディスプレイ変化・画面点灯・
+    // ELAPSED_REALTIME のアラームで行う。
+    private static final long FAILSAFE_MS = 5 * 60 * 1000;
+    private static final String ACTION_FAILSAFE = "jp.gonzaresu.scrcpyhelper.A11Y_FAILSAFE";
+    private final Handler watchdog = new Handler(Looper.getMainLooper());
+    private DisplayManager displayManager;
+    private AlarmManager alarmManager;
+    private PendingIntent failsafeIntent;
+    private boolean receiverRegistered;
+    private long displayAbsentSince;
+
+    private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int displayId) { onDisplaySetChanged(); }
+        @Override public void onDisplayRemoved(int displayId) { onDisplaySetChanged(); }
+        @Override public void onDisplayChanged(int displayId) {}
+    };
+
+    private final BroadcastReceiver eventReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            evaluateFailsafe(); // 画面点灯とフェイルセーフアラームの両方で判定する
+        }
+    };
+
+    /** セッション開始時に KeepAwakeService から呼ばれる。不在タイマーを数え直す（開始直後の誤発防止）。
+     *  watchdog が止まっていたら（turnSelfOff 後の再セッション等）リスナーごと立て直す */
+    static void resetWatchdog() {
+        InputService s = instance;
+        if (s != null) s.startWatchdog();
+    }
+
+    private void resetAbsenceTimer() {
+        cancelFailsafeAlarm();
+        displayAbsentSince = scrcpyDisplayExists() ? 0 : SystemClock.elapsedRealtime();
+        if (displayAbsentSince != 0) scheduleFailsafeAlarm();
+    }
+
+    private void startWatchdog() {
+        if (displayManager == null) {
+            displayManager = getSystemService(DisplayManager.class);
+            if (displayManager != null) displayManager.registerDisplayListener(displayListener, watchdog);
+            alarmManager = getSystemService(AlarmManager.class);
+        }
+        if (!receiverRegistered) {
+            IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON);
+            f.addAction(ACTION_FAILSAFE);
+            // カスタムアクションを含むフィルターは、targetSdk 34 では公開範囲の明示が必須
+            // （2 引数版だと Android 14 以降で SecurityException になる）
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(eventReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(eventReceiver, f);
+            }
+            receiverRegistered = true;
+        }
+        resetAbsenceTimer();
+    }
+
+    private void stopWatchdog() {
+        cancelFailsafeAlarm();
+        if (displayManager != null) {
+            displayManager.unregisterDisplayListener(displayListener);
+            displayManager = null;
+        }
+        if (receiverRegistered) {
+            receiverRegistered = false;
+            try { unregisterReceiver(eventReceiver); } catch (IllegalArgumentException ignored) {}
+        }
+        displayAbsentSince = 0;
+    }
+
+    private void onDisplaySetChanged() {
+        if (scrcpyDisplayExists()) {
+            displayAbsentSince = 0;
+            cancelFailsafeAlarm();
+        } else if (displayAbsentSince == 0) {
+            displayAbsentSince = SystemClock.elapsedRealtime();
+            scheduleFailsafeAlarm();
+        } else {
+            evaluateFailsafe();
+        }
+    }
+
+    private void evaluateFailsafe() {
+        if (displayAbsentSince == 0) return;
+        if (scrcpyDisplayExists()) {
+            displayAbsentSince = 0;
+            cancelFailsafeAlarm();
+            return;
+        }
+        long absentFor = SystemClock.elapsedRealtime() - displayAbsentSince;
+        if (absentFor >= FAILSAFE_MS) {
+            turnSelfOff();
+        } else {
+            // ワンショットのアラームが猶予より早く届いた場合は、残り時間で張り直す
+            scheduleFailsafeAlarm(FAILSAFE_MS - absentFor);
+        }
+    }
+
+    private void turnSelfOff() {
+        // 権限が無くてオフにできない場合でも、覆いが残ると画面が見えないので先に外す
+        setBlank(false);
+        if (A11yToggle.setEnabled(this, false)) {
+            Log.i(Restorer.TAG, "a11y watchdog: no scrcpy display, turned self off");
+            // リスナーやレシーバーの後片付けは onUnbind/onDestroy に任せる。ここで止めてしまうと、
+            // オフが反映される前に resetWatchdog が来ても立て直せず watchdog が死んだままになる
+            cancelFailsafeAlarm();
+        } else {
+            // オフにできなかった（権限なし等）。「オフにした」とは言わず、間隔を空けて再挑戦する
+            Log.w(Restorer.TAG, "a11y watchdog: no scrcpy display, but could not turn self off"
+                    + " (WRITE_SECURE_SETTINGS=" + Restorer.hasPermission(this) + "), will retry");
+            displayAbsentSince = SystemClock.elapsedRealtime();
+            scheduleFailsafeAlarm();
+        }
+    }
+
+    private void scheduleFailsafeAlarm() {
+        scheduleFailsafeAlarm(FAILSAFE_MS);
+    }
+
+    private void scheduleFailsafeAlarm(long delayMs) {
+        if (alarmManager == null) return;
+        if (failsafeIntent == null) {
+            Intent i = new Intent(ACTION_FAILSAFE).setPackage(getPackageName());
+            failsafeIntent = PendingIntent.getBroadcast(this, 0, i,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        }
+        // ELAPSED_REALTIME_WAKEUP で端末を起こしてでも判定する（非 WAKEUP だとディープスリープ中は
+        // 届かず、起床後に新たな猶予を待つことになる）。setAndAllowWhileIdle は Doze 中も届き、
+        // 不正確なアラームなので SCHEDULE_EXACT_ALARM 権限は要らない
+        alarmManager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + delayMs, failsafeIntent);
+    }
+
+    private void cancelFailsafeAlarm() {
+        if (alarmManager != null && failsafeIntent != null) alarmManager.cancel(failsafeIntent);
+    }
+
+    private boolean scrcpyDisplayExists() {
+        DisplayManager dm = getSystemService(DisplayManager.class);
+        if (dm == null) return false;
+        for (Display d : dm.getDisplays()) {
+            if ("scrcpy".equals(d.getName())) return true;
+        }
+        return false;
+    }
 
     private View blank;
 
@@ -44,6 +229,7 @@ public final class InputService extends AccessibilityService {
      */
     void setBlank(boolean on) {
         WindowManager wm = getSystemService(WindowManager.class);
+        if (wm == null) return;
         if (on && blank == null) {
             View v = new View(this);
             v.setBackgroundColor(Color.BLACK);
@@ -62,8 +248,14 @@ public final class InputService extends AccessibilityService {
             blank = v;
             Log.i(Restorer.TAG, "blank: on");
         } else if (!on && blank != null) {
-            wm.removeView(blank);
+            View v = blank;
             blank = null;
+            try {
+                wm.removeView(v);
+            } catch (IllegalArgumentException e) {
+                // 既に外れていた（サービス終了と競合した）場合はそのままにする
+                Log.w(Restorer.TAG, "blank: removeView failed", e);
+            }
             Log.i(Restorer.TAG, "blank: off");
         }
     }

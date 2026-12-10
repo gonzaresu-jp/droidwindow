@@ -15,7 +15,7 @@ internal static partial class Helper
     /// Install が成功したときの先頭の文言（WelcomeWindow が成功かどうかの判定に使う）
     public static string InstalledMessage => L.T("ヘルパーを入れました。", "Installed the helper app.", "已安装助手应用。");
 
-    public static readonly Version BundledVersion = new(0, 8, 0);
+    public static readonly Version BundledVersion = new(0, 9, 7);
 
     /// スマホのヘルパーが同梱の版より古いか（"0.4.0 以前" のように版が読めないものも古いとみなす）
     public static bool IsOutdated(string? version) =>
@@ -24,7 +24,8 @@ internal static partial class Helper
     static string Shell(Config cfg, string serial, params string[] a) =>
         Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", .. a], 20000).output.Trim();
 
-    public sealed record Status(bool Installed, string? Version, bool? Accessibility, string? Trusted, bool WirelessDebug);
+    /// Granted: WRITE_SECURE_SETTINGS があるか（0.9.1 より前のヘルパーは null）。あればユーザー補助は PC で使っている間だけ自動でオンになる
+    public sealed record Status(bool Installed, string? Version, bool? Accessibility, string? Trusted, bool WirelessDebug, bool? Granted = null);
 
     public static Status GetStatus(Config cfg, string serial)
     {
@@ -36,7 +37,8 @@ internal static partial class Helper
             return new(true, L.T("0.4.0 以前", "0.4.0 or earlier", "0.4.0 或更早"), null, null, wifi);
         var kv = data.Split(';').Select(p => p.Split('=', 2)).Where(p => p.Length == 2).ToDictionary(p => p[0], p => p[1]);
         return new(true, kv.GetValueOrDefault("version"), kv.GetValueOrDefault("a11y") == "true",
-            kv.GetValueOrDefault("trusted")?.Replace("|", "、"), wifi);
+            kv.GetValueOrDefault("trusted")?.Replace("|", "、"), wifi,
+            kv.TryGetValue("grant", out var g) ? g == "true" : null);
     }
 
     /// ヘルパーがアプリ使用中の電源を扱えるか（0.6.0 以降で、黒い覆いに使うユーザー補助がオン）。
@@ -110,6 +112,13 @@ internal static partial class Helper
         return dir;
     }
 
+    /// 保存済みのアプリのアイコン（PNG）。無ければ null（スマホには取りに行かない）
+    public static string? CachedIcon(string pkg)
+    {
+        var p = Path.Combine(IconDir, pkg + ".png");
+        return File.Exists(p) ? p : null;
+    }
+
     /// MSIX 版ではアプリ本体の AppData への書き込みが仮想化され、エクスプローラーからアイコンが見えなくなる。
     /// パッケージ自身のデータフォルダー（LocalState）は本物の場所なのでそこへ置く
     static string IconDir => AppPackage.FamilyName is { } fam
@@ -127,11 +136,35 @@ internal static partial class Helper
     /// 合言葉は adb の出力で受け取る（コマンドの引数には出さない）。0.8.0 より前のヘルパーは null
     public static string? ChannelToken(Config cfg, string serial, bool notify)
     {
-        var data = Broadcast(cfg, serial, "CHANNEL", "--ez", "notify", notify ? "true" : "false");
+        // ntfid: この PC は通知の番号（6 つ目）を受け取れる（0.9.3 より前のヘルパーは無視する）
+        var data = Broadcast(cfg, serial, "CHANNEL", "--ez", "notify", notify ? "true" : "false", "--ez", "ntfid", "true");
         if (data == null || !data.StartsWith("token=")) return null;
         // 通知を読むサービスの許可（スマホの「通知へのアクセス」）も合わせる。オフなら外す
         Shell(cfg, serial, "cmd", "notification", notify ? "allow_listener" : "disallow_listener", $"{Package}/{Package}.NotifyService");
         return data[6..];
+    }
+
+    /// 通知の番号 id を押したときの画面（contentIntent）を、scrcpy の仮想ディスプレイで開いてもらう（ヘルパー 0.9.3 以降）。開けたら true
+    public static bool OpenNotice(Config cfg, string serial, int id) =>
+        Broadcast(cfg, serial, "OPEN_NOTICE", "--ei", "id", id.ToString()) == "ok";
+
+    /// 入っているヘルパーが同梱の版より古ければ、聞かずに更新する（入っていないときは入れない）。
+    /// 更新したら true と結果の文章を返す。スマホで PC の画面を使っている最中（scrcpy が動いている）は、ヘルパーが止まるので更新しない
+    public static bool AutoUpdate(Config cfg, string serial, out string message)
+    {
+        message = "";
+        // 入れるのは同時に 1 つだけ（プロセスをまたいでも）。ほかが入れている最中なら今回は見送る
+        using var m = new Mutex(false, @"Local\DroidWindowHelperInstall");
+        try { if (!m.WaitOne(0)) return false; } catch (AbandonedMutexException) { }
+        try
+        {
+            if (System.Diagnostics.Process.GetProcessesByName("scrcpy").Length > 0) return false;
+            var st = GetStatus(cfg, serial);
+            if (!st.Installed || !IsOutdated(st.Version)) return false;
+            message = Install(cfg, serial);
+            return true;
+        }
+        finally { m.ReleaseMutex(); }
     }
 
     /// 同梱の APK を入れる（入っていれば更新）。結果を文章で返す
@@ -143,7 +176,7 @@ internal static partial class Helper
         // 消すとヘルパーの設定も消えるので自動では消さず、入れ直し方を伝える
         if (o.Contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE"))
             return L.T("入っているヘルパーとは署名が違うため、更新できませんでした。\n", "Couldn’t update because the installed helper app has a different signature.\n", "已安装的助手应用签名不同，无法更新。\n") +
-                   L.T("スマホの「設定」→「アプリ」→「phonelaunch helper」をアンインストールしてから、もう一度「ヘルパーを入れる」を押してください。", "On the phone, uninstall it from Settings → Apps → phonelaunch helper, then press “Install helper app” again.", "请在手机的“设置”→“应用”→“phonelaunch helper”中卸载后，再次点击“安装助手应用”。");
+                   L.T("スマホの「設定」→「アプリ」→「DroidWindow」をアンインストールしてから、もう一度「ヘルパーを入れる」を押してください。", "On the phone, uninstall it from Settings → Apps → DroidWindow, then press “Install helper app” again.", "请在手机的“设置”→“应用”→“DroidWindow”中卸载后，再次点击“安装助手应用”。");
         if (!(code == 0 && o.Contains("Success"))) return L.T("インストールに失敗しました:\n", "Installation failed:\n", "安装失败：\n") + o.Trim();
         // 続けて権限とユーザー補助も入れる。更新するとユーザー補助が有効一覧から外れていた（実測）ので、更新のときも必要
         return InstalledMessage + "\n" + Grant(cfg, serial);

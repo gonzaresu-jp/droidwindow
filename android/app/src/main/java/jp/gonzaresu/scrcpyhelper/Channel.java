@@ -48,6 +48,11 @@ final class Channel {
 
     /** head（1 行）と body を送る。PC が受け取って OK を返したら true。PC につながっていないときなどは false */
     static boolean send(Context c, String head, Body body) {
+        return "OK".equals(request(c, head, body));
+    }
+
+    /** head と body を送り、PC の返事（1 行）を返す。つながっていない・確かめ合えないときは null */
+    static String request(Context c, String head, Body body) {
         byte[] token = unhex(token(c));
         try (LocalSocket s = new LocalSocket()) {
             s.connect(new LocalSocketAddress(SOCKET)); // 抽象名前空間
@@ -60,17 +65,17 @@ final class Channel {
             line(out, "SH2 " + mine + " " + hex(sha256(token)).substring(0, 16));
             out.flush();
             String[] reply = readLine(in).split(" ");
-            if (reply.length != 2 || !reply[1].matches("[0-9a-f]{32}")) return false;
+            if (reply.length != 2 || !reply[1].matches("[0-9a-f]{32}")) return null;
             String nonce = mine + ":" + reply[1];
             byte[] pc = reply[0].getBytes(StandardCharsets.US_ASCII);
-            if (!MessageDigest.isEqual(pc, mac(token, "pc:" + nonce).getBytes(StandardCharsets.US_ASCII))) return false;
+            if (!MessageDigest.isEqual(pc, mac(token, "pc:" + nonce).getBytes(StandardCharsets.US_ASCII))) return null;
             line(out, head);
             line(out, mac(token, "phone:" + nonce + ":" + head));
             if (body != null) body.write(out);
             out.flush();
-            return "OK".equals(readLine(in));
+            return readLine(in);
         } catch (IOException | GeneralSecurityException e) {
-            return false;
+            return null;
         }
     }
 

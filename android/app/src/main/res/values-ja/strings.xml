@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="label_input_service">phonelaunch helper（PC からの貼り付け）</string>
+    <string name="label_input_service">DroidWindow（PC からの貼り付け）</string>
     <string name="label_share">PC にコピー</string>
-    <string name="label_notify_service">phonelaunch helper（PC への通知の転送）</string>
-    <string name="input_service_desc">PC（phonelaunch）で Ctrl+V したテキストを、スマホの入力欄へ直接書き込みます（ロック中でも貼り付けられるようにするため）。画像のときは、画像をスマホのクリップボードに入れて入力欄に貼り付けます。PC で使っている間は、スマホの画面を黒い覆いで隠します。画面の内容は読み取り・送信しません。</string>
+    <string name="label_notify_service">DroidWindow（PC への通知の転送）</string>
+    <string name="input_service_desc">PC の DroidWindow で Ctrl+V したテキストを、スマホの入力欄へ直接書き込みます（ロック中でも貼り付けられるようにするため）。画像のときは、画像をスマホのクリップボードに入れて入力欄に貼り付けます。PC で使っている間は、スマホの画面を黒い覆いで隠します。PC で使用中の間だけ自動でオンになります。画面の内容は読み取り・送信しません。</string>
 
     <string name="keep_awake_title">PC で使用中</string>
     <string name="keep_awake_text">PC のウィンドウを閉じると自動で終わります</string>
@@ -17,21 +17,17 @@
 
     <string name="main_toggle">Wi-Fi に合わせてワイヤレスデバッグを自動で切り替える</string>
     <string name="main_trusted_head">\n信頼する Wi-Fi（ここでだけワイヤレスデバッグをオン。ほかの Wi-Fi ではオフ）</string>
-    <string name="main_guide">\nこのアプリは PC の phonelaunch（Windows）と組み合わせて使います。\nPC 版のダウンロード: %1$s\nPC 側でトレイの「接続状態・ヘルパー…」を開くと、このアプリの状態を確認できます。</string>
+    <string name="main_guide">\nこのアプリは PC の DroidWindow（Windows）と組み合わせて使います。\nPC 版のダウンロード: %1$s\nPC の DroidWindow の「ホーム」（トレイのアイコンを左クリック）で、このアプリの状態を確認できます。</string>
     <string name="main_ssid_unknown">今の Wi-Fi 名を読めません（位置情報をオンに）</string>
     <string name="main_untrust">「%1$s」を信頼しない</string>
     <string name="main_trust">今の Wi-Fi「%1$s」を信頼する</string>
     <string name="main_trusted_none">（なし。どの Wi-Fi でもオンにしません）</string>
     <string name="main_trusted_unset">（未設定。設定するまでは自動で切り替えません）</string>
     <string name="main_remove">%1$s　✕ 外す</string>
-    <string name="main_permission">権限 WRITE_SECURE_SETTINGS: %1$s</string>
-    <string name="main_wifi_debug">ワイヤレスデバッグ: %1$s</string>
     <string name="main_current_wifi">接続中の Wi-Fi: %1$s</string>
     <string name="main_last_switch">最後の自動切り替え: %1$s</string>
-    <string name="main_grant">PC とつないだ状態で、PC で次を実行してください:\n\nphonelaunch grant</string>
+    <string name="main_grant">権限 WRITE_SECURE_SETTINGS がありません。スマホを USB で PC につなぎ、PC の DroidWindow の接続状態の画面で「権限を付与」を押してください（ヘルパーを入れる・更新するときにも自動で付与されます）。</string>
     <string name="main_note">再起動後と Wi-Fi 接続時にだけ動きます。常駐はしません。\nWi-Fi 名が読めないとき（位置情報がオフなど）は、安全のためオフにします。</string>
-    <string name="yes">あり</string>
-    <string name="no">なし</string>
     <string name="on">オン</string>
     <string name="off">オフ</string>
     <string name="none">なし</string>
@@ -39,4 +35,30 @@
 
     <string name="last_action">%1$s（%2$s）</string>
     <string name="ssid_unknown_short">Wi-Fi 名不明</string>
+
+    <string name="app_name">DroidWindow</string>
+    <string name="status_in_use">PC で使用中</string>
+    <string name="status_in_use_sub">PC でアプリかスマホの画面を開いています。PC のウィンドウを閉じると終わります。</string>
+    <string name="status_linked">PC とつながっています（%1$s）</string>
+    <string name="status_linked_sub">PC の DroidWindow とつながっています。PC からアプリやスマホの画面を開けます。</string>
+    <string name="via_usb">USB</string>
+    <string name="via_wifi">Wi-Fi</string>
+    <string name="status_idle">PC とはつながっていません</string>
+    <string name="status_idle_sub">PC で DroidWindow が動いていると「つながっています」、アプリかスマホの画面を開いている間は「使用中」になります。</string>
+    <string name="check_head">チェックリスト</string>
+    <string name="check_usb_debug">USB デバッグ</string>
+    <string name="check_wifi_debug">ワイヤレスデバッグ</string>
+    <string name="check_trusted_wifi">今の Wi-Fi が信頼する Wi-Fi</string>
+    <string name="check_permission">権限 WRITE_SECURE_SETTINGS（ワイヤレスデバッグの自動切り替えに必要）</string>
+    <string name="check_a11y">貼り付け・画面の覆い（ユーザー補助）</string>
+    <string name="check_a11y_auto">PC で使用中の間だけ自動でオン</string>
+    <string name="check_notify">PC への通知の転送（任意）</string>
+    <string name="steps_head">つなぎかた</string>
+    <string name="steps">1. このスマホで開発者向けオプションと USB デバッグをオンにします。\n2. 初回は USB ケーブルで PC につなぎ、PC で DroidWindow を開きます。PC の「はじめに」の案内（トレイのアイコンを左クリックして開く画面の「はじめに」のタブ）に沿って進めてください。\n3. 次からは、スマホと PC が同じ Wi-Fi にいれば Wi-Fi でつながります（下で Wi-Fi を信頼してください）。\n4. PC でアプリを選ぶと、ウィンドウで開きます。\n5. 写真などを PC へ送るときは、フォトなどの「共有」→ アプリの一覧の「PC にコピー」を選びます（上の「コピー」ボタンはスマホの中だけにコピーします）。</string>
+    <string name="btn_dev_settings">開発者向けオプションを開く</string>
+    <string name="btn_wifi_settings">Wi-Fi の設定を開く</string>
+    <string name="settings_head">Wi-Fi に合わせたワイヤレスデバッグ</string>
+    <string name="details_head">詳細</string>
+    <string name="main_version">DroidWindow %1$s。更新は、PC とつながったときに PC の DroidWindow から自動で入ります。</string>
+    <string name="lang_system">端末の設定に合わせる</string>
 </resources>

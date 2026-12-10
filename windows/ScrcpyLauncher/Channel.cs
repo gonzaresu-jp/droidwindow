@@ -8,7 +8,9 @@ namespace ScrcpyLauncher;
 
 /// スマホのヘルパーから PC へ知らせる通り道（トレイ常駐中だけ）。
 ///  - IMG: スマホの共有メニュー「PC にコピー」で送られた画像を、PC のクリップボードに入れる
-///  - NTF: スマホの通知を PC の通知に出す（設定でオンにしたときだけ）
+///  - HELLO: ヘルパーの画面を開いている間（5 秒ごと）の「PC とつながっていますか？」。"OK usb" か "OK wifi" を返す
+///  - NTF: スマホの通知を PC の通知に出す（設定でオンにしたときだけ）。アプリのアイコン付き。押すとそのアプリを PC で開き、
+///         通知の番号があればヘルパーに通知の開く画面（LINE ならそのトーク）を PC のウィンドウで開いてもらう（Tray.OpenNotice）
 /// しくみ: トレイが 127.0.0.1 の空いているポートで待ち、アプリを開くたびに
 /// adb reverse localabstract:scrcpyhelper_pc tcp:<ポート> でスマホ側の入口を作る（adb がつながっている間残る）。
 /// ヘルパーは用があるときだけそこへつなぐ（常時接続・ポーリングなし）。
@@ -24,9 +26,9 @@ internal static class Channel
     const int MaxSide = 4096, MaxLine = 8192, MaxPng = 64 << 20, MaxConnections = 4;
     static TcpListener? _listener;
     static readonly object _gate = new();
-    static readonly Dictionary<string, byte[]> _tokens = new(); // 合言葉の ID → 合言葉（つないだ端末ごと）
+    static readonly Dictionary<string, (byte[] Token, string Serial)> _tokens = new(); // 合言葉の ID → 合言葉と端末（つないだ端末ごと）
     static int _active;
-    static bool _warned;
+    static int _warned;
 
     /// 端末とのあいだに通り道を作る（アプリを開くたびに呼ぶ。トレイのプロセスだけ）。ヘルパーが古いなどで使えなければ false
     public static bool Connect(Config cfg, string serial)
@@ -45,13 +47,14 @@ internal static class Channel
                 new Thread(() => AcceptLoop(l)) { IsBackground = true, Name = "channel" }.Start();
             }
             port = ((IPEndPoint)_listener.LocalEndpoint).Port;
-            _tokens[Id(token)] = token;
+            // 同じ端末の古い合言葉は捨てる（作り直すたびに増えないように）
+            foreach (var k in _tokens.Where(kv => kv.Value.Serial == serial).Select(kv => kv.Key).ToList()) _tokens.Remove(k);
+            _tokens[Id(token)] = (token, serial);
         }
         var (code, _) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "reverse", "localabstract:" + SocketName, "tcp:" + port]);
-        if (code != 0 && !_warned)
+        if (code != 0 && Interlocked.Exchange(ref _warned, 1) == 0)
         {
             // 入口の名前を他のアプリに取られている等。黙って使えないままにしない（トレイを起動している間に 1 回だけ）
-            _warned = true;
             Tray.Balloon(L.T("スマホとの通り道を作れませんでした", "Couldn’t connect to the phone’s helper app", "无法与手机建立通道"),
                 L.T("スマホの画像のコピーと通知の転送は使えません。スマホを再起動すると直ることがあります。", "Copying images from the phone and notification forwarding won’t work. Restarting the phone may fix this.", "无法复制手机图片和转发通知。重启手机可能会解决此问题。"), null);
         }
@@ -109,8 +112,12 @@ internal static class Channel
         var hello = ReadLine(s).Split(' ');
         if (hello.Length != 3 || hello[0] != "SH2" || hello[1].Length != 32 || !hello[1].All(Uri.IsHexDigit)) return;
         byte[]? token;
-        lock (_gate) _tokens.TryGetValue(hello[2], out token);
-        if (token == null) return;
+        string serial;
+        lock (_gate)
+        {
+            if (!_tokens.TryGetValue(hello[2], out var t)) return;
+            (token, serial) = t;
+        }
         var nonce = hello[1] + ":" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         WriteLine(s, Mac(token, "pc:" + nonce) + " " + nonce[33..]);
         var headLine = ReadLine(s);
@@ -119,10 +126,15 @@ internal static class Channel
 
         c.ReceiveTimeout = 15000; // 本文（画像）は大きいことがある
         var head = headLine.Split(' ');
+        if (head[0] == "HELLO")
+        {
+            WriteLine(s, "OK " + (serial.Contains(':') || serial.Contains("_adb-tls-connect") ? "wifi" : "usb"));
+            return;
+        }
         bool ok = head[0] switch
         {
             "IMG" => Image(s, head),
-            "NTF" => Notice(head),
+            "NTF" => Notice(head, serial),
             _ => false,
         };
         WriteLine(s, ok ? "OK" : "NG");
@@ -153,22 +165,32 @@ internal static class Channel
         return true;
     }
 
-    /// "NTF <パッケージ> <アプリ名> <題名> <本文>"（それぞれ UTF-8 の base64）
-    static bool Notice(string[] head)
+    /// "NTF <パッケージ> <アプリ名> <題名> <本文> [<通知の番号>]"（番号の他は UTF-8 の base64）。
+    /// 番号は 0.9.3 以降のヘルパーが、この PC が受け取れると知っているとき（ChannelToken の ntfid）だけ付ける。0 は押して開く画面が無い通知
+    static bool Notice(string[] head, string serial)
     {
-        if (head.Length != 5) return false;
+        if (head.Length is not (5 or 6)) return false;
+        int id = 0;
+        if (head.Length == 6 && (!int.TryParse(head[5], out id) || id < 0)) return false;
         string[] f;
-        try { f = head[1..].Select(x => Encoding.UTF8.GetString(Convert.FromBase64String(x))).ToArray(); }
+        try { f = head[1..5].Select(x => Encoding.UTF8.GetString(Convert.FromBase64String(x))).ToArray(); }
         catch (FormatException) { return false; }
         var cfg = Config.Load();
         if (!cfg.ForwardNotifications) return true; // 設定でオフにした後に届いた分は出さない
         var (pkg, label, title, text) = (f[0], f[1], f[2], f[3]);
-        // 選んであるアプリの通知なら、押すとそのアプリを PC で開く
-        // （Windows の通知を押したイベントにはどの通知かの情報が無いので、押して動くのは最後に出した通知だけ）
-        var pinned = cfg.PinnedApps.FirstOrDefault(p => p.Package == pkg);
+        if (pkg.Length is 0 or > 255 || !pkg.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_')) return false;
         Tray.Balloon(title == "" ? label : $"{label}: {title}", text == "" ? " " : text,
-            pinned == null ? null : () => Tray.Open(pinned.Package));
+            () => Tray.OpenNotice(pkg, label, serial, id), AppIcon(cfg, serial, pkg));
         return true;
+    }
+
+    /// 通知に出すアプリのアイコン（保存済みの PNG）。無ければスマホから取って保存する（次からも使う）。
+    /// 取るのは adb の呼び出しなので、待つのは 2 秒まで（間に合わなければアイコン無しで出し、取れた分は次の通知で使う）
+    static string? AppIcon(Config cfg, string serial, string pkg)
+    {
+        if (Helper.CachedIcon(pkg) is { } p) return p;
+        var t = Task.Run(() => { try { return Helper.IconFile(cfg, serial, pkg) == null ? null : Helper.CachedIcon(pkg); } catch (Exception) { return null; } });
+        return t.Wait(2000) ? t.Result : null;
     }
 
     static string ReadLine(Stream s)

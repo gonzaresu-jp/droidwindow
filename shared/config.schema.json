@@ -102,6 +102,17 @@
       "type": "boolean",
       "default": false,
       "description": "スマホの通知を PC の通知にも出す（ヘルパー 0.8.0 以降、トレイ常駐中。通知の内容が PC に表示される）"
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "",
+        "ja",
+        "en",
+        "zh"
+      ],
+      "default": "",
+      "description": "画面の言語。\"\" = Windows の表示言語に合わせる。変えたら DroidWindow の再起動で反映（環境変数 PHONELAUNCH_LANG があればそちらが優先）"
     }
   }
 }

@@ -24,6 +24,7 @@ internal static unsafe partial class KeyHook
     struct KBDLLHOOKSTRUCT { public uint vkCode, scanCode, flags, time; public nint extra; }
 
     [LibraryImport("user32.dll")] private static partial nint SetWindowsHookExW(int id, delegate* unmanaged<int, nint, nint, nint> fn, nint mod, uint thread);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool UnhookWindowsHookEx(nint hook);
     [LibraryImport("user32.dll")] private static partial nint CallNextHookEx(nint h, int code, nint w, nint l);
     [LibraryImport("user32.dll")] private static partial nint SetWinEventHook(uint min, uint max, nint mod, delegate* unmanaged<nint, uint, nint, int, int, uint, uint, void> fn, uint pid, uint tid, uint flags);
     [LibraryImport("user32.dll")] private static partial nint GetForegroundWindow();
@@ -40,12 +41,21 @@ internal static unsafe partial class KeyHook
     static uint _scrcpyPid;      // 前面にある scrcpy の PID（0 なら scrcpy は前面にない）
     static readonly object _gate = new();
     static bool _shotDown;       // Ctrl+Shift+S を押し続けているあいだ（キーのリピートで何枚も撮らない）
+    static bool _spaceDown;      // Ctrl+Space を押し続けているあいだ（リピートのたびに IME を閉じに行かない）
 
     public static void Install()
     {
         _hook = SetWindowsHookExW(WH_KEYBOARD_LL, &OnKey, Win32.HInstance, 0);
         SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, &OnForeground, 0, 0, WINEVENT_OUTOFCONTEXT);
         UpdateForeground(GetForegroundWindow());
+    }
+
+    /// キーのフックを外す（起動し直すとき。メッセージを回さなくなったスレッドにフックが残ると、全体のキー入力が遅れる）
+    public static void Uninstall()
+    {
+        if (_hook != 0) UnhookWindowsHookEx(_hook);
+        _hook = 0;
+        _scrcpyPid = 0;
     }
 
     [UnmanagedCallersOnly]
@@ -73,7 +83,10 @@ internal static unsafe partial class KeyHook
     [UnmanagedCallersOnly]
     static nint OnKey(int code, nint w, nint l)
     {
-        if (code >= 0 && (w == WM_KEYUP || w == WM_SYSKEYUP) && ((KBDLLHOOKSTRUCT*)l)->vkCode == VK_S) _shotDown = false;
+        if (code >= 0 && (w == WM_KEYUP || w == WM_SYSKEYUP) && ((KBDLLHOOKSTRUCT*)l)->vkCode is var up && (up == VK_S || up == 0x20))
+        {
+            if (up == VK_S) _shotDown = false; else _spaceDown = false;
+        }
         if (code >= 0 && _scrcpyPid != 0 && (w == WM_KEYDOWN || w == WM_SYSKEYDOWN))
         {
             var k = (KBDLLHOOKSTRUCT*)l;
@@ -96,6 +109,17 @@ internal static unsafe partial class KeyHook
                     _shotDown = true;
                     return 1;
                 }
+            }
+            else if (k->vkCode == 0x20 /* VK_SPACE */ && Down(VK_CONTROL) && !Down(VK_SHIFT) && !Down(VK_MENU))
+            {
+                // Ctrl+Space はスマホのキーボードの言語切り替えとしてそのまま通す。
+                // 中国語などの Windows の IME はこれで開いてしまうことがあるので、少し後に閉じ直す
+                // 前面が本当に scrcpy のときだけ（切り替わった直後に、ほかのアプリの IME を閉じないように）
+                var fg = GetForegroundWindow();
+                GetWindowThreadProcessId(fg, out var pid);
+                if (pid == _scrcpyPid && !_spaceDown)
+                    ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(80); SetWindowsIme(fg, false); });
+                _spaceDown = true;
             }
             else if (ZenkakuKeys.Contains(k->vkCode))
             {
@@ -138,7 +162,7 @@ internal static unsafe partial class KeyHook
             var (_, o) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "am", "broadcast",
                 "-a", "jp.gonzaresu.scrcpyhelper.PASTE", "-n", "jp.gonzaresu.scrcpyhelper/.PasteReceiver", "--es", "b64", b64]);
             if (o.Contains("result=2"))
-                Tools.Error(L.T("スマホのヘルパーの「ユーザー補助」がオフのため貼り付けできません。\nPC とつないだ状態で phonelaunch grant を実行してください。", "Can’t paste because the helper app’s accessibility service is off.\nWith the phone connected, run: phonelaunch grant", "助手应用的无障碍服务已关闭，无法粘贴。\n请在手机连接电脑时运行 phonelaunch grant。"));
+                Tools.Error(L.T("スマホのヘルパーの「ユーザー補助」がオフのため貼り付けできません。\nPC とつないだ状態で、DroidWindow のホームの「権限を付与」を押してください。", "Can’t paste because the helper app’s accessibility service is off.\nWith the phone connected, press “Grant permissions” on the DroidWindow Home tab.", "助手应用的无障碍服务已关闭，无法粘贴。\n请在手机连接电脑时，点击 DroidWindow 主页上的“授予权限”。"));
         }
     }
 
@@ -178,7 +202,7 @@ internal static unsafe partial class KeyHook
             if (o.Contains("Could not find provider") || o.Contains("Unknown authority") || o.Contains("Unknown URI"))
                 Tools.Error(L.T("画像を貼るには、スマホのヘルパーを新しくしてください（0.7.0 以降）。\n状態ウィンドウの「ヘルパーを入れる」で更新できます。", "To paste images, update the helper app on the phone (0.7.0 or later).\nUse “Install helper app” in the status window.", "要粘贴图片，请更新手机上的助手应用（0.7.0 或更高）。\n可在状态窗口中点击“安装助手应用”进行更新。"));
             else if (o.Contains("result=2"))
-                Tools.Error(L.T("スマホのヘルパーの「ユーザー補助」がオフのため貼り付けできません。\nPC とつないだ状態で phonelaunch grant を実行してください。", "Can’t paste because the helper app’s accessibility service is off.\nWith the phone connected, run: phonelaunch grant", "助手应用的无障碍服务已关闭，无法粘贴。\n请在手机连接电脑时运行 phonelaunch grant。"));
+                Tools.Error(L.T("スマホのヘルパーの「ユーザー補助」がオフのため貼り付けできません。\nPC とつないだ状態で、DroidWindow のホームの「権限を付与」を押してください。", "Can’t paste because the helper app’s accessibility service is off.\nWith the phone connected, press “Grant permissions” on the DroidWindow Home tab.", "助手应用的无障碍服务已关闭，无法粘贴。\n请在手机连接电脑时，点击 DroidWindow 主页上的“授予权限”。"));
             else if (o.Contains("result=3"))
                 Tools.Error(L.T("スマホがロック中のため、画像は貼れません（Android の制限です。文字は貼れます）。\nスマホのロックを解除してから、もう一度 Ctrl+V を押してください。", "Images can’t be pasted while the phone is locked (an Android limitation; text still works).\nUnlock the phone, then press Ctrl+V again.", "手机锁定时无法粘贴图片（Android 的限制；文字可以粘贴）。\n请解锁手机后再按一次 Ctrl+V。"));
             else if (o.Contains("result=1"))

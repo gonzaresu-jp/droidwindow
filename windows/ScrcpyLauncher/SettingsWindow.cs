@@ -4,97 +4,104 @@ using static ScrcpyLauncher.Win32;
 
 namespace ScrcpyLauncher;
 
-/// 設定画面。config.json を手で書き換えなくても、ふだん変える設定はここで変えられるようにする。
-/// 開いたときに読み、「保存」で書く（ほかの項目＝選んだアプリなどはそのまま残す）
+/// 設定画面（メイン画面の「設定」タブの中身）。config.json を手で書き換えなくても、ふだん変える設定はここで変えられるようにする。
+/// 作ったときに読み、「保存」で書く。「元に戻す」で保存してある値に戻す（ほかの項目＝選んだアプリなどはそのまま残す）
 internal static unsafe class SettingsWindow
 {
     const int ID_STARTUP = 10, ID_KEEPOFF = 11, ID_NAVBAR = 12, ID_REMEMBER = 20, ID_KEYBOARD = 13, ID_TIMEOUT = 14,
-        ID_DIR = 15, ID_HOSTS = 16, ID_ARGS = 17, ID_APPARGS = 18, ID_OPENFILE = 19, ID_RECONNECT = 21, ID_NOTIFY = 22, ID_SAVE = 1, ID_CANCEL = 2;
+        ID_DIR = 15, ID_HOSTS = 16, ID_ARGS = 17, ID_APPARGS = 18, ID_OPENFILE = 19, ID_RECONNECT = 21, ID_NOTIFY = 22, ID_LANG = 23, ID_SAVE = 1, ID_CANCEL = 2;
     const uint BS_AUTOCHECKBOX = 0x3, BS_PUSHBUTTON = 0x0, BM_GETCHECK = 0xF0, BM_SETCHECK = 0xF1, CBS_DROPDOWNLIST = 0x3,
         CB_ADDSTRING = 0x143, CB_GETCURSEL = 0x147, CB_SETCURSEL = 0x14E,
         ES_NUMBER = 0x2000, ES_MULTILINE = 0x4, ES_AUTOVSCROLL = 0x40, ES_WANTRETURN = 0x1000;
 
-    static nint _hwnd, _startup, _keepOff, _navbar, _remember, _reconnect, _notify, _keyboard, _timeout, _dir, _hosts, _args, _appArgs;
-    static bool _registered, _standalone;
+    static nint _hwnd, _startup, _keepOff, _navbar, _remember, _reconnect, _notify, _keyboard, _lang, _timeout, _dir, _hosts, _args, _appArgs, _saved;
+    static bool _registered;
 
-    public static nint Current => _hwnd;
+    /// 保存したら呼ぶ（scrcpy の場所を聞くために設定画面だけを出したとき、保存したら閉じるため）
+    public static Action? Saved;
 
-    public static int RunStandalone()
+    /// メイン画面の「設定」タブの中身を parent の中に作る（作ったパネルを返す。表示はメイン画面がする）
+    public static nint Create(nint parent, int x, int top)
     {
-        _standalone = true;
-        Open();
-        RunLoop(() => _hwnd);
-        return 0;
-    }
-
-    public static void Open()
-    {
-        if (_hwnd != 0) { SetForegroundWindow(_hwnd); return; }
         if (!_registered) { RegisterClass("ScrcpyLauncherSettings", &WndProc); _registered = true; }
-        _hwnd = CreateWindowExW(0, "ScrcpyLauncherSettings", L.T("設定", "Settings", "设置"),
-            WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, CW_USEDEFAULT, CW_USEDEFAULT, Scale(600), Scale(730), 0, 0, HInstance, 0);
+        _hwnd = Panel(parent, "ScrcpyLauncherSettings", x, top, MainWindow.ContentWidth, MainWindow.ContentHeight);
 
-        int y = 14;
+        int y = 16;
         // Store 版は Windows の設定で切り替える（Shortcut.StartupEnabled のコメント）。押すと設定を開くボタンにする
         _startup = Shortcut.Packaged
-            ? Child(_hwnd, "BUTTON", L.T("Windows の起動時に常駐するかを設定する…", "Choose whether to start with Windows…", "设置是否随 Windows 启动…"), WS_TABSTOP | BS_PUSHBUTTON, 16, y, 360, 26, ID_STARTUP)
-            : Child(_hwnd, "BUTTON", L.T("Windows の起動時に、タスクトレイに常駐する", "Start in the system tray when Windows starts", "Windows 启动时常驻系统托盘"), WS_TABSTOP | BS_AUTOCHECKBOX, 16, y, 560, 24, ID_STARTUP);
-        y += 30;
+            ? Child(_hwnd, "BUTTON", L.T("Windows の起動時に常駐するかを設定する…", "Choose whether to start with Windows…", "设置是否随 Windows 启动…"), WS_TABSTOP | BS_PUSHBUTTON, 16, y, 360, 28, ID_STARTUP)
+            : Child(_hwnd, "BUTTON", L.T("Windows の起動時に、タスクトレイに常駐する", "Start in the system tray when Windows starts", "Windows 启动时常驻系统托盘"), WS_TABSTOP | BS_AUTOCHECKBOX, 16, y, 608, 28, ID_STARTUP);
+        y += 28;
         _keepOff = Child(_hwnd, "BUTTON", L.T("スマホの画面が消えていたら、PC でアプリを開いてもスマホの画面は消えたままにする", "If the phone screen is off, keep it off when opening apps on the PC", "如果手机屏幕已关闭，在电脑上打开应用时保持手机屏幕关闭"),
-            WS_TABSTOP | BS_AUTOCHECKBOX, 16, y, 560, 24, ID_KEEPOFF);
-        y += 30;
+            WS_TABSTOP | BS_AUTOCHECKBOX, 16, y, 608, 28, ID_KEEPOFF);
+        y += 28;
         _navbar = Child(_hwnd, "BUTTON", L.T("アプリのウィンドウの下に、Android の操作ボタン（戻る・ホーム）を出す", "Show Android buttons (Back, Home) below app windows", "在应用窗口下方显示 Android 操作按钮（返回、主屏幕）"),
-            WS_TABSTOP | BS_AUTOCHECKBOX, 16, y, 560, 24, ID_NAVBAR);
-        y += 30;
+            WS_TABSTOP | BS_AUTOCHECKBOX, 16, y, 608, 28, ID_NAVBAR);
+        y += 28;
         _remember = Child(_hwnd, "BUTTON", L.T("アプリのウィンドウの位置と大きさを覚えて、次も同じ場所に開く", "Remember app window position and size, and reopen them there", "记住应用窗口的位置和大小，下次在同一位置打开"),
-            WS_TABSTOP | BS_AUTOCHECKBOX, 16, y, 560, 24, ID_REMEMBER);
-        y += 30;
+            WS_TABSTOP | BS_AUTOCHECKBOX, 16, y, 608, 28, ID_REMEMBER);
+        y += 28;
         _reconnect = Child(_hwnd, "BUTTON", L.T("スマホとの接続が切れたら、つなぎ直して開き直す", "If the connection to the phone drops, reconnect and reopen", "与手机的连接断开时，自动重新连接并重新打开"),
-            WS_TABSTOP | BS_AUTOCHECKBOX, 16, y, 560, 24, ID_RECONNECT);
-        y += 30;
+            WS_TABSTOP | BS_AUTOCHECKBOX, 16, y, 608, 28, ID_RECONNECT);
+        y += 28;
         _notify = Child(_hwnd, "BUTTON", L.T("スマホの通知を PC にも出す（通知の内容が PC に表示されます。ヘルパー 0.8.0 以降）", "Show phone notifications on the PC (content is shown; helper app 0.8.0+)", "在电脑上显示手机通知（会显示通知内容；需助手应用 0.8.0 及以上）"),
-            WS_TABSTOP | BS_AUTOCHECKBOX, 16, y, 560, 24, ID_NOTIFY);
+            WS_TABSTOP | BS_AUTOCHECKBOX, 16, y, 608, 28, ID_NOTIFY);
+
+        y += 36;
+        // 違う言語になってしまっても見つけられるよう、見出しは 3 つの言語を並べる。選択肢の言語名もその言語で書く
+        Child(_hwnd, "STATIC", "言語 / Language / 语言", 0, 16, y + 5, 200, 22, 0);
+        _lang = Child(_hwnd, "COMBOBOX", null, WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, 224, y, 400, 200, ID_LANG);
+        SendMessageStr(_lang, CB_ADDSTRING, 0, L.T("自動（Windows に合わせる）", "Automatic (follow Windows)", "自动（跟随 Windows）"));
+        foreach (var name in LangNames) SendMessageStr(_lang, CB_ADDSTRING, 0, name);
 
         y += 40;
-        Child(_hwnd, "STATIC", L.T("日本語の入力", "Japanese text input", "日语输入"), 0, 16, y, 560, 22, 0);
+        // 仕組み（scrcpy --keyboard=uhid でスマホの入力アプリが変換する）はどの言語でも同じなので、日本語に限った書き方はしない
+        Child(_hwnd, "STATIC", L.T("文字の入力", "Text input", "文字输入"), 0, 16, y, 608, 22, 0);
         y += 24;
-        _keyboard = Child(_hwnd, "COMBOBOX", null, WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, 16, y, 560, 200, ID_KEYBOARD);
-        SendMessageStr(_keyboard, CB_ADDSTRING, 0, L.T("スマホの日本語入力で変換する（おすすめ）", "Convert with the phone’s Japanese keyboard (recommended)", "使用手机的日语输入法转换（推荐）"));
-        SendMessageStr(_keyboard, CB_ADDSTRING, 0, L.T("PC の日本語入力で確定した文字を送る（英数字のみ確実）", "Send text confirmed by the PC’s Japanese IME (only letters/digits are reliable)", "发送电脑日语输入法确定的文字（仅字母和数字可靠）"));
+        _keyboard = Child(_hwnd, "COMBOBOX", null, WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, 16, y, 608, 200, ID_KEYBOARD);
+        SendMessageStr(_keyboard, CB_ADDSTRING, 0, L.T("スマホの入力アプリで変換する（おすすめ）", "Use the phone's keyboard app for conversion (recommended)", "使用手机的输入法进行转换（推荐）"));
+        SendMessageStr(_keyboard, CB_ADDSTRING, 0, L.T("PC の入力で確定した文字を送る（英数字のみ確実）", "Send text confirmed by the PC's input method (only letters/digits are reliable)", "发送电脑输入法确定的文字（仅字母和数字可靠）"));
+        y += 34;
+        Theme.Dim(Child(_hwnd, "STATIC", L.T("入力の切り替え: 半角/全角キー（日本語）。Ctrl+Space でスマホのキーボードの言語を切り替え",
+            "Switch input: Ctrl+Space = phone keyboard language (半角/全角 on Japanese keyboards)",
+            "切换输入：Ctrl+Space 切换手机键盘的语言；拼音输入时按 Shift 切换中/英"), 0, 16, y, 608, 22, 0));
+
+        y += 30;
+        Child(_hwnd, "STATIC", L.T("使っている間の画面のタイムアウト（分。ヘルパーが無いときだけ使います）", "Screen timeout while in use (minutes; only used without the helper app)", "使用期间的屏幕超时（分钟；仅在没有助手应用时使用）"), 0, 16, y + 5, 480, 22, 0);
+        _timeout = Child(_hwnd, "EDIT", "", WS_TABSTOP | WS_BORDER | ES_NUMBER, 504, y, 120, 32, ID_TIMEOUT);
 
         y += 42;
-        Child(_hwnd, "STATIC", L.T("使っている間の画面のタイムアウト（分。ヘルパーが無いときだけ使います）", "Screen timeout while in use (minutes; only used without the helper app)", "使用期间的屏幕超时（分钟；仅在没有助手应用时使用）"), 0, 16, y, 560, 22, 0);
+        Child(_hwnd, "STATIC", L.T("scrcpy のフォルダー（scrcpy.exe と adb.exe があるところ。空欄なら同梱のものを使う）", "scrcpy folder (containing scrcpy.exe and adb.exe; leave empty to use the bundled one)", "scrcpy 文件夹（包含 scrcpy.exe 和 adb.exe；留空则使用随附的版本）"), 0, 16, y, 608, 22, 0);
         y += 24;
-        _timeout = Child(_hwnd, "EDIT", "", WS_TABSTOP | WS_BORDER | ES_NUMBER, 16, y, 100, 26, ID_TIMEOUT);
+        _dir = Child(_hwnd, "EDIT", "", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 16, y, 608, 32, ID_DIR);
 
-        y += 42;
-        Child(_hwnd, "STATIC", L.T("scrcpy のフォルダー（scrcpy.exe と adb.exe があるところ。空欄なら同梱のものを使う）", "scrcpy folder (containing scrcpy.exe and adb.exe; leave empty to use the bundled one)", "scrcpy 文件夹（包含 scrcpy.exe 和 adb.exe；留空则使用随附的版本）"), 0, 16, y, 560, 22, 0);
+        y += 44;
+        Child(_hwnd, "STATIC", L.T("見つからないときに試す接続先（Tailscale など。1 行に 1 つ、例 100.64.0.1:5555）", "Fallback addresses (e.g. Tailscale; one per line, like 100.64.0.1:5555)", "找不到手机时尝试的地址（如 Tailscale；每行一个，例 100.64.0.1:5555）"), 0, 16, y, 608, 22, 0);
         y += 24;
-        _dir = Child(_hwnd, "EDIT", "", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 16, y, 560, 26, ID_DIR);
+        _hosts = Child(_hwnd, "EDIT", "", WS_TABSTOP | WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL, 16, y, 608, 56, ID_HOSTS);
 
-        y += 42;
-        Child(_hwnd, "STATIC", L.T("見つからないときに試す接続先（Tailscale など。1 行に 1 つ、例 100.64.0.1:5555）", "Fallback addresses (e.g. Tailscale; one per line, like 100.64.0.1:5555)", "找不到手机时尝试的地址（如 Tailscale；每行一个，例 100.64.0.1:5555）"), 0, 16, y, 560, 22, 0);
+        y += 66;
+        Child(_hwnd, "STATIC", L.T("scrcpy に渡す追加のオプション（上級者向け。空白で区切る）", "Extra scrcpy options (advanced; separated by spaces)", "传给 scrcpy 的额外选项（高级；用空格分隔）"), 0, 16, y, 608, 22, 0);
         y += 24;
-        _hosts = Child(_hwnd, "EDIT", "", WS_TABSTOP | WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL, 16, y, 560, 64, ID_HOSTS);
+        Child(_hwnd, "STATIC", L.T("いつも", "Always", "始终"), 0, 16, y + 5, 140, 22, 0);
+        _args = Child(_hwnd, "EDIT", "", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 160, y, 464, 32, ID_ARGS);
+        y += 38;
+        Child(_hwnd, "STATIC", L.T("アプリを開くとき", "When opening apps", "打开应用时"), 0, 16, y + 5, 140, 22, 0);
+        _appArgs = Child(_hwnd, "EDIT", "", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 160, y, 464, 32, ID_APPARGS);
 
-        y += 76;
-        Child(_hwnd, "STATIC", L.T("scrcpy に渡す追加のオプション（上級者向け。空白で区切る）", "Extra scrcpy options (advanced; separated by spaces)", "传给 scrcpy 的额外选项（高级；用空格分隔）"), 0, 16, y, 560, 22, 0);
-        y += 24;
-        Child(_hwnd, "STATIC", L.T("いつも", "Always", "始终"), 0, 16, y + 3, 120, 22, 0);
-        _args = Child(_hwnd, "EDIT", "", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 140, y, 436, 26, ID_ARGS);
-        y += 32;
-        Child(_hwnd, "STATIC", L.T("アプリを開くとき", "When opening apps", "打开应用时"), 0, 16, y + 3, 120, 22, 0);
-        _appArgs = Child(_hwnd, "EDIT", "", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 140, y, 436, 26, ID_APPARGS);
-
-        y += 48;
-        Child(_hwnd, "BUTTON", L.T("設定ファイルを開く", "Open settings file", "打开设置文件"), WS_TABSTOP, 16, y, 160, 30, ID_OPENFILE);
-        Child(_hwnd, "BUTTON", L.T("保存", "Save", "保存"), WS_TABSTOP | BS_DEFPUSHBUTTON, 386, y, 92, 30, ID_SAVE);
-        Child(_hwnd, "BUTTON", L.T("キャンセル", "Cancel", "取消"), WS_TABSTOP, 484, y, 92, 30, ID_CANCEL);
+        y = MainWindow.ContentHeight - 52;
+        Child(_hwnd, "BUTTON", L.T("設定ファイルを開く", "Open settings file", "打开设置文件"), WS_TABSTOP, 16, y, 172, 36, ID_OPENFILE);
+        _saved = Theme.Dim(Child(_hwnd, "STATIC", "", 0, 198, y + 7, 216, 22, 0));
+        Child(_hwnd, "BUTTON", L.T("保存", "Save", "保存"), WS_TABSTOP | BS_DEFPUSHBUTTON, 424, y, 96, 36, ID_SAVE);
+        Child(_hwnd, "BUTTON", L.T("元に戻す", "Revert", "还原"), WS_TABSTOP, 528, y, 96, 36, ID_CANCEL);
 
         Load();
-        ShowWindow(_hwnd, SW_SHOW);
-        SetForegroundWindow(_hwnd);
+        return _hwnd;
     }
+
+    // 言語の選択肢（「自動」の次）。設定の値と、その言語自身で書いた名前
+    static readonly string[] LangCodes = ["ja", "en", "zh"];
+    static readonly string[] LangNames = ["日本語", "English", "简体中文"];
 
     static void Load()
     {
@@ -106,6 +113,7 @@ internal static unsafe class SettingsWindow
         Check(_reconnect, c.AutoReconnect);
         Check(_notify, c.ForwardNotifications);
         SendMessageW(_keyboard, CB_SETCURSEL, c.Keyboard == "sdk" ? 1 : 0, 0);
+        SendMessageW(_lang, CB_SETCURSEL, Array.IndexOf(LangCodes, c.Language.Trim().ToLowerInvariant()) + 1, 0);
         SetWindowTextW(_timeout, Math.Max(1, c.ScreenOffTimeoutSeconds / 60).ToString());
         SetWindowTextW(_dir, c.ScrcpyDir);
         SetWindowTextW(_hosts, string.Join("\r\n", c.FallbackHosts));
@@ -113,9 +121,10 @@ internal static unsafe class SettingsWindow
         SetWindowTextW(_appArgs, JoinArgs(c.AppArgs));
     }
 
-    /// 保存できたら true。入力に問題があれば理由を出して false
-    static bool Save()
+    /// 保存できたら true。入力に問題があれば理由を出して false。langChanged: 画面の言語の設定を変えたか
+    static bool Save(out bool langChanged)
     {
+        langChanged = false;
         if (!int.TryParse(Text(_timeout).Trim(), out var minutes) || minutes < 1 || minutes > 24 * 60)
         {
             Tools.Error(L.T("画面のタイムアウトは 1〜1440 分で入れてください。", "Enter a screen timeout between 1 and 1440 minutes.", "请输入 1 到 1440 分钟之间的屏幕超时。"));
@@ -147,6 +156,10 @@ internal static unsafe class SettingsWindow
         c.AutoReconnect = Checked(_reconnect);
         c.ForwardNotifications = Checked(_notify);
         c.Keyboard = SendMessageW(_keyboard, CB_GETCURSEL, 0, 0) == 1 ? "sdk" : "";
+        var langWas = c.Language.Trim().ToLowerInvariant();
+        int li = (int)SendMessageW(_lang, CB_GETCURSEL, 0, 0);
+        c.Language = li >= 1 && li <= LangCodes.Length ? LangCodes[li - 1] : "";
+        langChanged = c.Language != langWas;
         c.ScreenOffTimeoutSeconds = minutes * 60;
         c.ScrcpyDir = dir;
         c.FallbackHosts = hosts;
@@ -154,10 +167,37 @@ internal static unsafe class SettingsWindow
         c.AppArgs = SplitArgs(Text(_appArgs));
         c.Save();
         // 通知の転送を切り替えたら、つながっているスマホにすぐ伝える（adb を呼ぶので画面を固めないよう別スレッドで）。
-        // 設定画面だけを開いたとき（phonelaunch settings）は保存のすぐ後にプロセスが終わるので、終わる前に伝え終えるよう前景のスレッドにする
+        // 画面だけを開いたとき（phonelaunch settings）は保存のすぐ後に閉じてプロセスが終わることがあるので、終わる前に伝え終えるよう前景のスレッドにする
         if (c.ForwardNotifications != notifyWas) new Thread(() => Channel.ApplyNotifySetting(c)) { IsBackground = false }.Start();
         if (!Shortcut.Packaged && Checked(_startup) != Shortcut.StartupEnabled) Shortcut.SetStartup(Checked(_startup));
+        if (langChanged)
+        {
+            // スタートメニューの固定の名前（「スマホの画面」など）を新しい言語にする。このプロセスの言語は再起動まで変わらないので、言語を渡す。
+            // adb を呼ぶことがあるので別スレッドで。すぐ閉じる・起動し直すこともあるので、終わるまでプロセスが残るよう前景のスレッドにする
+            var lang = L.Resolve(c.Language);
+            var apps = c.PinnedApps;
+            new Thread(() => { try { lock (Picker.SyncLock) Shortcut.Sync(apps, apps, lang); } catch (Exception e) { Debug.WriteLine("shortcut sync: " + e); } }) { IsBackground = false }.Start();
+        }
         return true;
+    }
+
+    /// 言語を変えて保存したあと。今すぐ起動し直すかを聞き、「はい」なら起動し直す
+    static void OfferRestart()
+    {
+        // 初めの scrcpy の場所を聞く流れ（Saved がある）ではまだトレイが無く、起動し直す先が無い。このあとの起動から新しい言語になる
+        if (Saved != null) return;
+        var lang = L.Resolve(Config.Load().Language);
+        if (!Tools.Ask(MainWindow.Current, L.For(lang,
+            "言語は DroidWindow を起動し直すと変わります。今すぐ再起動しますか？",
+            "The language changes after DroidWindow restarts. Restart now?",
+            "重新启动 DroidWindow 后语言才会更改。现在重新启动吗？"))) return;
+        if (Tray.InTray) { Tray.Restart(); return; } // この画面ごと閉じて、新しいトレイが起動する
+        // 別のプロセスの画面（phonelaunch settings）: 動いているトレイに起動し直してもらい、この画面も開き直す。
+        // 初めの scrcpy の場所を聞く流れ（Saved がある）では、閉じた後に先へ進むので開き直さない
+        Tray.RequestRestart();
+        try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "settings") { UseShellExecute = false }); }
+        catch (Exception e) { Tools.Error(e.Message); return; }
+        DestroyWindow(MainWindow.Current);
     }
 
     static void Check(nint h, bool on) => SendMessageW(h, BM_SETCHECK, on ? 1 : 0, 0);
@@ -203,25 +243,27 @@ internal static unsafe class SettingsWindow
     [System.Runtime.InteropServices.UnmanagedCallersOnly]
     static nint WndProc(nint h, uint msg, nint w, nint l)
     {
+        if (Theme.Handle(h, msg, w, l, out var res)) return res;
         switch (msg)
         {
             case WM_COMMAND:
                 switch ((int)(w & 0xFFFF))
                 {
-                    case ID_SAVE: if (Save()) DestroyWindow(h); break;
-                    case ID_CANCEL: DestroyWindow(h); break;
+                    case ID_SAVE:
+                        if (Save(out var langChanged))
+                        {
+                            SetWindowTextW(_saved, langChanged ? L.T("保存しました（言語は再起動後）", "Saved (language after restart)", "已保存（语言在重启后生效）") : L.T("保存しました", "Saved", "已保存"));
+                            if (langChanged) OfferRestart();
+                            Saved?.Invoke();
+                        }
+                        break;
+                    case ID_CANCEL: Load(); SetWindowTextW(_saved, ""); break;
                     case ID_OPENFILE: OpenFile(); break;
                     case ID_STARTUP when Shortcut.Packaged: Shortcut.OpenStartupSettings(); break;
                 }
                 return 0;
-            case WM_CTLCOLORSTATIC:
-                return GetSysColorBrush(COLOR_WINDOW);
-            case WM_CLOSE:
-                DestroyWindow(h);
-                return 0;
             case WM_DESTROY:
                 _hwnd = 0;
-                if (_standalone) PostQuitMessage(0);
                 return 0;
         }
         return DefWindowProcW(h, msg, w, l);

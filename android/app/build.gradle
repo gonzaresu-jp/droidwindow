@@ -46,8 +46,8 @@ android {
         applicationId "jp.gonzaresu.scrcpyhelper"
         minSdk 30 // ワイヤレスデバッグ（adb_wifi_enabled）は Android 11 から
         targetSdk 34
-        versionCode 8
-        versionName "0.8.0" // 上げたら windows/ScrcpyLauncher/Helper.cs の BundledVersion も同じにする
+        versionCode 16
+        versionName "0.9.7" // 上げたら windows/ScrcpyLauncher/Helper.cs の BundledVersion も同じにする
     }
     signingConfigs {
         if (keystoreFile.exists()) {
