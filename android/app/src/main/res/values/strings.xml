@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Manifest labels -->
-    <string name="label_input_service">phonelaunch helper (paste from PC)</string>
+    <string name="label_input_service">DroidWindow (paste from PC)</string>
     <string name="label_share">Copy to PC</string>
-    <string name="label_notify_service">phonelaunch helper (forward notifications to PC)</string>
-    <string name="input_service_desc">Types text you paste with Ctrl+V on your PC (phonelaunch) straight into the phone\'s text field, so pasting works even while the phone is locked. For images, the image is put on the phone\'s clipboard and pasted into the text field. While you use the phone from your PC, its screen is hidden behind a black cover. Screen content is never read or sent.</string>
+    <string name="label_notify_service">DroidWindow (forward notifications to PC)</string>
+    <string name="input_service_desc">Types text you paste with Ctrl+V in DroidWindow on your PC straight into the phone\'s text field, so pasting works even while the phone is locked. For images, the image is put on the phone\'s clipboard and pasted into the text field. While you use the phone from your PC, its screen is hidden behind a black cover. This is turned on automatically only while the phone is in use on the PC. Screen content is never read or sent.</string>
 
     <!-- KeepAwakeService -->
     <string name="keep_awake_title">In use on PC</string>
@@ -22,21 +22,17 @@
     <!-- MainActivity -->
     <string name="main_toggle">Turn wireless debugging on/off automatically based on Wi-Fi</string>
     <string name="main_trusted_head">\nTrusted Wi-Fi (wireless debugging is on only here, off on other Wi-Fi)</string>
-    <string name="main_guide">\nThis app works together with phonelaunch on your PC (Windows).\nDownload for PC: %1$s\nOn your PC, open \"Connection status / helper…\" from the tray to check this app\'s status.</string>
+    <string name="main_guide">\nThis app works together with DroidWindow on your PC (Windows).\nDownload for PC: %1$s\nOn your PC, check this app\'s status on the Home tab of DroidWindow (left-click the tray icon).</string>
     <string name="main_ssid_unknown">Can\'t read the current Wi-Fi name (turn on Location)</string>
     <string name="main_untrust">Stop trusting \"%1$s\"</string>
     <string name="main_trust">Trust current Wi-Fi \"%1$s\"</string>
     <string name="main_trusted_none">(None. Wireless debugging won\'t turn on for any Wi-Fi.)</string>
     <string name="main_trusted_unset">(Not set. Nothing switches automatically until you set it.)</string>
     <string name="main_remove">%1$s　✕ Remove</string>
-    <string name="main_permission">WRITE_SECURE_SETTINGS permission: %1$s</string>
-    <string name="main_wifi_debug">Wireless debugging: %1$s</string>
     <string name="main_current_wifi">Connected Wi-Fi: %1$s</string>
     <string name="main_last_switch">Last automatic switch: %1$s</string>
-    <string name="main_grant">With the phone connected to your PC, run this on the PC:\n\nphonelaunch grant</string>
+    <string name="main_grant">WRITE_SECURE_SETTINGS isn\'t granted. Connect the phone to your PC by USB and press “Grant permissions” on the connection status screen of DroidWindow (PC). It\'s also granted automatically when the helper app is installed or updated.</string>
     <string name="main_note">Runs only after a restart and when connecting to Wi-Fi. It doesn\'t stay running in the background.\nIf the Wi-Fi name can\'t be read (e.g. Location is off), it turns wireless debugging off to be safe.</string>
-    <string name="yes">Yes</string>
-    <string name="no">No</string>
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="none">None</string>
@@ -45,4 +41,33 @@
     <!-- Restorer: last action, stored and shown in MainActivity -->
     <string name="last_action">%1$s (%2$s)</string>
     <string name="ssid_unknown_short">unknown Wi-Fi</string>
+
+    <!-- MainActivity: status card / checklist / steps -->
+    <string name="app_name">DroidWindow</string>
+    <string name="status_in_use">In use on PC</string>
+    <string name="status_in_use_sub">An app or the phone screen is open on your PC. It ends when you close the window on the PC.</string>
+    <string name="status_linked">Connected to your PC (%1$s)</string>
+    <string name="status_linked_sub">DroidWindow on your PC is connected. Open an app or the phone screen from the PC.</string>
+    <string name="via_usb">USB</string>
+    <string name="via_wifi">Wi-Fi</string>
+    <string name="status_idle">Not connected to a PC</string>
+    <string name="status_idle_sub">This shows \"Connected\" while DroidWindow is running on your PC, and \"In use\" while an app or the phone screen is open there.</string>
+    <string name="check_head">Checklist</string>
+    <string name="check_usb_debug">USB debugging</string>
+    <string name="check_wifi_debug">Wireless debugging</string>
+    <string name="check_trusted_wifi">Current Wi-Fi is trusted</string>
+    <string name="check_permission">Permission WRITE_SECURE_SETTINGS (to switch wireless debugging automatically)</string>
+    <string name="check_a11y">Paste / screen cover (accessibility)</string>
+    <string name="check_a11y_auto">turned on automatically while in use on PC</string>
+    <string name="check_notify">Forward notifications to PC (optional)</string>
+    <string name="steps_head">How to connect</string>
+    <string name="steps">1. Turn on Developer options and USB debugging on this phone.\n2. The first time, connect the phone to your PC with a USB cable and open DroidWindow on the PC. Follow its \"Getting started\" guide (on the Getting started tab of the window that opens when you left-click the tray icon).\n3. After that, it can connect over Wi-Fi when the phone and PC are on the same Wi-Fi (trust the Wi-Fi below).\n4. Pick an app on the PC to open it in a window.\n5. To send a photo to your PC, tap \"Share\" in Photos etc. and choose \"Copy to PC\" in the app list (the \"Copy\" button at the top only copies on the phone).</string>
+    <string name="btn_dev_settings">Open Developer options</string>
+    <string name="btn_wifi_settings">Open Wi-Fi settings</string>
+    <string name="settings_head">Wireless debugging by Wi-Fi</string>
+    <string name="details_head">Details</string>
+    <string name="main_version">DroidWindow %1$s. Updates are installed automatically from DroidWindow on your PC when the phone connects.</string>
+    <string name="version_chip" translatable="false">v%1$s</string>
+    <string name="lang_head" translatable="false">言語 / Language / 语言</string>
+    <string name="lang_system">System default</string>
 </resources>

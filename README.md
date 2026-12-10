@@ -29,8 +29,10 @@ connection recoverable, so the setup stays a one-time thing.
 
 ## Status
 
-Personal version 0.1 is complete and in daily use. A Microsoft Store release is in
-preparation; until then, builds are distributed from this repository's Releases.
+A paid Microsoft Store release (with a 7-day free trial) is in preparation.
+The source code stays open here under the MIT License: you are free to build and use it
+yourself. Buying it from the Store supports development and gives you signed builds and
+automatic updates.
 
 ## Honest limitations
 
@@ -51,6 +53,12 @@ DroidWindow itself is released under the MIT License (see [LICENSE](LICENSE)).
 It builds on scrcpy (Apache License 2.0) and includes components under their own
 licenses; see `windows/scrcpy-bundle/licenses/` and the website's license page.
 
+### Name and icon
+
+The MIT License covers the code, not the name or the icon. "DroidWindow" and the
+DroidWindow icon identify the official app. If you distribute a modified version,
+please give it a different name and icon, and do not present it as DroidWindow.
+
 DroidWindow is an independent project and is not affiliated with Genymobile or the
 scrcpy project. Android is a trademark of Google LLC. Windows is a trademark of the
 Microsoft group of companies.
@@ -67,3 +75,7 @@ scrcpy を土台に、「接続の儀式」と「アプリを開く手間」を�
 - ダブルクリックで、そのアプリだけが PC のウィンドウとして開きます
 
 詳しくは [docs/USAGE.md](docs/USAGE.md) と公式サイト https://droidwindow.honna-yuzuki.com/ を参照してください。
+
+Microsoft Store で有料（7 日間の無料体験つき）で出す準備をしています。ソースコードは MIT ライセンスでここに公開したままにするので、自分でビルドして使うこともできます。
+
+**名前とアイコンについて**: MIT ライセンスが許しているのはコードの利用で、名前とアイコンは含みません。「DroidWindow」の名前とアイコンは公式のアプリを示すものです。改造したものを配るときは、別の名前とアイコンにして、DroidWindow と誤解されないようにしてください。

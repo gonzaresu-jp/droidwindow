@@ -8,8 +8,9 @@ internal static class Launcher
     public static string? LastSerial;
 
     /// 接続先を解決して scrcpy を起動する。package が null ならミラーリング
+    /// title: 選んでいないアプリのウィンドウの題名（通知から開くときのアプリ名）。無ければパッケージ名
     /// record が true なら録画もする（「ビデオ\scrcpy-launcher」に保存。ウィンドウを閉じると書き終わる）
-    public static int Launch(Config cfg, string? package, bool record = false)
+    public static int Launch(Config cfg, string? package, bool record = false, string? title = null)
     {
         var serial = Connector.Resolve(cfg);
         if (serial == null)
@@ -24,7 +25,8 @@ internal static class Launcher
         // （スマホを本当には寝かせず、「画面オフ」は黒い覆いで見せる。PC 側は止まらない）
         string? helperVersion = null;
         bool helperPower = package != null && Helper.HandlesPower(cfg, serial, out helperVersion);
-        // ヘルパーが同梱の版より古ければ、トレイから「更新があります」と知らせる（ここで調べた結果を使うので、余計な通信はしない）
+        // ヘルパーが同梱の版より古ければ、トレイに知らせる。更新はトレイがつながったときに行う
+        // （ここで更新すると、ウィンドウが開くまで待たせるうえ、別のプロセスの更新と重なるため。今は使用中なのでトレイは通知だけ出す）
         if (Helper.IsOutdated(helperVersion)) Tray.NotifyHelperUpdate();
         var a = new List<string> { "-s", serial };
         // 放置するとスマホがタイムアウトでスリープし、仮想ディスプレイの描画が止まる。
@@ -46,7 +48,7 @@ internal static class Launcher
             // スマホ側 IME の変換候補を PC のウィンドウ内に出す
             a.Add("--display-ime-policy=local");
             var pinned = cfg.PinnedApps.FirstOrDefault(p => p.Package == package);
-            a.Add("--window-title=" + (pinned?.Name ?? package));
+            a.Add("--window-title=" + (pinned?.Name ?? title ?? package));
             a.AddRange(WindowMemory.Args(cfg, pinned)); // 前回の位置と大きさ
             if (wasAsleep && cfg.KeepPhoneScreenOff)
             {
@@ -65,6 +67,12 @@ internal static class Launcher
             a.Add("--record=" + Capture.RecordPath(name));
             Tray.Balloon(L.T("録画しています", "Recording", "正在录屏"), L.T($"「{name}」のウィンドウを閉じると、「ビデオ」の scrcpy-launcher フォルダーに保存します。", $"Close the “{name}” window to save the video to the scrcpy-launcher folder in Videos.", $"关闭“{name}”窗口后，录像将保存到“视频”中的 scrcpy-launcher 文件夹。"), null);
         }
+        // 音は圧縮せずに送る（scrcpy の既定の Opus は、無音でもスマホで圧縮し続けて CPU 1 コアの約 27% を使う。
+        // raw なら約 3%（Xperia / Android 17、止まった画面で実測）。通信は約 1.5 Mbps 増える）。
+        // 録画は raw を入れられないので既定のまま。利用者が scrcpy の引数で音を指定していればそれに従う
+        // --audio-codec= と --audio-codec-options、--audio-bit-rate（raw では効かない）、引数で直接渡した録画（--record / -r）も見る
+        if (!record && !a.Any(x => x.StartsWith("--audio-") || x is "--no-audio" or "-r" || x.StartsWith("--record")))
+            a.Add("--audio-codec=raw");
         var psi = new ProcessStartInfo(Tools.Scrcpy(cfg))
         {
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Tools.ScrcpyDir(cfg),

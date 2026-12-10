@@ -1,10 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <TargetFramework>net9.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>phonelaunch</AssemblyName>
+    <!-- Windows の通知の差出人・タスクマネージャーに出る名前（exe のファイル名 phonelaunch.exe は変えない） -->
+    <AssemblyTitle>DroidWindow</AssemblyTitle>
+    <Product>DroidWindow</Product>
+    <Company>DroidWindow</Company>
     <RootNamespace>ScrcpyLauncher</RootNamespace>
     <PublishAot>true</PublishAot>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -19,6 +24,13 @@
        SDK を上げて既定が新しくなったら、この行は外してよい（docs/agents/05-dependencies.md） -->
   <ItemGroup>
     <PackageReference Include="Microsoft.DotNet.ILCompiler" Version="9.0.23" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- phonelaunch.exe に組み込まれる .NET の実行環境（NativeAOT）のライセンスと第三者の表示（MIT。ILCompiler 9.0.23 のパッケージに入っているもの）。
+         ILCompiler の版を上げたら差し替える -->
+    <None Include="..\licenses\dotnet\*" Link="licenses\dotnet\%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <!-- 通知の差出人のアイコン（Tray.RegisterAppId が HKCU に登録する） -->
+    <None Include="app.ico" Link="droidwindow.ico" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- スマホ用ヘルパーの APK を exe の隣に同梱する（「接続状態」画面から adb で入れる） -->
   <ItemGroup Condition="Exists('../../android/app/build/outputs/apk/release/app-release.apk')">

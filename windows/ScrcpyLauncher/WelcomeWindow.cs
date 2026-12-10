@@ -4,47 +4,31 @@ using static ScrcpyLauncher.Win32;
 namespace ScrcpyLauncher;
 
 /// 初回の案内。「USB デバッグをオン → USB でつなぐ → ヘルパーを入れる → アプリを選ぶ →（任意）Wi-Fi」を、
-/// いまの状態を見せながら順に進めてもらう。初めて起動したとき（設定ファイルが無いとき）に開き、トレイのメニューからも開ける。
-/// 状態は開いたとき・ボタンの操作のあと・このウィンドウに戻ってきたときだけ調べる（ポーリングしない）
+/// いまの状態を見せながら順に進めてもらう。メイン画面の「はじめに」タブ。初めて起動したとき（設定ファイルが無いとき）はこのタブで開く。
+/// 状態は作ったとき・ボタンの操作のあと・このタブ（メイン画面）に戻ってきたときだけ調べる（ポーリングしない）
 internal static unsafe class WelcomeWindow
 {
-    const int ID_INSTALL = 20, ID_PICK = 21, ID_PAIR = 22, ID_REFRESH = 23, ID_CLOSE = 2;
-    const uint WM_DONE = WM_APP + 5, WM_ACTIVATE = 0x0006;
+    const int ID_INSTALL = 20, ID_PICK = 21, ID_PAIR = 22, ID_REFRESH = 23;
+    const uint WM_DONE = WM_APP + 5;
     const int Steps = 5;
     /// 1 手順の高さ。説明は英語だと 3 行になるので 3 行分とる
-    const int Row = 110;
+    const int Row = 116;
 
     static nint _hwnd, _install, _pick, _refresh;
     static readonly nint[] _state = new nint[Steps];
-    static bool _registered, _standalone, _busy;
+    static bool _registered, _busy;
     static string[] _result = new string[Steps];
     static bool _canInstall, _canPick;
     static string _actionMessage = "";
 
-    public static nint Current => _hwnd;
-
-    public static int RunStandalone()
+    /// メイン画面の「はじめに」タブの中身を parent の中に作る（作ったパネルを返す。表示はメイン画面がする）。作ったらすぐ調べる
+    public static nint Create(nint parent, int x, int top)
     {
-        _standalone = true;
-        Open();
-        RunLoop(() =>
-        {
-            nint[] mine = [Picker.Current, PairWindow.Current, SettingsWindow.Current, _hwnd];
-            var front = GetForegroundWindow();
-            return front != 0 && mine.Contains(front) ? front : mine.FirstOrDefault(w => w != 0);
-        });
-        return 0;
-    }
-
-    public static void Open()
-    {
-        if (_hwnd != 0) { SetForegroundWindow(_hwnd); return; }
         if (!_registered) { RegisterClass("ScrcpyLauncherWelcome", &WndProc); _registered = true; }
-        _hwnd = CreateWindowExW(0, "ScrcpyLauncherWelcome", L.T("はじめに — phonelaunch", "Getting started — phonelaunch", "入门 — phonelaunch"),
-            WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, CW_USEDEFAULT, CW_USEDEFAULT, Scale(640), Scale(670), 0, 0, HInstance, 0);
+        _hwnd = Panel(parent, "ScrcpyLauncherWelcome", x, top, MainWindow.ContentWidth, MainWindow.ContentHeight);
 
         Child(_hwnd, "STATIC", L.T("スマホのアプリを PC で使えるようにします。上から順に進めてください（はじめの 1 回だけです）。", "Set up your PC to use your phone’s apps. Follow the steps in order (one-time setup).", "让你在电脑上使用手机应用。请按顺序完成以下步骤（只需设置一次）。"),
-            0, 16, 12, 600, 22, 0);
+            0, 16, 16, 608, 22, 0);
         string[] titles =
         [
             L.T("1. スマホで「USB デバッグ」をオンにする", "1. Turn on “USB debugging” on the phone", "1. 在手机上开启“USB 调试”"),
@@ -58,26 +42,35 @@ internal static unsafe class WelcomeWindow
             L.T("設定 → デバイス情報 →「ビルド番号」を 7 回タップ → 設定 → システム → 開発者向けオプション →「USB デバッグ」をオン", "Settings → About phone → tap “Build number” 7 times. Then Developer options → turn on “USB debugging”", "设置 → 关于手机 → 连续点按“版本号”7 次 → 设置 → 系统 → 开发者选项 → 开启“USB 调试”"),
             L.T("スマホに「USB デバッグを許可しますか？」と出たら、「このパソコンからのアクセスを常に許可する」にチェックして「許可」", "When the phone asks “Allow USB debugging?”, check “Always allow from this computer” and tap “Allow”", "手机上出现“允许 USB 调试吗？”时，勾选“一律允许使用这台计算机进行调试”，然后点击“允许”"),
             L.T("貼り付け・画面のオン/オフなどを助ける小さなアプリです。この PC からスマホに入れます", "A small app that helps with pasting, turning the screen on/off and more. It is installed from this PC", "一个协助粘贴、开关屏幕等功能的小应用。将从此电脑安装到手机"),
-            L.T("選んだアプリは、スタートメニューの「Phone」フォルダーとタスクトレイのメニューから開けます", "Chosen apps can be opened from the “Phone” folder in the Start menu and from the tray menu", "选好的应用可以从开始菜单的“Phone”文件夹和托盘菜单中打开"),
+            L.T("選んだアプリは、スタートメニューの「DroidWindow」フォルダーとタスクトレイのメニューから開けます", "Chosen apps can be opened from the “DroidWindow” folder in the Start menu and from the tray menu", "选好的应用可以从开始菜单的“DroidWindow”文件夹和托盘菜单中打开"),
             L.T("スマホの「ワイヤレス デバッグ」→「ペア設定コードによるデバイスのペア設定」に出る 6 桁のコードを入れます", "Enter the 6-digit code shown on the phone under Wireless debugging → “Pair device with pairing code”", "输入手机“无线调试”→“使用配对码配对设备”中显示的 6 位配对码"),
         ];
-        int y = 44;
+        // 手順ごとにカードにする（見出し・やりかた・いまの状態）。ボタンはカードの右
+        const int Top = 48;
+        int y = Top;
         for (int i = 0; i < Steps; i++)
         {
-            Child(_hwnd, "STATIC", titles[i], 0, 16, y, 440, 22, 0);
-            Child(_hwnd, "STATIC", how[i], 0, 32, y + 22, 424, 54, 0);
-            _state[i] = Child(_hwnd, "STATIC", "", 0, 32, y + 78, 424, 22, 0);
+            Theme.Card(_hwnd, 16, y, 608, Row - 8);
+            Theme.Title(Child(_hwnd, "STATIC", titles[i], 0, 32, y + 10, 420, 24, 0));
+            Theme.Dim(Child(_hwnd, "STATIC", how[i], 0, 32, y + 36, 420, 50, 0));
+            _state[i] = Theme.StatusText(Child(_hwnd, "STATIC", "", 0, 32, y + 84, 576, 20, 0));
             y += Row;
         }
-        _install = Child(_hwnd, "BUTTON", L.T("ヘルパーを入れる", "Install helper app", "安装助手应用"), WS_TABSTOP, 468, 44 + Row * 2 + 20, 150, 30, ID_INSTALL);
-        _pick = Child(_hwnd, "BUTTON", L.T("アプリを選ぶ…", "Choose apps…", "选择应用…"), WS_TABSTOP, 468, 44 + Row * 3 + 20, 150, 30, ID_PICK);
-        Child(_hwnd, "BUTTON", L.T("Wi-Fi でペアリング…", "Pair over Wi-Fi…", "通过 Wi-Fi 配对…"), WS_TABSTOP, 468, 44 + Row * 4 + 20, 150, 30, ID_PAIR);
-        _refresh = Child(_hwnd, "BUTTON", L.T("状態を調べ直す", "Check again", "重新检查"), WS_TABSTOP, 16, 44 + Row * Steps + 4, 150, 30, ID_REFRESH);
-        Child(_hwnd, "BUTTON", L.T("閉じる", "Close", "关闭"), WS_TABSTOP | BS_DEFPUSHBUTTON, 526, 44 + Row * Steps + 4, 92, 30, ID_CLOSE);
-        ShowWindow(_hwnd, SW_SHOW);
-        SetForegroundWindow(_hwnd);
+        _install = Child(_hwnd, "BUTTON", L.T("ヘルパーを入れる", "Install helper app", "安装助手应用"), WS_TABSTOP, 464, Top + Row * 2 + 36, 144, 36, ID_INSTALL);
+        _pick = Child(_hwnd, "BUTTON", L.T("アプリを選ぶ…", "Choose apps…", "选择应用…"), WS_TABSTOP, 464, Top + Row * 3 + 36, 144, 36, ID_PICK);
+        Child(_hwnd, "BUTTON", L.T("Wi-Fi でペアリング…", "Pair over Wi-Fi…", "通过 Wi-Fi 配对…"), WS_TABSTOP, 464, Top + Row * 4 + 36, 144, 36, ID_PAIR);
+        _refresh = Child(_hwnd, "BUTTON", L.T("状態を調べ直す", "Check again", "重新检查"), WS_TABSTOP, 16, Top + Row * Steps + 4, 160, 36, ID_REFRESH);
+        // 写真の送りかた。共有画面の上にある Android の「コピー」はスマホの中だけなので、取り違えやすい
+        Theme.Dim(Child(_hwnd, "STATIC", L.T("写真を PC へ送るには、フォトなどの「共有」→「PC にコピー」を選びます（上の「コピー」ボタンはスマホの中だけ）",
+            "To send a photo to the PC, tap “Share” → “Copy to PC” (the “Copy” button at the top copies only on the phone)",
+            "要把照片发到电脑，请点“分享”→“复制到电脑”（上方的“复制”按钮只复制到手机）"),
+            0, 192, Top + Row * Steps + 2, 432, 44, 0));
         Work(null);
+        return _hwnd;
     }
+
+    /// ほかの画面（アプリを選ぶ・ペアリング・スマホ側の操作）から戻ってきたら調べ直す（メイン画面から呼ぶ）
+    public static void Refresh() { if (_hwnd != 0 && !_busy) Work(null); }
 
     /// action を実行してから状態を調べる。adb は数秒かかるので別スレッドで
     static void Work(Func<Config, string, string>? action)
@@ -121,7 +114,9 @@ internal static unsafe class WelcomeWindow
             var st = Helper.GetStatus(cfg, serial);
             r[2] = !st.Installed ? L.T("→「ヘルパーを入れる」を押してください", "→ Press “Install helper app”", "→ 请点击“安装助手应用”")
                 : Helper.IsOutdated(st.Version) ? L.T($"→ 入っています（{st.Version}）が、新しい版（{Helper.BundledVersion}）があります。「ヘルパーを入れる」で更新できます", $"→ Installed ({st.Version}); update to {Helper.BundledVersion} with “Install helper app”", $"→ 已安装（{st.Version}），有新版本（{Helper.BundledVersion}），可点击“安装助手应用”更新")
-                : st.Accessibility == false ? L.T($"→ 入っています（{st.Version}）が、ユーザー補助がオフです。「ヘルパーを入れる」を押すとオンにします", $"→ Installed ({st.Version}), but accessibility is off. Press “Install helper app” to fix", $"→ 已安装（{st.Version}），但无障碍服务已关闭。点击“安装助手应用”即可开启")
+                // ユーザー補助は、自動でオンにする許可（Granted）があれば PC でアプリを開いている間だけオンになるので、オフでよい（ホームと同じ判定）
+                : st.Accessibility == false && st.Granted == true ? L.T($"✓ 入っています（{st.Version}）。ユーザー補助は PC でアプリを開いている間だけ自動でオンになります", $"✓ Installed ({st.Version}). Accessibility turns on automatically only while an app is open on the PC", $"✓ 已安装（{st.Version}）。仅在电脑上打开应用期间自动开启无障碍服务")
+                : st.Accessibility == false ? L.T($"→ 入っています（{st.Version}）が、ユーザー補助を自動でオンにする許可がありません。「ヘルパーを入れる」を押すと許可します", $"→ Installed ({st.Version}), but it can’t turn on accessibility automatically. Press “Install helper app” to allow it", $"→ 已安装（{st.Version}），但没有自动开启无障碍服务的权限。点击“安装助手应用”即可授权")
                 : L.T($"✓ 入っています（{st.Version}）", $"✓ Installed ({st.Version})", $"✓ 已安装（{st.Version}）");
             _canInstall = true;
             _canPick = true;
@@ -134,6 +129,7 @@ internal static unsafe class WelcomeWindow
     [UnmanagedCallersOnly]
     static nint WndProc(nint h, uint msg, nint w, nint l)
     {
+        if (Theme.Handle(h, msg, w, l, out var res)) return res;
         switch (msg)
         {
             case WM_DONE:
@@ -145,28 +141,18 @@ internal static unsafe class WelcomeWindow
                 EnableWindow(_pick, _canPick);
                 EnableWindow(_refresh, true);
                 return 0;
-            case WM_ACTIVATE:
-                // ほかの画面（アプリを選ぶ・ペアリング・スマホ側の操作）から戻ってきたら調べ直す
-                if ((w & 0xFFFF) != 0 && !_busy) Work(null);
-                break;
             case WM_COMMAND:
                 switch ((int)(w & 0xFFFF))
                 {
                     case ID_INSTALL: Work(Helper.Install); break;
-                    case ID_PICK: Picker.Open(); break;
+                    case ID_PICK: MainWindow.Open(MainWindow.Tab.Apps); break;
                     case ID_PAIR: PairWindow.Open(); break;
                     case ID_REFRESH: Work(null); break;
-                    case ID_CLOSE: DestroyWindow(h); break;
                 }
-                return 0;
-            case WM_CTLCOLORSTATIC:
-                return GetSysColorBrush(COLOR_WINDOW);
-            case WM_CLOSE:
-                DestroyWindow(h);
                 return 0;
             case WM_DESTROY:
                 _hwnd = 0;
-                if (_standalone) PostQuitMessage(0);
+                _busy = false;
                 return 0;
         }
         return DefWindowProcW(h, msg, w, l);

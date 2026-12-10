@@ -19,6 +19,9 @@ import java.io.IOException;
  * ImageDecoder で読む（写真の向き（EXIF）を反映する）。大きすぎる画像は、一辺が 4096 以下になるまで縮める（PC のクリップボードとメモリのため）
  */
 public final class ShareActivity extends Activity {
+    /** Android 12 まで: 選んだ表示言語にする（Lang） */
+    @Override protected void attachBaseContext(android.content.Context base) { super.attachBaseContext(Lang.wrap(base)); }
+
     private static final int MAX_SIDE = 4096;
 
     @Override

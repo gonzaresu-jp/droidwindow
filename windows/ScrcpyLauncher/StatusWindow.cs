@@ -4,42 +4,30 @@ using static ScrcpyLauncher.Win32;
 
 namespace ScrcpyLauncher;
 
-/// 繋がっているスマホとヘルパーの状態を見る画面。開いたとき・「更新」を押したときだけ調べる（ポーリングしない）。
+/// 繋がっているスマホとヘルパーの状態（メイン画面の「ホーム」の下半分）。開いたとき・「更新」を押したときだけ調べる（ポーリングしない）。
 /// ヘルパーが無い・権限が足りないときは、ここから入れる・付与する
 internal static unsafe class StatusWindow
 {
-    const int ID_TEXT = 10, ID_REFRESH = 11, ID_INSTALL = 12, ID_GRANT = 13, ID_PAIR = 14, ID_CLOSE = 2;
+    const int ID_TEXT = 10, ID_REFRESH = 11, ID_INSTALL = 12, ID_GRANT = 13, ID_PAIR = 14;
     const uint WM_DONE = WM_APP + 3, ES_MULTILINE = 0x4, ES_READONLY = 0x800, ES_AUTOVSCROLL = 0x40;
 
     static nint _hwnd, _text, _install, _grant, _refresh;
-    static bool _registered, _standalone, _busy;
+    static bool _registered, _busy;
     static string _result = "";
 
-    public static nint Current => _hwnd;
-
-    public static int RunStandalone()
+    /// メイン画面の「ホーム」の下半分（ヘルパーの状態）を parent の中に作る。作ったらすぐ調べる
+    public static nint Create(nint parent, int x, int y, int h)
     {
-        _standalone = true;
-        Open();
-        RunLoop(() => PairWindow.Current != 0 ? PairWindow.Current : _hwnd);
-        return 0;
-    }
-
-    public static void Open()
-    {
-        if (_hwnd != 0) { SetForegroundWindow(_hwnd); return; }
         if (!_registered) { RegisterClass("ScrcpyLauncherStatus", &WndProc); _registered = true; }
-        _hwnd = CreateWindowExW(0, "ScrcpyLauncherStatus", L.T("接続状態・ヘルパー", "Connection & helper app", "连接状态与助手应用"),
-            WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, CW_USEDEFAULT, CW_USEDEFAULT, Scale(560), Scale(480), 0, 0, HInstance, 0);
-        _text = Child(_hwnd, "EDIT", "", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL, 12, 12, 520, 330, ID_TEXT, WS_EX_CLIENTEDGE);
-        _refresh = Child(_hwnd, "BUTTON", L.T("更新", "Refresh", "刷新"), WS_TABSTOP, 12, 352, 92, 30, ID_REFRESH);
-        _install = Child(_hwnd, "BUTTON", L.T("ヘルパーを入れる", "Install helper app", "安装助手应用"), WS_TABSTOP, 112, 352, 140, 30, ID_INSTALL);
-        _grant = Child(_hwnd, "BUTTON", L.T("権限を付与", "Grant permissions", "授予权限"), WS_TABSTOP, 260, 352, 140, 30, ID_GRANT);
-        Child(_hwnd, "BUTTON", L.T("Wi-Fi でペアリング…", "Pair over Wi-Fi…", "通过 Wi-Fi 配对…"), WS_TABSTOP, 12, 390, 180, 30, ID_PAIR);
-        Child(_hwnd, "BUTTON", L.T("閉じる", "Close", "关闭"), WS_TABSTOP | BS_DEFPUSHBUTTON, 440, 390, 92, 30, ID_CLOSE);
+        _hwnd = Panel(parent, "ScrcpyLauncherStatus", x, y, MainWindow.ContentWidth, h);
         ShowWindow(_hwnd, SW_SHOW);
-        SetForegroundWindow(_hwnd);
+        _text = Child(_hwnd, "EDIT", "", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL, 16, 0, 608, h - 64, ID_TEXT, WS_EX_CLIENTEDGE);
+        _refresh = Child(_hwnd, "BUTTON", L.T("更新", "Refresh", "刷新"), WS_TABSTOP, 16, h - 52, 96, 36, ID_REFRESH);
+        _install = Child(_hwnd, "BUTTON", L.T("ヘルパーを入れる", "Install helper app", "安装助手应用"), WS_TABSTOP, 120, h - 52, 164, 36, ID_INSTALL);
+        _grant = Child(_hwnd, "BUTTON", L.T("権限を付与", "Grant permissions", "授予权限"), WS_TABSTOP, 292, h - 52, 156, 36, ID_GRANT);
+        Child(_hwnd, "BUTTON", L.T("Wi-Fi でペアリング…", "Pair over Wi-Fi…", "通过 Wi-Fi 配对…"), WS_TABSTOP, 456, h - 52, 168, 36, ID_PAIR);
         Work(null);
+        return _hwnd;
     }
 
     /// 開いていれば状態を調べ直す（ペアリング画面から呼ぶ）
@@ -94,9 +82,12 @@ internal static unsafe class StatusWindow
         else
         {
             sb.AppendLine(L.T($"  バージョン: {st.Version}", $"  Version: {st.Version}", $"  版本：{st.Version}") + (Helper.IsOutdated(st.Version)
-                ? L.T($"  → 新しい版（{Helper.BundledVersion}）があります。「ヘルパーを入れる」で更新できます", $"  → A newer version ({Helper.BundledVersion}) is available. Update with “Install helper app”", $"  → 有新版本（{Helper.BundledVersion}）。可点击“安装助手应用”更新") : ""));
+                ? L.T($"  → 新しい版（{Helper.BundledVersion}）があります。つながったときに自動で更新します（「ヘルパーを入れる」ですぐ更新できます）", $"  → A newer version ({Helper.BundledVersion}) is available. It updates automatically when connected (or press “Install helper app” now)", $"  → 有新版本（{Helper.BundledVersion}）。连接时会自动更新（也可点击“安装助手应用”立即更新）") : L.T("  （最新）", "  (up to date)", "  （最新）")));
             sb.AppendLine(L.T("  貼り付け用のユーザー補助: ", "  Accessibility service for pasting: ", "  用于粘贴的无障碍服务：") + st.Accessibility switch
-            { true => L.T("オン", "On", "开"), false => L.T("オフ →「権限を付与」を押してください", "Off → press “Grant permissions”", "关 → 请点击“授予权限”"), null => L.T("不明", "Unknown", "未知") });
+            { true => L.T("オン", "On", "开"),
+              false when st.Granted == true => L.T("オフ（PC でアプリを開いている間だけ、自動でオンになります）", "Off (turns on automatically only while an app is open on the PC)", "关（仅在电脑上打开应用期间自动开启）"),
+              false => L.T("オフ →「権限を付与」を押してください", "Off → press “Grant permissions”", "关 → 请点击“授予权限”"),
+              null => L.T("不明", "Unknown", "未知") });
             sb.AppendLine(L.T("  ワイヤレスデバッグを自動でオンにする Wi-Fi: ", "  Wi-Fi networks that auto-enable Wireless debugging: ", "  自动开启无线调试的 Wi-Fi：") + (string.IsNullOrEmpty(st.Trusted) ? L.T("未設定（スマホのヘルパーアプリで登録）", "None (add them in the helper app on the phone)", "未设置（在手机上的助手应用中添加）") : st.Trusted));
         }
         sb.AppendLine(L.T($"  ワイヤレスデバッグ: {(st.WirelessDebug ? "オン" : "オフ")}", $"  Wireless debugging: {(st.WirelessDebug ? "On" : "Off")}", $"  无线调试：{(st.WirelessDebug ? "开" : "关")}"));
@@ -113,6 +104,7 @@ internal static unsafe class StatusWindow
     [UnmanagedCallersOnly]
     static nint WndProc(nint h, uint msg, nint w, nint l)
     {
+        if (Theme.Handle(h, msg, w, l, out var res)) return res;
         switch (msg)
         {
             case WM_DONE:
@@ -127,17 +119,11 @@ internal static unsafe class StatusWindow
                     case ID_INSTALL: Work(Helper.Install); break;
                     case ID_GRANT: Work(Helper.Grant); break;
                     case ID_PAIR: PairWindow.Open(); break;
-                    case ID_CLOSE: DestroyWindow(h); break;
                 }
-                return 0;
-            case WM_CTLCOLORSTATIC:
-                return GetSysColorBrush(COLOR_WINDOW);
-            case WM_CLOSE:
-                DestroyWindow(h);
                 return 0;
             case WM_DESTROY:
                 _hwnd = 0;
-                if (_standalone) PostQuitMessage(0);
+                _busy = false;
                 return 0;
         }
         return DefWindowProcW(h, msg, w, l);

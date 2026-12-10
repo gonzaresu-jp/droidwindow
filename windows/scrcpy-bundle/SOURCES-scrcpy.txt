@@ -19,6 +19,7 @@ FFmpeg 9.0.2（avcodec-63.dll・avformat-63.dll・avutil-61.dll・swresample-7.d
 
 SDL 3.4.18（SDL3.dll）
   ライセンス: zlib License（licenses/sdl/）
+  SDL3.dll に組み込まれている hidapi は、BSD 形式か元の HIDAPI ライセンスで使う（licenses/sdl/hidapi/）
   ソース: https://github.com/libsdl-org/SDL/archive/refs/tags/release-3.4.18.tar.gz
           SHA-256 c4b08b950bd29d83caae0ab8d884298d27046a9d30700fb42841c50992665c90
 
@@ -28,6 +29,9 @@ libusb 1.0.30（libusb-1.0.dll）
           SHA-256 2ae28adb0bb9558c86135c4e1c11b320b0805461e207a64a6e520a114094bf07
 
 コンパイラーの実行時ライブラリ（GCC 13 の libgcc・mingw-w64 の CRT）が静的に組み込まれている。
+  mingw-w64 の CRT のライセンスと表示: licenses/mingw-w64/COPYING.MinGW-w64-runtime.txt
+  （https://github.com/mingw-w64/mingw-w64 の COPYING.MinGW-w64-runtime/。コミット 6bbf64ca2c67b4571e8bd46024f6cdfe2f9c4875 のもの。
+  scrcpy のビルドに使った mingw-w64 の版のものと同じかは未確認）
 libgcc は GCC Runtime Library Exception により表示の義務はない。
 
 LGPL のライブラリ（FFmpeg・libusb）は DLL のまま入れている。差し替えたいときは、DLL を差し替えた scrcpy のフォルダー（adb.exe も入っているもの）を

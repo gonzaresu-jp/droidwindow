@@ -5,62 +5,65 @@ using static ScrcpyLauncher.Win32;
 namespace ScrcpyLauncher;
 
 /// スマホのアプリ一覧を自動で取得し、PC で開きたいものを選ぶ画面。
-/// 左 = スマホのアプリ一覧（検索可）、右 = PC で開くアプリ。ダブルクリックかボタンで移す
+/// 左 = スマホのアプリ一覧（検索可）、右 = PC で開くアプリ。ダブルクリックかボタンで移す。
+/// メイン画面（MainWindow）の「アプリを選ぶ」タブの中身
 internal static unsafe partial class Picker
 {
     const int ID_FILTER = 10, ID_ALL = 11, ID_STATUS = 12, ID_PINNED = 13, ID_ADD = 14, ID_REMOVE = 15, ID_OK = 1, ID_CANCEL = 2;
     const uint WM_LOADED = WM_APP + 2, LBN_DBLCLK = 2, LB_GETCURSEL = 0x188;
 
     static nint _hwnd, _filter, _allList, _pinnedList, _status, _ok;
-    static bool _registered, _standalone;
+    static bool _registered, _loading;
     static List<PinnedApp> _all = new();     // スマホのアプリ
     static List<PinnedApp> _shown = new();   // 左に表示中（検索・選択済みを除く）
     static List<PinnedApp> _pinned = new();  // 右（PC で開くアプリ、並び順どおり）
     static string? _loadError;
+    internal static readonly object SyncLock = new(); // 続けて保存したときに、ショートカットの作り直しが重ならないように
 
-    public static nint Current => _hwnd;
-
-    /// setup コマンドから単独で開くとき
-    public static int RunStandalone()
+    /// メイン画面の「アプリを選ぶ」タブの中身を parent の中に作る（作ったパネルを返す。表示はメイン画面がする）
+    public static nint Create(nint parent, int x, int y)
     {
-        _standalone = true;
-        Open();
-        RunLoop(() => _hwnd);
-        return 0;
-    }
-
-    public static void Open()
-    {
-        if (_hwnd != 0) { SetForegroundWindow(_hwnd); return; }
         if (!_registered) { RegisterClass("ScrcpyLauncherPicker", &WndProc); _registered = true; }
-
-        _hwnd = CreateWindowExW(0, "ScrcpyLauncherPicker", L.T("PC で開くアプリを選ぶ", "Choose apps to open on the PC", "选择要在电脑上打开的应用"),
-            WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, CW_USEDEFAULT, CW_USEDEFAULT, Scale(720), Scale(580), 0, 0, HInstance, 0);
-        Child(_hwnd, "STATIC", L.T("スマホのアプリ", "Apps on the phone", "手机上的应用"), 0, 12, 10, 300, 20, 0);
-        Child(_hwnd, "STATIC", L.T("PC で開くアプリ", "Apps to open on the PC", "在电脑上打开的应用"), 0, 400, 10, 300, 20, 0);
-        _filter = Child(_hwnd, "EDIT", "", WS_TABSTOP | ES_AUTOHSCROLL, 12, 34, 290, 26, ID_FILTER, WS_EX_CLIENTEDGE);
+        _hwnd = Panel(parent, "ScrcpyLauncherPicker", x, y, MainWindow.ContentWidth, MainWindow.ContentHeight);
+        Theme.Title(Child(_hwnd, "STATIC", L.T("スマホのアプリ", "Apps on the phone", "手机上的应用"), 0, 16, 16, 260, 26, 0));
+        Theme.Title(Child(_hwnd, "STATIC", L.T("PC で開くアプリ", "Apps to open on the PC", "在电脑上打开的应用"), 0, 388, 16, 236, 26, 0));
+        _filter = Child(_hwnd, "EDIT", "", WS_TABSTOP | ES_AUTOHSCROLL, 16, 52, 264, 36, ID_FILTER, WS_EX_CLIENTEDGE);
         SendMessageStr(_filter, 0x1501 /* EM_SETCUEBANNER */, 1, L.T("検索", "Search", "搜索"));
         _allList = Child(_hwnd, "LISTBOX", null, WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | LBS_HASSTRINGS,
-            12, 66, 290, 380, ID_ALL, WS_EX_CLIENTEDGE);
-        Child(_hwnd, "BUTTON", L.T("追加 →", "Add →", "添加 →"), WS_TABSTOP, 312, 200, 78, 32, ID_ADD);
-        Child(_hwnd, "BUTTON", L.T("← 外す", "← Remove", "← 移除"), WS_TABSTOP, 312, 240, 78, 32, ID_REMOVE);
+            16, 96, 264, 420, ID_ALL, WS_EX_CLIENTEDGE);
+        Child(_hwnd, "BUTTON", L.T("追加 →", "Add →", "添加 →"), WS_TABSTOP, 290, 236, 88, 36, ID_ADD);
+        Child(_hwnd, "BUTTON", L.T("← 外す", "← Remove", "← 移除"), WS_TABSTOP, 290, 280, 88, 36, ID_REMOVE);
         _pinnedList = Child(_hwnd, "LISTBOX", null, WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | LBS_HASSTRINGS,
-            400, 34, 290, 412, ID_PINNED, WS_EX_CLIENTEDGE);
-        _status = Child(_hwnd, "STATIC", L.T("スマホからアプリ一覧を取得しています…", "Getting the app list from the phone…", "正在从手机获取应用列表…"), 0, 12, 456, 680, 40, ID_STATUS);
-        _ok = Child(_hwnd, "BUTTON", L.T("保存", "Save", "保存"), WS_TABSTOP | BS_DEFPUSHBUTTON, 498, 500, 92, 30, ID_OK);
-        Child(_hwnd, "BUTTON", L.T("キャンセル", "Cancel", "取消"), WS_TABSTOP, 598, 500, 92, 30, ID_CANCEL);
+            388, 52, 236, 464, ID_PINNED, WS_EX_CLIENTEDGE);
+        _status = Theme.Dim(Child(_hwnd, "STATIC", "", 0, 16, 528, 608, 60, ID_STATUS));
+        _ok = Child(_hwnd, "BUTTON", L.T("保存", "Save", "保存"), WS_TABSTOP | BS_DEFPUSHBUTTON, 424, 600, 96, 36, ID_OK);
+        Child(_hwnd, "BUTTON", L.T("元に戻す", "Revert", "还原"), WS_TABSTOP, 528, 600, 96, 36, ID_CANCEL);
         EnableWindow(_ok, false);
 
         _pinned = Config.Load().PinnedApps.ToList();
         FillPinned();
-        ShowWindow(_hwnd, SW_SHOW);
-        SetForegroundWindow(_hwnd);
+        Load();
+        return _hwnd;
+    }
 
+    /// タブを開いたとき。前に一覧を取れなかった（スマホが見つからなかった）なら、取り直す
+    public static void OnShow()
+    {
+        if (_hwnd != 0 && !_loading && _loadError != null) Load();
+    }
+
+    static void Load()
+    {
+        _loading = true;
+        _loadError = null;
+        SetWindowTextW(_status, L.T("スマホからアプリ一覧を取得しています…", "Getting the app list from the phone…", "正在从手机获取应用列表…"));
         var hwnd = _hwnd;
         ThreadPool.QueueUserWorkItem(_ =>
         {
-            try { _all = LoadApps(Config.Load(), out _loadError); }
-            catch (Exception e) { _all = new(); _loadError = e.Message; }
+            List<PinnedApp> all; string? error;
+            try { all = LoadApps(Config.Load(), out error); }
+            catch (Exception e) { all = new(); error = e.Message; }
+            _all = all; _loadError = error;
             PostMessageW(hwnd, WM_LOADED, 0, 0);
         });
     }
@@ -69,7 +72,7 @@ internal static unsafe partial class Picker
     {
         error = null;
         var serial = Connector.Resolve(cfg);
-        if (serial == null) { error = L.T("スマホが見つかりません。USB で繋ぐか、ワイヤレスデバッグをオンにしてから開き直してください。", "Phone not found. Connect it by USB or turn on Wireless debugging, then reopen this window.", "找不到手机。请用 USB 连接或开启无线调试后重新打开此窗口。"); return new(); }
+        if (serial == null) { error = L.T("スマホが見つかりません。USB で繋ぐか、ワイヤレスデバッグをオンにしてから、このタブを開き直してください。", "Phone not found. Connect it by USB or turn on Wireless debugging, then open this tab again.", "找不到手机。请用 USB 连接或开启无线调试后重新打开此标签页。"); return new(); }
         var (_, o) = Tools.Run(Tools.Scrcpy(cfg), ["-s", serial, "--list-apps"], 60000);
         var apps = ParseAppList(o)
             .GroupBy(a => a.Package).Select(g => g.First())
@@ -154,19 +157,31 @@ internal static unsafe partial class Picker
             if (before.FirstOrDefault(b => b.Package == p.Package) is { } cur) { p.Size = cur.Size; p.Window = cur.Window; }
         cfg.PinnedApps = _pinned.ToList();
         cfg.Save();
-        ShowWindow(_hwnd, 0 /* SW_HIDE */);
-        // ショートカット作成（アイコン取得を含む）は数秒かかるので画面を隠してから。
-        // setup 単独起動ではプロセスが終わる前に済ませる必要があるので同期で
-        if (_standalone) { Shortcut.Sync(before, cfg.PinnedApps); DestroyWindow(_hwnd); }
-        else { DestroyWindow(_hwnd); ThreadPool.QueueUserWorkItem(_ => Shortcut.Sync(before, cfg.PinnedApps)); }
+        // ショートカット作成（アイコン取得を含む）は数秒かかるので別スレッドで。
+        // 単独で開いたとき（phonelaunch setup）にすぐ画面を閉じてもプロセスが終わる前に済むよう、前景のスレッドにする
+        new Thread(() => { try { lock (SyncLock) Shortcut.Sync(before, cfg.PinnedApps); } catch (Exception e) { System.Diagnostics.Debug.WriteLine("shortcut sync: " + e); } }) { IsBackground = false }.Start();
+        _pinned = cfg.PinnedApps.ToList();
+        UpdateStatus();
+        SetWindowTextW(_status, GetText(_status) + L.T("  — 保存しました", "  — Saved", "  — 已保存"));
+        MainWindow.PinnedChanged();
+    }
+
+    /// 保存していない変更を捨てて、今の設定に戻す
+    static void Revert()
+    {
+        _pinned = Config.Load().PinnedApps.ToList();
+        FillPinned();
+        if (_all.Count > 0) Refill();
     }
 
     [UnmanagedCallersOnly]
     static nint WndProc(nint h, uint msg, nint w, nint l)
     {
+        if (Theme.Handle(h, msg, w, l, out var res)) return res;
         switch (msg)
         {
             case WM_LOADED:
+                _loading = false;
                 if (_loadError != null) SetWindowTextW(_status, _loadError);
                 else { EnableWindow(_ok, true); Refill(); }
                 return 0;
@@ -175,17 +190,12 @@ internal static unsafe partial class Picker
                 if (id == ID_FILTER && code == EN_CHANGE && _all.Count > 0) Refill();
                 else if ((id == ID_ALL && code == LBN_DBLCLK) || (id == ID_ADD && code == 0)) Add();
                 else if ((id == ID_PINNED && code == LBN_DBLCLK) || (id == ID_REMOVE && code == 0)) Remove();
-                else if (id == ID_OK && _all.Count > 0) Save();
-                else if (id == ID_CANCEL) DestroyWindow(h);
-                return 0;
-            case WM_CTLCOLORSTATIC:
-                return GetSysColorBrush(COLOR_WINDOW); // 静的テキストの背景をウィンドウ色に
-            case WM_CLOSE:
-                DestroyWindow(h);
+                else if (id == ID_OK && _all.Count > 0 && IsWindowEnabled(_ok)) Save();
+                else if (id == ID_CANCEL) Revert();
                 return 0;
             case WM_DESTROY:
                 _hwnd = 0;
-                if (_standalone) PostQuitMessage(0);
+                _all.Clear();
                 return 0;
         }
         return DefWindowProcW(h, msg, w, l);

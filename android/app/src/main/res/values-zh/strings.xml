@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="label_input_service">phonelaunch helper（从电脑粘贴）</string>
+    <string name="label_input_service">DroidWindow（从电脑粘贴）</string>
     <string name="label_share">复制到电脑</string>
-    <string name="label_notify_service">phonelaunch helper（将通知转发到电脑）</string>
-    <string name="input_service_desc">将你在电脑（phonelaunch）上按 Ctrl+V 粘贴的文字直接写入手机的输入框，这样手机锁屏时也能粘贴。如果是图片，会先放入手机剪贴板，再粘贴到输入框。在电脑上使用手机期间，手机屏幕会被黑色遮罩挡住。不会读取或发送屏幕内容。</string>
+    <string name="label_notify_service">DroidWindow（将通知转发到电脑）</string>
+    <string name="input_service_desc">将你在电脑上的 DroidWindow 中按 Ctrl+V 粘贴的文字直接写入手机的输入框，这样手机锁屏时也能粘贴。如果是图片，会先放入手机剪贴板，再粘贴到输入框。在电脑上使用手机期间，手机屏幕会被黑色遮罩挡住。仅在电脑上使用期间自动开启。不会读取或发送屏幕内容。</string>
 
     <string name="keep_awake_title">正在电脑上使用</string>
     <string name="keep_awake_text">关闭电脑上的窗口后会自动结束</string>
@@ -17,21 +17,17 @@
 
     <string name="main_toggle">根据 Wi-Fi 自动开关无线调试</string>
     <string name="main_trusted_head">\n信任的 Wi-Fi（仅在这些 Wi-Fi 下开启无线调试，其他 Wi-Fi 下关闭）</string>
-    <string name="main_guide">\n本应用需配合电脑上的 phonelaunch（Windows）使用。\n电脑版下载：%1$s\n在电脑托盘中打开“连接状态 / 助手…”即可查看本应用的状态。</string>
+    <string name="main_guide">\n本应用需配合电脑上的 DroidWindow（Windows）使用。\n电脑版下载：%1$s\n在电脑上 DroidWindow 的“主页”（左键单击托盘图标）中可查看本应用的状态。</string>
     <string name="main_ssid_unknown">无法读取当前 Wi-Fi 名称（请开启位置信息）</string>
     <string name="main_untrust">不再信任“%1$s”</string>
     <string name="main_trust">信任当前 Wi-Fi“%1$s”</string>
     <string name="main_trusted_none">（无。在任何 Wi-Fi 下都不会开启无线调试）</string>
     <string name="main_trusted_unset">（未设置。设置前不会自动切换）</string>
     <string name="main_remove">%1$s　✕ 移除</string>
-    <string name="main_permission">WRITE_SECURE_SETTINGS 权限：%1$s</string>
-    <string name="main_wifi_debug">无线调试：%1$s</string>
     <string name="main_current_wifi">当前 Wi-Fi：%1$s</string>
     <string name="main_last_switch">上次自动切换：%1$s</string>
-    <string name="main_grant">请将手机连接到电脑，然后在电脑上运行：\n\nphonelaunch grant</string>
+    <string name="main_grant">未授予 WRITE_SECURE_SETTINGS 权限。请用 USB 将手机连接到电脑，然后在电脑上 DroidWindow 的连接状态界面点击“授予权限”（安装或更新助手应用时也会自动授予）。</string>
     <string name="main_note">仅在重启后和连接 Wi-Fi 时运行，不会常驻后台。\n无法读取 Wi-Fi 名称时（如位置信息已关闭），为安全起见会关闭无线调试。</string>
-    <string name="yes">有</string>
-    <string name="no">无</string>
     <string name="on">开</string>
     <string name="off">关</string>
     <string name="none">无</string>
@@ -39,4 +35,30 @@
 
     <string name="last_action">%1$s（%2$s）</string>
     <string name="ssid_unknown_short">Wi-Fi 名称未知</string>
+
+    <string name="app_name">DroidWindow</string>
+    <string name="status_in_use">正在电脑上使用</string>
+    <string name="status_in_use_sub">电脑上已打开应用或手机画面。在电脑上关闭窗口即结束。</string>
+    <string name="status_linked">已连接电脑（%1$s）</string>
+    <string name="status_linked_sub">已与电脑上的 DroidWindow 连接。可从电脑打开应用或手机画面。</string>
+    <string name="via_usb">USB</string>
+    <string name="via_wifi">Wi-Fi</string>
+    <string name="status_idle">未连接到电脑</string>
+    <string name="status_idle_sub">电脑上运行 DroidWindow 时显示“已连接”，打开应用或手机画面时显示“正在使用”。</string>
+    <string name="check_head">检查清单</string>
+    <string name="check_usb_debug">USB 调试</string>
+    <string name="check_wifi_debug">无线调试</string>
+    <string name="check_trusted_wifi">当前 Wi-Fi 为受信任的 Wi-Fi</string>
+    <string name="check_permission">WRITE_SECURE_SETTINGS 权限（自动切换无线调试所需）</string>
+    <string name="check_a11y">粘贴 / 屏幕遮罩（无障碍）</string>
+    <string name="check_a11y_auto">仅在电脑上使用期间自动开启</string>
+    <string name="check_notify">将通知转发到电脑（可选）</string>
+    <string name="steps_head">连接方法</string>
+    <string name="steps">1. 在本手机上开启开发者选项和 USB 调试。\n2. 首次使用时，用 USB 数据线连接电脑，并在电脑上打开 DroidWindow。按照电脑上的“入门指南”（左键单击托盘图标打开的窗口中的“入门”标签）操作。\n3. 之后，只要手机和电脑在同一 Wi-Fi 下，即可通过 Wi-Fi 连接（请在下方信任该 Wi-Fi）。\n4. 在电脑上选择应用，即可在窗口中打开。\n5. 要把照片等发到电脑，请在相册等应用中点“分享”→ 在应用列表中选择“复制到电脑”（上方的“复制”按钮只会复制到手机）。</string>
+    <string name="btn_dev_settings">打开开发者选项</string>
+    <string name="btn_wifi_settings">打开 Wi-Fi 设置</string>
+    <string name="settings_head">按 Wi-Fi 切换无线调试</string>
+    <string name="details_head">详细信息</string>
+    <string name="main_version">DroidWindow %1$s。手机连接电脑时，电脑上的 DroidWindow 会自动安装更新。</string>
+    <string name="lang_system">跟随系统</string>
 </resources>

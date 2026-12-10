@@ -1,5 +1,7 @@
 using ScrcpyLauncher;
+using static ScrcpyLauncher.Win32;
 
+Theme.Init(); // 右クリックのメニュー（トレイ）を暗くする
 var cfg = Config.Load();
 var cmd = args.Length > 0 ? args[0] : "mirror";
 // 設定ファイルがまだ無い＝初めての起動。スマホをつなぐ前なので、いきなり接続せず「はじめに」の案内を開く
@@ -7,14 +9,17 @@ var firstRun = !File.Exists(Config.FilePath);
 
 try
 {
-    if (cmd == "settings") return SettingsWindow.RunStandalone();
+    if (cmd == "settings") return MainWindow.RunStandalone(MainWindow.Tab.Settings);
     if (!File.Exists(Tools.Scrcpy(cfg)) || !File.Exists(Tools.Adb(cfg)))
     {
         cfg.Save();
         Tools.Error(cfg.ScrcpyDir.Trim() == ""
             ? L.T("このアプリには scrcpy が同梱されていません。\n\n次に開く設定画面で、scrcpy のフォルダー（scrcpy.exe と adb.exe があるところ）を指定してください。", "scrcpy is not bundled with this app.\n\nIn the settings window that opens next, specify the scrcpy folder (the one containing scrcpy.exe and adb.exe).", "此应用未附带 scrcpy。\n\n请在接下来打开的设置窗口中指定 scrcpy 文件夹（包含 scrcpy.exe 和 adb.exe 的文件夹）。")
             : L.T($"scrcpy.exe / adb.exe が見つかりません:\n{cfg.ScrcpyDir}\n\n次に開く設定画面で、scrcpy のフォルダーを指定してください。", $"scrcpy.exe / adb.exe not found:\n{cfg.ScrcpyDir}\n\nIn the settings window that opens next, specify the scrcpy folder.", $"找不到 scrcpy.exe / adb.exe：\n{cfg.ScrcpyDir}\n\n请在接下来打开的设置窗口中指定 scrcpy 文件夹。"));
-        SettingsWindow.RunStandalone();
+        // scrcpy の場所を聞くだけなので、「保存」したら閉じて先へ進む（前と同じ流れ）
+        SettingsWindow.Saved = () => DestroyWindow(MainWindow.Current);
+        MainWindow.RunStandalone(MainWindow.Tab.Settings);
+        SettingsWindow.Saved = null;
         cfg = Config.Load();
         // 初めての起動で、設定画面で scrcpy を指定してもらえたら、そのまま「はじめに」へ進む
         // （設定ファイルはもうできているので、ここで進まないと次の起動では案内が出ない）
@@ -26,7 +31,7 @@ try
     {
         case "mirror" when firstRun:
         case "welcome":
-            return WelcomeWindow.RunStandalone();
+            return MainWindow.RunStandalone(MainWindow.Tab.Welcome);
         // 開く処理はトレイに任せる（通り道・つなぎ直しのため）。任せられなければ自分で開く
         case "mirror":
             return Tray.Forward("mirror", null) ? 0 : Launcher.Launch(cfg, null);
@@ -38,9 +43,9 @@ try
         case "tray":
             return Tray.Run(firstRun);
         case "setup":
-            return Picker.RunStandalone();
+            return MainWindow.RunStandalone(MainWindow.Tab.Apps);
         case "info":
-            return StatusWindow.RunStandalone();
+            return MainWindow.RunStandalone(MainWindow.Tab.Home);
         case "tcpip":
             Tools.EnsureConsole();
             return AdbCommand(cfg, ["tcpip", "5555"], L.T("固定ポート 5555 を設定しました（端末の再起動まで有効）。", "Set the fixed port 5555 (valid until the device restarts).", "已设置固定端口 5555（在设备重启前有效）。"));

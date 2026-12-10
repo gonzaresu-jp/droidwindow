@@ -33,6 +33,8 @@ public sealed class Config
     public bool AutoReconnect { get; set; } = true;
     /// スマホの通知を PC の通知にも出す（ヘルパー 0.8.0 以降。通知の内容が PC に表示されるので既定はオフ）
     public bool ForwardNotifications { get; set; } = false;
+    /// 画面の言語。"" = Windows の表示言語に合わせる（既定）、"ja" / "en" / "zh"。変えたら DroidWindow の再起動で反映（L.cs）
+    public string Language { get; set; } = "";
 
     public static string Dir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "scrcpy-launcher");

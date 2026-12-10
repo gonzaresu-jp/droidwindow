@@ -35,7 +35,10 @@ internal static partial class Tools
 
     /// エラーを表示する。トレイのキー処理（Ctrl+V など）からも出るので、前面の scrcpy の裏に隠れないよう
     /// 最前面（MB_TOPMOST）・前面に出す（MB_SETFOREGROUND）
-    public static void Error(string msg) => MessageBox(0, msg, "phonelaunch", 0x10 | 0x10000 | 0x40000);
+    public static void Error(string msg) => MessageBox(0, msg, "DroidWindow", 0x10 | 0x10000 | 0x40000);
+
+    /// はい・いいえで聞く（MB_YESNO | MB_ICONQUESTION）。owner の上に出す。「はい」なら true
+    public static bool Ask(nint owner, string msg) => MessageBox(owner, msg, "DroidWindow", 0x4 | 0x20) == 6;
 
     [LibraryImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

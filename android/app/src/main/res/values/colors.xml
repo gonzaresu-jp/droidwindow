@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#10172A</color>
+    <!-- ダークテーマ（サイトとアイコンに合わせる） -->
+    <color name="bg">#141416</color>
+    <color name="surface">#1C1D20</color>
+    <color name="raised">#26272B</color>
+    <color name="border">#2C2D31</color>
+    <color name="text">#ECECEE</color>
+    <color name="muted">#A0A3A8</color>
+    <color name="primary">#3DDA81</color>
+    <color name="on_primary">#0E1A14</color>
+    <color name="secondary">#7AA7FF</color>
+    <color name="error">#E5484D</color>
+</resources>
