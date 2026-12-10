@@ -45,9 +45,15 @@
     <li>dav1d 1.5.4 (built into FFmpeg) — BSD 2-Clause. Source: <a href="https://code.videolan.org/videolan/dav1d">https://code.videolan.org/videolan/dav1d</a></li>
     <li>zlib 1.3.1 (built into FFmpeg) — zlib License. Source: <a href="https://github.com/madler/zlib">https://github.com/madler/zlib</a></li>
     <li>SDL 3.4.18 — zlib License. Source: <a href="https://github.com/libsdl-org/SDL">https://github.com/libsdl-org/SDL</a></li>
+    <li>hidapi (built into SDL) — BSD-style license or the original HIDAPI license. Source: <a href="https://github.com/libsdl-org/SDL/tree/release-3.4.18/src/hidapi">SDL src/hidapi</a></li>
     <li>libusb 1.0.30 — GNU LGPL 2.1 or later. Source: <a href="https://github.com/libusb/libusb">https://github.com/libusb/libusb</a></li>
+    <li>mingw-w64 runtime (built into each DLL) — ZPL 2.1 and others (notices in <code>scrcpy\licenses\mingw-w64</code> in the app folder). Source: <a href="https://github.com/mingw-w64/mingw-w64">https://github.com/mingw-w64/mingw-w64</a></li>
   </ul>
   <p>The LGPL libraries (FFmpeg and libusb) are bundled as DLLs. If you want to use them replaced, specify a scrcpy folder with the DLLs replaced (one that also contains adb.exe — you can use the official Windows version of scrcpy as it is) under "scrcpy folder" in the settings. It will be used instead of the bundled one.</p>
+
+  <h2>.NET</h2>
+  <p>This app (phonelaunch.exe) includes the .NET runtime.</p>
+  <p>Copyright (c) .NET Foundation and Contributors. Licensed under the MIT License. The license and third-party notices are in <code>licenses\dotnet</code> in the app folder. Source: <a href="https://github.com/dotnet/runtime">https://github.com/dotnet/runtime</a></p>
 
   <h2>Android Debug Bridge (adb)</h2>
   <p>The adb bundled with this app was built from the Android Open Source Project sources, following the procedures of <a href="https://github.com/nmeum/android-tools">android-tools</a> and <a href="https://github.com/msys2/MINGW-packages">MSYS2</a>. AdbWinApi.dll / AdbWinUsbApi.dll, used for USB connections, were also built from the AOSP sources (platform/development) (neither is a binary from the SDK Platform-Tools distributed by Google).</p>
