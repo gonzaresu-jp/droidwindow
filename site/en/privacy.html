@@ -115,7 +115,7 @@
   <p>The helper does not have the permission to connect to the internet (INTERNET).</p>
 
   <h2>How the Wi-Fi connection works</h2>
-  <p>Normally, the PC and phone connect with Android's "Wireless debugging" (an encrypted connection that only paired PCs can use). Only when the adb you specified in the settings does not support mDNS, pressing "Connect over Wi-Fi" while connected by USB may connect with the older method (adb tcpip, which is not encrypted). The app tells you when this happens. With this method, until the phone restarts, other devices on the same Wi-Fi can also try to connect. Don't allow "Allow USB debugging?" for a PC you don't recognize.</p>
+  <p>Normally, the PC and phone connect with Android's "Wireless debugging" (an encrypted connection that only paired PCs can use). Only when you set a different scrcpy folder in the settings and the adb in it does not support mDNS, pressing "Connect over Wi-Fi" while connected by USB may connect with the older method (adb tcpip, which is not encrypted). The app tells you when this happens. With this method, until the phone restarts, other devices on the same Wi-Fi can also try to connect. Don't allow "Allow USB debugging?" for a PC you don't recognize.</p>
 
   <h2>Providing information to third parties</h2>
   <p>This app does not provide the information above to third parties.</p>
@@ -123,7 +123,7 @@
 
   <h2>Deleting information</h2>
   <ul>
-    <li>PC: When you uninstall this app, its settings (such as config.json in the AppData\Roaming\scrcpy-launcher folder of your user account) are kept so that they carry over if you reinstall. If you don't need them, delete that folder after uninstalling. Screenshots and recordings are your files, so they are not deleted. If you don't need them, delete the scrcpy-launcher folders in "Pictures" and "Videos".</li>
+    <li>PC: When you uninstall this app, the copies of app icons are deleted, but its settings (such as config.json in the %APPDATA%\scrcpy-launcher folder, that is, AppData\Roaming\scrcpy-launcher of your user account) are kept so that they carry over if you reinstall. If you don't need them, delete that folder after uninstalling. Screenshots and recordings are your files, so they are not deleted. If you don't need them, delete the scrcpy-launcher folders in "Pictures" and "Videos".</li>
     <li>Phone: When you uninstall the helper, the trusted Wi-Fi settings are also deleted.</li>
   </ul>
 
