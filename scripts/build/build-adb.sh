@@ -204,7 +204,7 @@ dlls="$(echo "$ldd_out" | awk '{print $3}' | grep -i '^/ucrt64/bin/' | sort -u |
   echo "  レシピの 0001-android-tools-cmake.patch は、37.0.1 に合わせて書き直した scripts/build/patches/msys2-0001-android-tools-cmake-37.0.1.patch に差し替えた  sha256=$(sha256sum "$here/patches/msys2-0001-android-tools-cmake-37.0.1.patch" | cut -d' ' -f1)"
   echo "  ソース（レシピの source= と sha256sums=。adbwinapi.zip はビルドに含まれるが、その DLL は同梱しない）:"
   MINGW_ARCH=ucrt64 makepkg-mingw --printsrcinfo | grep -E '^\s*(source|sha256sums) = ' | sed 's/^\s*/    /'
-  echo "  足したパッチ（公開リポジトリ https://github.com/gonzaresu-jp/droidwindow/tree/main/scripts/build/patches ）:"
+  echo "  足したパッチ（公開リポジトリ https://github.com/gonzaresu-jp/droidwindow/tree/main/scripts/build/patches 。配った版のパッチは消さない。下の sha256 で照合できる）:"
   for p in "${ADB_PATCHES[@]}"; do
     echo "    $p  sha256=$(sha256sum "$here/patches/$p" | cut -d' ' -f1)"
   done
