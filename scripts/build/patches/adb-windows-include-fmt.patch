@@ -1,0 +1,16 @@
+From: DroidWindow build
+Subject: adb: windows.cpp で fmt::format を使うのに fmt/format.h を読み込んでいない（37.0.1 の Windows ビルドで止まる）
+
+diff --git a/client/adbusb/windows.cpp b/client/adbusb/windows.cpp
+index 9a5c904..3a134c3 100644
+--- a/client/adbusb/windows.cpp
++++ b/client/adbusb/windows.cpp
+@@ -38,6 +38,8 @@
+ #include <thread>
+ #include <vector>
+ 
++#include <fmt/format.h>
++
+ #include <android-base/errors.h>
+ #include <android-base/utf8.h>
+ 

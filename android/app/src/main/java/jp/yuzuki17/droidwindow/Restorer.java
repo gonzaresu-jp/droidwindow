@@ -1,4 +1,4 @@
-package jp.gonzaresu.scrcpyhelper;
+package jp.yuzuki17.droidwindow;
 
 import android.Manifest;
 import android.app.PendingIntent;
@@ -22,7 +22,7 @@ import java.util.TreeSet;
 /** ワイヤレスデバッグの「有効フラグ」を、信頼する Wi-Fi でだけオンにする（design.md §4 の段階 3）。 */
 final class Restorer {
     static final String TAG = "scrcpyhelper";
-    static final String ACTION_NETWORK = "jp.gonzaresu.scrcpyhelper.NETWORK";
+    static final String ACTION_NETWORK = "jp.yuzuki17.droidwindow.NETWORK";
     static final String KEY = "adb_wifi_enabled";
 
     private Restorer() {}
@@ -43,11 +43,26 @@ final class Restorer {
         return Settings.Global.getInt(c.getContentResolver(), KEY, 0) == 1;
     }
 
-    static boolean onWifi(Context c) {
+    static boolean defaultIsWifi(Context c) {
         ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
         Network n = cm.getActiveNetwork();
         NetworkCapabilities caps = n == null ? null : cm.getNetworkCapabilities(n);
         return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
+    }
+
+    static boolean onWifi(Context c) {
+        ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
+        Network n = cm.getActiveNetwork();
+        NetworkCapabilities caps = n == null ? null : cm.getNetworkCapabilities(n);
+        if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return true;
+        // モバイル通信から Wi-Fi に切り替えた直後は、Wi-Fi につながっていても、まだ既定のネットワークになっていない
+        // （インターネットの確認が済むまで）。Wi-Fi のネットワークがあれば、つながっているとみなす
+        //noinspection deprecation getAllNetworks は API 31 で非推奨だが、代わりの方法はコールバックしかない
+        for (Network w : cm.getAllNetworks()) {
+            NetworkCapabilities wc = cm.getNetworkCapabilities(w);
+            if (wc != null && wc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return true;
+        }
+        return false;
     }
 
     /** 接続中の Wi-Fi 名。読めない（位置情報がオフ・権限なし）ときは null */
@@ -79,6 +94,9 @@ final class Restorer {
         // 信頼する Wi-Fi を一度も設定していない間は何も変えない（更新直後に勝手にオフにして接続を切らないため）
         if (!prefs(c).contains("trusted")) return;
         String ssid = currentSsid(c);
+        // Wi-Fi が既定のネットワークでない（切り替え直後や、IoT 機器の設定用の Wi-Fi だけにつながっている）ときに名前が読めなければ、
+        // 何も変えない（オフにすると、USB や信頼する Wi-Fi で使っている最中の接続を切ってしまうため）
+        if (ssid == null && !defaultIsWifi(c)) return;
         boolean want = ssid != null && trusted(c).contains(ssid);
         if (isWifiDebugOn(c) == want) return;
         try {

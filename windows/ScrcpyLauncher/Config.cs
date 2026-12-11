@@ -40,19 +40,47 @@ public sealed class Config
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "scrcpy-launcher");
     public static string FilePath => Path.Combine(Dir, "config.json");
 
+    /// 設定ファイルが壊れていて読めなかったとき、その理由（Program が一度だけ知らせる）
+    public static string? LoadError { get; private set; }
+
     public static Config Load()
     {
         if (!File.Exists(FilePath)) return new Config();
-        return JsonSerializer.Deserialize(File.ReadAllText(FilePath), ConfigJson.Default.Config) ?? new Config();
+        string text = "";
+        // ほかのプロセスが書き換えている最中だと読めないことがあるので、少し待って読み直す
+        for (int i = 0; ; i++)
+        {
+            try { text = File.ReadAllText(FilePath); break; }
+            catch (Exception e) when (i < 5 && e is IOException or UnauthorizedAccessException) { Thread.Sleep(100); }
+        }
+        try { return JsonSerializer.Deserialize(text, ConfigJson.Default.Config) ?? new Config(); }
+        catch (JsonException e)
+        {
+            // 手で書き換えて壊れたなど。壊れたファイルは config.json.broken として残し、既定の設定で動く
+            // 移すのは 1 回だけ（別のプロセスが先に移していたら何もしない。写してから消すと、その間に保存された正しい設定を消しかねない）
+            try { File.Move(FilePath, FilePath + ".broken", overwrite: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            LoadError = e.Message; // 文は Program が作る（Config.Load は L を使わない。L が言語を読むのに Config.Load を呼ぶため）
+            return new Config();
+        }
     }
 
     public void Save()
     {
         Directory.CreateDirectory(Dir);
         // 一時ファイルに書いてから置き換える（書きかけのファイルを、ほかのプロセスやトレイが読まないように）
-        var tmp = FilePath + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(this, ConfigJson.Default.Config));
-        File.Move(tmp, FilePath, overwrite: true);
+        // 一時ファイルの名前は毎回変える（トレイと画面が同時に保存しても、互いの書きかけを上書きしない）
+        var tmp = FilePath + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+        try
+        {
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, ConfigJson.Default.Config));
+            // ほかのプロセスが読んでいる最中だと置き換えられないことがあるので、少し待って試し直す
+            for (int i = 0; ; i++)
+            {
+                try { File.Move(tmp, FilePath, overwrite: true); return; }
+                catch (Exception e) when (i < 10 && e is IOException or UnauthorizedAccessException) { Thread.Sleep(50); }
+            }
+        }
+        finally { try { File.Delete(tmp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     }
 }
 

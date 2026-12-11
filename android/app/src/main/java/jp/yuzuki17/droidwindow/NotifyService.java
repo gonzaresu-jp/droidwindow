@@ -1,4 +1,4 @@
-package jp.gonzaresu.scrcpyhelper;
+package jp.yuzuki17.droidwindow;
 
 import android.app.ActivityOptions;
 import android.app.Notification;
@@ -123,7 +123,8 @@ public final class NotifyService extends NotificationListenerService {
         if (sbn.getNotification().visibility == Notification.VISIBILITY_SECRET) return true;
         if (android.os.Build.VERSION.SDK_INT < 31) return false; // 利用者の設定を読む API は Android 12 から
         Ranking r = new Ranking();
-        if (!getCurrentRanking().getRanking(sbn.getKey(), r)) return false;
+        RankingMap map = getCurrentRanking(); // サービスがまだつながっていないときは null
+        if (map == null || !map.getRanking(sbn.getKey(), r)) return false;
         int o = r.getLockscreenVisibilityOverride();
         return o == Notification.VISIBILITY_PRIVATE || o == Notification.VISIBILITY_SECRET;
     }

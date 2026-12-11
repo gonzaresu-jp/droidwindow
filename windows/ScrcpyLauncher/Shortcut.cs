@@ -9,7 +9,10 @@ internal static partial class Shortcut
     static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "DroidWindow");
     // 名前を phonelaunch から DroidWindow に変える前のフォルダー。中のショートカットを新しいフォルダーへ移す
     static string OldFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Phone");
-    static string StartupLnk => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "phonelaunch.lnk");
+    static string StartupLnk => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "DroidWindow.lnk");
+    // exe の名前を DroidWindow.exe に変える前のもの（個人版）。MigrateOldExe で移す
+    const string OldExeName = "phonelaunch.exe";
+    static string OldStartupLnk => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "phonelaunch.lnk");
     // ショートカット名は表示言語に合わせる。言語が変わったときに古い名前のものが残らないよう、Sync で他の言語の名前は消す
     static readonly string[][] FixedNames = [["スマホの画面", "Phone screen", "手机屏幕"], ["DroidWindow（トレイ）", "DroidWindow (tray)", "DroidWindow（托盘）"]];
     static readonly string[] OldTrayNames = ["phonelaunch（トレイ）", "phonelaunch (tray)", "phonelaunch（托盘）"];
@@ -17,7 +20,7 @@ internal static partial class Shortcut
     /// MSIX 版は exe の場所がバージョンごとに変わるので、ショートカットは実行エイリアスを指す
     public static bool Packaged => AppPackage.FamilyName != null;
     static string TargetExe => Packaged
-        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\phonelaunch.exe")
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\DroidWindow.exe")
         : Environment.ProcessPath!;
 
     /// Store（MSIX）版はスタートアップフォルダーを使わず、マニフェストの StartupTask（引数 tray）で起動する。
@@ -76,6 +79,39 @@ internal static partial class Shortcut
             + "if (-not (Get-ChildItem -LiteralPath $o -Force)) { Remove-Item -LiteralPath $o -Force };"
             + "if ($tray) { exit 3 }", out var code);
         if (code == 3) Make(PathFor(L.T(FixedNames[1][0], FixedNames[1][1], FixedNames[1][2])), "tray");
+    }
+
+    /// 個人版で、exe の名前を変える前の phonelaunch.exe が同じフォルダーに残っていれば（新しい版を上書きで入れたとき）、
+    /// それを指すショートカットを DroidWindow.exe に向け直し、古い exe を消す。見るのはスタートメニューの DroidWindow・スタートアップ・
+    /// デスクトップ・タスクバーのピン留めだけ。スタートアップの phonelaunch.lnk は DroidWindow.lnk に名前も変える
+    public static void MigrateOldExe()
+    {
+        if (Packaged) return;
+        var exe = Environment.ProcessPath!;
+        var old = Path.Combine(Path.GetDirectoryName(exe)!, OldExeName);
+        if (string.Equals(old, exe, StringComparison.OrdinalIgnoreCase) || !File.Exists(old)) return;
+        // 名前を変える前のスタートメニューのフォルダー「Phone」も見る（そこのショートカットは phonelaunch.exe を指している。
+        // 向け直したあとで MigrateOldFolder が新しいフォルダーへ移す）
+        var dirs = new[]
+        {
+            Folder,
+            OldFolder,
+            Environment.GetFolderPath(Environment.SpecialFolder.Startup),
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"),
+        };
+        RunPs("$ErrorActionPreference='Stop';$old=" + Q(old) + ";$new=" + Q(exe) + ";$wd=" + Q(Path.GetDirectoryName(exe)!) + ";$sh=New-Object -ComObject WScript.Shell;"
+            + "foreach ($d in @(" + string.Join(",", dirs.Select(Q)) + ")) { if (Test-Path -LiteralPath $d) {"
+            + "  Get-ChildItem -LiteralPath $d -Filter *.lnk -Force | ForEach-Object {"
+            + "    $l=$sh.CreateShortcut($_.FullName); if ($l.TargetPath -ieq $old) {"
+            + "      $l.TargetPath=$new; $l.WorkingDirectory=$wd;"
+            + "      if ($l.IconLocation.StartsWith($old + ',', [StringComparison]::OrdinalIgnoreCase)) { $l.IconLocation=$new + ',0' }; $l.Save() } } } };"
+            + "$os=" + Q(OldStartupLnk) + ";$ns=" + Q(StartupLnk) + ";"
+            + "if ((Test-Path -LiteralPath $os) -and -not (Test-Path -LiteralPath $ns) -and ($sh.CreateShortcut($os).TargetPath -ieq $new)) { Move-Item -LiteralPath $os -Destination $ns }", out var code);
+        // 向け直しが失敗したとき（PowerShell が動かないなど）は、ショートカットが切れないよう古い exe を残す（次の起動でもう一度試す）。
+        // 古いトレイが動いていると消せない。そのときも次に起動したときにもう一度試す
+        if (code != 0) return;
+        try { File.Delete(old); } catch { }
     }
 
     static string Q(string s) => "'" + s.Replace("'", "''") + "'";

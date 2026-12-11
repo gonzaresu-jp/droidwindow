@@ -1,4 +1,4 @@
-package jp.gonzaresu.scrcpyhelper;
+package jp.yuzuki17.droidwindow;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -18,7 +18,7 @@ public final class PasteReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent intent) {
         InputService s = InputService.get();
-        if ("jp.gonzaresu.scrcpyhelper.PASTE_IMAGE".equals(intent.getAction())) {
+        if ("jp.yuzuki17.droidwindow.PASTE_IMAGE".equals(intent.getAction())) {
             // 画像は先に PC が ImageProvider の incoming.png に書いてある
             // 貼れないときは届いた画像を残さない（次の貼り付けで古い画像を貼らないため）
             if (s == null) { Log.w(Restorer.TAG, "paste image: accessibility service is off"); ImageProvider.discardIncoming(c); setResultCode(2); return; }
@@ -39,7 +39,9 @@ public final class PasteReceiver extends BroadcastReceiver {
             setResultCode(2);
             return;
         }
-        String text = new String(Base64.decode(b64, Base64.DEFAULT), StandardCharsets.UTF_8);
+        String text;
+        try { text = new String(Base64.decode(b64, Base64.DEFAULT), StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException e) { Log.w(Restorer.TAG, "paste: bad base64"); setResultCode(1); return; }
         setResultCode(s.insert(text) ? 0 : 1);
     }
 }

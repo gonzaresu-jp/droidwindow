@@ -1,4 +1,4 @@
-package jp.gonzaresu.scrcpyhelper;
+package jp.yuzuki17.droidwindow;
 
 import android.accessibilityservice.AccessibilityService;
 import android.app.AlarmManager;
@@ -74,7 +74,7 @@ public final class InputService extends AccessibilityService {
     // DisplayListener で不在の開始時刻（elapsedRealtime）を打ち、判定はディスプレイ変化・画面点灯・
     // ELAPSED_REALTIME のアラームで行う。
     private static final long FAILSAFE_MS = 5 * 60 * 1000;
-    private static final String ACTION_FAILSAFE = "jp.gonzaresu.scrcpyhelper.A11Y_FAILSAFE";
+    private static final String ACTION_FAILSAFE = "jp.yuzuki17.droidwindow.A11Y_FAILSAFE";
     private final Handler watchdog = new Handler(Looper.getMainLooper());
     private DisplayManager displayManager;
     private AlarmManager alarmManager;

@@ -2,10 +2,13 @@ using ScrcpyLauncher;
 using static ScrcpyLauncher.Win32;
 
 Theme.Init(); // 右クリックのメニュー（トレイ）を暗くする
-var cfg = Config.Load();
-var cmd = args.Length > 0 ? args[0] : "mirror";
-// 設定ファイルがまだ無い＝初めての起動。スマホをつなぐ前なので、いきなり接続せず「はじめに」の案内を開く
+// 設定ファイルがまだ無い＝初めての起動（壊れていて Load が退避したときは初めてではないので、Load より前に見る）
 var firstRun = !File.Exists(Config.FilePath);
+var cfg = Config.Load();
+if (Config.LoadError != null)
+    Tools.Error(L.T($"設定ファイルが壊れていたので、既定の設定で起動しました。\n壊れたファイルは {Config.FilePath}.broken に残しています。\n\n", $"The settings file was damaged, so DroidWindow started with the default settings.\nThe damaged file was kept as {Config.FilePath}.broken.\n\n", $"设置文件已损坏，已使用默认设置启动。\n损坏的文件已保留为 {Config.FilePath}.broken。\n\n") + Config.LoadError);
+var cmd = args.Length > 0 ? args[0] : "mirror";
+// 初めての起動なら、スマホをつなぐ前なので、いきなり接続せず「はじめに」の案内を開く
 
 try
 {
@@ -46,6 +49,11 @@ try
             return MainWindow.RunStandalone(MainWindow.Tab.Apps);
         case "info":
             return MainWindow.RunStandalone(MainWindow.Tab.Home);
+        case "open":
+            // スタートメニューの「DroidWindow」から。初めてなら常駐して「はじめに」を開く。
+            // そうでなければ常駐を始めて（もう動いていればそのまま）、常駐しているプロセスにホームを開いてもらう
+            if (firstRun) return Tray.Run(true);
+            return Tray.Forward("home", null) ? 0 : MainWindow.RunStandalone(MainWindow.Tab.Home);
         case "tcpip":
             Tools.EnsureConsole();
             return AdbCommand(cfg, ["tcpip", "5555"], L.T("固定ポート 5555 を設定しました（端末の再起動まで有効）。", "Set the fixed port 5555 (valid until the device restarts).", "已设置固定端口 5555（在设备重启前有效）。"));
@@ -59,7 +67,7 @@ try
             return s == null ? 1 : 0;
         default:
             Tools.EnsureConsole();
-            Console.WriteLine(L.T("使い方: phonelaunch [コマンド]", "Usage: phonelaunch [command]", "用法：phonelaunch [命令]"));
+            Console.WriteLine(L.T("使い方: DroidWindow [コマンド]", "Usage: DroidWindow [command]", "用法：DroidWindow [命令]"));
             Console.WriteLine(L.T("  (なし)          画面をミラーリング", "  (none)          Mirror the screen", "  (无)            镜像手机屏幕"));
             Console.WriteLine(L.T("  app <package>   アプリを独立ウィンドウで開く（--new-display --start-app）", "  app <package>   Open an app in its own window (--new-display --start-app)", "  app <package>   在独立窗口中打开应用（--new-display --start-app）"));
             Console.WriteLine(L.T("  record [package] 録画しながら開く（「ビデオ」の scrcpy-launcher フォルダーに保存）", "  record [package] Open while recording (saved to the scrcpy-launcher folder in Videos)", "  record [package] 打开并录屏（保存到“视频”中的 scrcpy-launcher 文件夹）"));

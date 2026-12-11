@@ -1,4 +1,4 @@
-package jp.gonzaresu.scrcpyhelper;
+package jp.yuzuki17.droidwindow;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -19,7 +19,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * PC（トレイ常駐中の phonelaunch）へ知らせる通り道。用があるときだけつなぎ、1 件送って閉じる（常時接続・ポーリングなし）。
+ * PC（トレイ常駐中の DroidWindow）へ知らせる通り道。用があるときだけつなぎ、1 件送って閉じる（常時接続・ポーリングなし）。
  * PC がアプリを開くときに adb reverse で作る入口（抽象名前空間のソケット scrcpyhelper_pc）につなぐ。
  * 他のアプリも同じ入口につなげ、入口の名前を先に取って PC のふりもできるので、
  * PC が合言葉を知っていることを確かめてから本文を送る（手順は PC 側の Channel.cs に書いてある）。

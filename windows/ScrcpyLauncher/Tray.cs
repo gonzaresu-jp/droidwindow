@@ -36,7 +36,7 @@ internal static unsafe class Tray
 
     const string AppId = "DroidWindow";
 
-    /// Windows の通知の差出人を「DroidWindow」と DroidWindow のアイコンにする（何もしないと exe の名前 phonelaunch で出る）。
+    /// Windows の通知の差出人を「DroidWindow」と DroidWindow のアイコンにする（何もしないと exe の説明欄か名前で出る）。
     /// 個人版だけ: アプリの ID を名乗り、その名前とアイコンを HKCU の AppUserModelId に登録する。Store 版はパッケージの表示名とロゴが使われる。
     /// この登録はアンインストール（フォルダーを消す）では残る。名前とアイコンのパスだけで、害は無い
     static void RegisterAppId()
@@ -72,7 +72,8 @@ internal static unsafe class Tray
         KeyHook.Install();
         WindowMemory.Install();
         // 名前を変える前のスタートメニューのフォルダー「Phone」が残っていれば移す（ショートカットを作るのと同じロックの中で）
-        new Thread(() => { try { lock (Picker.SyncLock) Shortcut.MigrateOldFolder(); } catch { } }) { IsBackground = true }.Start();
+        // exe の名前を DroidWindow.exe に変える前の phonelaunch.exe が残っていれば、ショートカットを向け直して消す（個人版）
+        new Thread(() => { try { lock (Picker.SyncLock) { Shortcut.MigrateOldExe(); Shortcut.MigrateOldFolder(); } } catch { } }) { IsBackground = true }.Start();
         if (welcome) MainWindow.Open(MainWindow.Tab.Welcome);
         // Tab や Enter をダイアログとして処理する（メイン画面・ペアリング画面のうち、前面にあるものを優先する）
         RunLoop(MainWindow.DialogWindow);
@@ -138,6 +139,9 @@ internal static unsafe class Tray
         nint tray = 0;
         for (int i = 0; i < 50 && (tray = FindWindowW("ScrcpyLauncherTray", null)) == 0; i++) Thread.Sleep(100);
         if (tray == 0) return false;
+        // トレイのプロセスが窓を前に出せるようにする（スタートメニューから開いたのはこちらなので、前面に出す権利を渡す）
+        GetWindowThreadProcessId(tray, out var trayPid);
+        AllowSetForegroundWindow((int)trayPid);
         return Send(tray, command + "\t" + (package ?? ""));
     }
 
@@ -165,6 +169,7 @@ internal static unsafe class Tray
             case "app" when pkg != null: Background(pkg); return true;
             case "record": Background(pkg, true); return true;
             case "restart" when pkg == null: Restart(); return true;
+            case "home" when pkg == null: OpenHome(); return true;
             default: return false;
         }
     }
@@ -293,7 +298,7 @@ internal static unsafe class Tray
         AppendMenuW(m, MF_STRING, ID_CONN, (TrayStatus.Connected ? "● " : "○ ") + TrayStatus.Text);
         AppendMenuW(m, MF_SEPARATOR, 0, null);
         foreach (var (app, i) in _menuApps.Select((a, i) => (a, i)))
-            AppendMenuW(m, MF_STRING, ID_APP + i, app.Name);
+            AppendMenuW(m, MF_STRING, ID_APP + i, app.Name.Replace("&", "&&")); // 「H&M」などの & がアクセスキーにならないように
         if (_menuApps.Count == 0) AppendMenuW(m, MF_STRING | MF_GRAYED, 0, L.T("（アプリ未登録）", "(No apps added)", "（未添加应用）"));
         AppendMenuW(m, MF_SEPARATOR, 0, null);
         AppendMenuW(m, MF_STRING, ID_MIRROR, L.T("スマホの画面をそのまま表示", "Mirror the phone screen", "镜像手机屏幕"));

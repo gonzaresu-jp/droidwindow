@@ -21,9 +21,9 @@ internal static partial class L
         Current = Resolve(setting);
     }
 
-    /// 使う言語を決める: 環境変数 PHONELAUNCH_LANG（テスト用）> 設定の language（"" は自動）> Windows の表示言語
+    /// 使う言語を決める: 環境変数 DROIDWINDOW_LANG（テスト用）> 設定の language（"" は自動）> Windows の表示言語
     public static Lang Resolve(string? setting) =>
-        Parse(Environment.GetEnvironmentVariable("PHONELAUNCH_LANG")) ?? Parse(setting) ?? WindowsLang();
+        Parse(Environment.GetEnvironmentVariable("DROIDWINDOW_LANG")) ?? Parse(setting) ?? WindowsLang();
 
     static Lang? Parse(string? s) => s?.Trim().ToLowerInvariant() switch
     {

@@ -9,27 +9,48 @@ namespace ScrcpyLauncher;
 internal static class Session
 {
     /// scrcpy の終了コード: 0 = 閉じた、1 = 失敗、2 = 端末との接続が切れた（scrcpy の SCRCPY_EXIT_DISCONNECTED）
-    const int ExitDisconnected = 2;
+    const int ExitFailed = 1, ExitDisconnected = 2;
+
+    /// scrcpy の出力の終わりから、いちばん後の「ERROR:」の行を理由として取り出す（通知に入るよう短くする）
+    static string Reason(Queue<string>? tail)
+    {
+        if (tail == null) return "";
+        string line;
+        lock (tail) line = tail.LastOrDefault(l => l.StartsWith("ERROR:", StringComparison.Ordinal)) ?? "";
+        if (line == "") return "";
+        line = line["ERROR:".Length..].Trim();
+        return line.Length > 180 ? line[..180] + "…" : line;
+    }
     static readonly TimeSpan RetryFor = TimeSpan.FromSeconds(60), RetryEvery = TimeSpan.FromSeconds(5);
     /// 開いてからこれより短い時間で切れたときは、つなぎ直さない（開いてはすぐ切れる、を繰り返さないため）
     static readonly TimeSpan MinUptime = TimeSpan.FromSeconds(30);
 
     /// 終わるまで待つので、スレッドプールではなく専用のスレッドで見守る
-    public static void Track(Config cfg, string serial, string? package, bool record, Process p) =>
+    public static void Track(Config cfg, string serial, string? package, bool record, Process p, Queue<string>? tail = null) =>
         new Thread(() =>
         {
             try { Channel.Connect(cfg, serial); }
             catch (Exception) { /* 通り道が無くても、アプリは使える */ }
-            try { Watch(package, record, p); }
+            try { Watch(package, record, p, tail); }
             catch (Exception e) { Tools.Error(e.Message); }
         }) { IsBackground = true, Name = "session" }.Start();
 
-    static void Watch(string? package, bool record, Process p)
+    static void Watch(string? package, bool record, Process p, Queue<string>? tail)
     {
         using (p)
         {
-            p.WaitForExit();
-            if (p.ExitCode != ExitDisconnected) return; // 閉じた・起動に失敗した
+            // 引数なしの WaitForExit は出力を読み終えるまで待つ。scrcpy が起こした adb のサーバーが出力の口を受け継ぐと
+            // いつまでも読み終わらないので、終わったかだけを見て、出力は少しだけ待つ
+            while (!p.WaitForExit(1000)) { }
+            if (tail != null) Thread.Sleep(300);
+            if (p.ExitCode == ExitFailed && Reason(tail) is { Length: > 0 } why)
+            {
+                // 起動に失敗した（スマホが Android の対応外・仮想ディスプレイを作れない・アプリが無いなど）。何も出さずに終わらない。
+                // ERROR の行が無いとき（つないでいる途中で閉じた・ケーブルを抜いた）は、利用者がしたことなので知らせない
+                Tray.Balloon(L.T("アプリを開けませんでした", "Couldn’t open the app", "无法打开应用"), why, null);
+                return;
+            }
+            if (p.ExitCode != ExitDisconnected) return; // 閉じた
             if (p.ExitTime - p.StartTime < MinUptime)
             {
                 Tray.Balloon(L.T("スマホとの接続が切れました", "Lost connection to the phone", "与手机的连接已断开"), L.T("開いてすぐに切れたので、つなぎ直しはしません。もう一度開いてください。", "It disconnected right after opening, so it won’t reconnect. Please open it again.", "打开后立即断开，因此不会重新连接。请再打开一次。"), null);

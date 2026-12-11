@@ -80,6 +80,13 @@ internal static unsafe partial class KeyHook
 
     static bool Down(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
 
+    // 「スマホの画面をそのまま表示」の scrcpy のプロセス。こちらでは文字の Ctrl+V を横取りせず、scrcpy に任せる
+    // （scrcpy が PC のクリップボードをスマホに写してから Ctrl+V を送る。ヘルパーのユーザー補助は、アプリを開いたときにしか
+    // オンにならないので、そのままの画面ではヘルパーでは貼れない）
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<uint, byte> _mirrorPids = new();
+    public static void MarkMirror(int pid) => _mirrorPids[(uint)pid] = 0;
+    public static void UnmarkMirror(int pid) => _mirrorPids.TryRemove((uint)pid, out _);
+
     [UnmanagedCallersOnly]
     static nint OnKey(int code, nint w, nint l)
     {
@@ -93,6 +100,7 @@ internal static unsafe partial class KeyHook
             if (k->vkCode == VK_V && Down(VK_CONTROL) && !Down(VK_SHIFT) && !Down(VK_MENU))
             {
                 var text = ReadClipboard();
+                if (!string.IsNullOrEmpty(text) && _mirrorPids.ContainsKey(_scrcpyPid)) return CallNextHookEx(_hook, code, w, l);
                 if (!string.IsNullOrEmpty(text)) { ThreadPool.QueueUserWorkItem(_ => Paste(text)); return 1; }
                 // 文字が無く画像があるときは画像を貼る（読み出しと変換は時間がかかるのでフックの外で）
                 if (ClipboardImage.Available()) { ThreadPool.QueueUserWorkItem(_ => PasteImage()); return 1; }
@@ -151,8 +159,24 @@ internal static unsafe partial class KeyHook
 
     static string? Serial(Config cfg) => Launcher.LastSerial ?? Connector.Online(cfg).FirstOrDefault()?.Serial;
 
+    // Windows のコマンドラインは 32,767 文字まで。adb の引数に入れる Base64 はそれより十分短くする
+    const int MaxPasteBase64 = 24000;
+
     static void Paste(string text)
     {
+        // スレッドプールで動くので、ここで例外を拾わないとトレイごと落ちる
+        try { PasteCore(text); }
+        catch (Exception e) { Tools.Error(L.T("貼り付けできませんでした。\n", "Couldn’t paste.\n", "无法粘贴。\n") + e.Message); }
+    }
+
+    static void PasteCore(string text)
+    {
+        // 長さは先に見る（知らせる間、ロックを持ったままにしない）
+        if (Encoding.UTF8.GetByteCount(text.Replace("\r\n", "\n")) * 4 / 3 + 4 > MaxPasteBase64)
+        {
+            Tools.Error(L.T("文が長すぎて貼り付けできません（およそ 6,000 文字まで）。分けて貼り付けてください。", "The text is too long to paste (up to about 6,000 characters). Paste it in parts.", "文本太长，无法粘贴（最多约 6,000 个字符）。请分段粘贴。"));
+            return;
+        }
         lock (_gate)
         {
             var cfg = Config.Load();
@@ -160,7 +184,7 @@ internal static unsafe partial class KeyHook
             if (serial == null) return;
             var b64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n")));
             var (_, o) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "am", "broadcast",
-                "-a", "jp.gonzaresu.scrcpyhelper.PASTE", "-n", "jp.gonzaresu.scrcpyhelper/.PasteReceiver", "--es", "b64", b64]);
+                "-a", "jp.yuzuki17.droidwindow.PASTE", "-n", "jp.yuzuki17.droidwindow/.PasteReceiver", "--es", "b64", b64]);
             if (o.Contains("result=2"))
                 Tools.Error(L.T("スマホのヘルパーの「ユーザー補助」がオフのため貼り付けできません。\nPC とつないだ状態で、DroidWindow のホームの「権限を付与」を押してください。", "Can’t paste because the helper app’s accessibility service is off.\nWith the phone connected, press “Grant permissions” on the DroidWindow Home tab.", "助手应用的无障碍服务已关闭，无法粘贴。\n请在手机连接电脑时，点击 DroidWindow 主页上的“授予权限”。"));
         }
@@ -196,11 +220,11 @@ internal static unsafe partial class KeyHook
             if (!push.Contains("pushed")) { Tools.Error(L.T("画像をスマホに送れませんでした。\n", "Couldn’t send the image to the phone.\n", "无法将图片发送到手机。\n") + push.Trim()); return; }
             // 書き込みに失敗したら broadcast しない（前に残った画像を貼らないため）。一時ファイルはどちらでも消す
             var (_, o) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell",
-                $"content write --uri content://jp.gonzaresu.scrcpyhelper.images/incoming.png < {remote}; rc=$?; rm -f {remote}; " +
-                "[ $rc -eq 0 ] && am broadcast -a jp.gonzaresu.scrcpyhelper.PASTE_IMAGE -n jp.gonzaresu.scrcpyhelper/.PasteReceiver"]);
+                $"content write --uri content://jp.yuzuki17.droidwindow.images/incoming.png < {remote}; rc=$?; rm -f {remote}; " +
+                "[ $rc -eq 0 ] && am broadcast -a jp.yuzuki17.droidwindow.PASTE_IMAGE -n jp.yuzuki17.droidwindow/.PasteReceiver"]);
             if (o.Contains("result=0")) return;
             if (o.Contains("Could not find provider") || o.Contains("Unknown authority") || o.Contains("Unknown URI"))
-                Tools.Error(L.T("画像を貼るには、スマホのヘルパーを新しくしてください（0.7.0 以降）。\n状態ウィンドウの「ヘルパーを入れる」で更新できます。", "To paste images, update the helper app on the phone (0.7.0 or later).\nUse “Install helper app” in the status window.", "要粘贴图片，请更新手机上的助手应用（0.7.0 或更高）。\n可在状态窗口中点击“安装助手应用”进行更新。"));
+                Tools.Error(L.T("画像を貼るには、スマホのヘルパーを新しくしてください（0.7.0 以降）。\nDroidWindow のホームの「ヘルパーを入れる」で更新できます。", "To paste images, update the helper app on the phone (0.7.0 or later).\nUse “Install helper app” on the DroidWindow Home tab.", "要粘贴图片，请更新手机上的助手应用（0.7.0 或更高）。\n可在 DroidWindow 主页中点击“安装助手应用”进行更新。"));
             else if (o.Contains("result=2"))
                 Tools.Error(L.T("スマホのヘルパーの「ユーザー補助」がオフのため貼り付けできません。\nPC とつないだ状態で、DroidWindow のホームの「権限を付与」を押してください。", "Can’t paste because the helper app’s accessibility service is off.\nWith the phone connected, press “Grant permissions” on the DroidWindow Home tab.", "助手应用的无障碍服务已关闭，无法粘贴。\n请在手机连接电脑时，点击 DroidWindow 主页上的“授予权限”。"));
             else if (o.Contains("result=3"))
@@ -215,6 +239,12 @@ internal static unsafe partial class KeyHook
 
     /// スマホ側 IME の日本語/英数を切り替える（PC で開いている仮想ディスプレイへ送る）
     static void ToggleImeOnPhone()
+    {
+        try { ToggleImeOnPhoneCore(); }
+        catch (Exception e) { System.Diagnostics.Debug.WriteLine("ime toggle: " + e.Message); } // 切り替えられなくても落とさない
+    }
+
+    static void ToggleImeOnPhoneCore()
     {
         lock (_gate)
         {

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- MSIX 検証用のマニフェスト（Microsoft Store 配布の可否を確かめるため）。
-     実行エイリアス phonelaunch.exe … ショートカットはこれを指す（インストール先はバージョンごとに変わるため）
+     実行エイリアス DroidWindow.exe … ショートカットはこれを指す（インストール先はバージョンごとに変わるため）
      StartupTask … スタートアップフォルダーの代わり（MSIX では書き込みが仮想化されうるため） -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -25,15 +25,15 @@
   </Dependencies>
   <Resources><Resource Language="ja-JP" /><Resource Language="en-US" /><Resource Language="zh-CN" /></Resources>
   <Applications>
-    <Application Id="phonelaunch" Executable="phonelaunch.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="DroidWindow" Executable="DroidWindow.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="DroidWindow" Description="スマホのアプリを PC で開く"
         BackgroundColor="transparent" Square150x150Logo="Assets\Square150.png" Square44x44Logo="Assets\Square44.png" />
       <Extensions>
-        <uap3:Extension Category="windows.appExecutionAlias" Executable="phonelaunch.exe" EntryPoint="Windows.FullTrustApplication">
-          <uap3:AppExecutionAlias><desktop:ExecutionAlias Alias="phonelaunch.exe" /></uap3:AppExecutionAlias>
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="DroidWindow.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias><desktop:ExecutionAlias Alias="DroidWindow.exe" /></uap3:AppExecutionAlias>
         </uap3:Extension>
-        <desktop:Extension Category="windows.startupTask" Executable="phonelaunch.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="tray">
-          <desktop:StartupTask TaskId="phonelaunchTray" Enabled="false" DisplayName="DroidWindow" />
+        <desktop:Extension Category="windows.startupTask" Executable="DroidWindow.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="tray">
+          <desktop:StartupTask TaskId="DroidWindowTray" Enabled="false" DisplayName="DroidWindow" />
         </desktop:Extension>
       </Extensions>
     </Application>

@@ -26,7 +26,7 @@
     <string name="main_remove">%1$s　✕ 外す</string>
     <string name="main_current_wifi">接続中の Wi-Fi: %1$s</string>
     <string name="main_last_switch">最後の自動切り替え: %1$s</string>
-    <string name="main_grant">権限 WRITE_SECURE_SETTINGS がありません。スマホを USB で PC につなぎ、PC の DroidWindow の接続状態の画面で「権限を付与」を押してください（ヘルパーを入れる・更新するときにも自動で付与されます）。</string>
+    <string name="main_grant">権限 WRITE_SECURE_SETTINGS がありません。スマホを USB で PC につなぎ、PC の DroidWindow のホームで「権限を付与」を押してください（ヘルパーを入れる・更新するときにも自動で付与されます）。</string>
     <string name="main_note">再起動後と Wi-Fi 接続時にだけ動きます。常駐はしません。\nWi-Fi 名が読めないとき（位置情報がオフなど）は、安全のためオフにします。</string>
     <string name="on">オン</string>
     <string name="off">オフ</string>
@@ -56,6 +56,7 @@
     <string name="steps_head">つなぎかた</string>
     <string name="steps">1. このスマホで開発者向けオプションと USB デバッグをオンにします。\n2. 初回は USB ケーブルで PC につなぎ、PC で DroidWindow を開きます。PC の「はじめに」の案内（トレイのアイコンを左クリックして開く画面の「はじめに」のタブ）に沿って進めてください。\n3. 次からは、スマホと PC が同じ Wi-Fi にいれば Wi-Fi でつながります（下で Wi-Fi を信頼してください）。\n4. PC でアプリを選ぶと、ウィンドウで開きます。\n5. 写真などを PC へ送るときは、フォトなどの「共有」→ アプリの一覧の「PC にコピー」を選びます（上の「コピー」ボタンはスマホの中だけにコピーします）。</string>
     <string name="btn_dev_settings">開発者向けオプションを開く</string>
+    <string name="btn_wireless_debugging">ワイヤレス デバッグを開く（QR コード用）</string>
     <string name="btn_wifi_settings">Wi-Fi の設定を開く</string>
     <string name="settings_head">Wi-Fi に合わせたワイヤレスデバッグ</string>
     <string name="details_head">詳細</string>

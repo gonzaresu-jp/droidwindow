@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- adb shell pm grant jp.gonzaresu.scrcpyhelper android.permission.WRITE_SECURE_SETTINGS で付与する -->
+    <!-- adb shell pm grant jp.yuzuki17.droidwindow android.permission.WRITE_SECURE_SETTINGS で付与する -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -65,13 +65,13 @@
         <receiver android:name=".PasteReceiver" android:exported="true"
             android:permission="android.permission.DUMP">
             <intent-filter>
-                <action android:name="jp.gonzaresu.scrcpyhelper.PASTE" />
-                <action android:name="jp.gonzaresu.scrcpyhelper.PASTE_IMAGE" />
+                <action android:name="jp.yuzuki17.droidwindow.PASTE" />
+                <action android:name="jp.yuzuki17.droidwindow.PASTE_IMAGE" />
             </intent-filter>
         </receiver>
         <!-- PC から貼る画像の置き場所。読み書きとも adb（DUMP）だけ。貼り付け先のアプリにはクリップボードが一時的に読み取りを許す -->
         <provider android:name=".ImageProvider"
-            android:authorities="jp.gonzaresu.scrcpyhelper.images"
+            android:authorities="jp.yuzuki17.droidwindow.images"
             android:exported="true"
             android:readPermission="android.permission.DUMP"
             android:writePermission="android.permission.DUMP"
@@ -79,11 +79,11 @@
         <receiver android:name=".InfoReceiver" android:exported="true"
             android:permission="android.permission.DUMP">
             <intent-filter>
-                <action android:name="jp.gonzaresu.scrcpyhelper.ICON" />
-                <action android:name="jp.gonzaresu.scrcpyhelper.STATUS" />
-                <action android:name="jp.gonzaresu.scrcpyhelper.CHANNEL" />
-                <action android:name="jp.gonzaresu.scrcpyhelper.OPEN_NOTICE" />
-                <action android:name="jp.gonzaresu.scrcpyhelper.PING" />
+                <action android:name="jp.yuzuki17.droidwindow.ICON" />
+                <action android:name="jp.yuzuki17.droidwindow.STATUS" />
+                <action android:name="jp.yuzuki17.droidwindow.CHANNEL" />
+                <action android:name="jp.yuzuki17.droidwindow.OPEN_NOTICE" />
+                <action android:name="jp.yuzuki17.droidwindow.PING" />
             </intent-filter>
         </receiver>
         <!-- 共有メニューの「PC にコピー」（画像を PC のクリップボードへ）。画面は出さない -->

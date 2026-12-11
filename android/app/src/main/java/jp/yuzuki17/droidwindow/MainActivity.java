@@ -1,4 +1,4 @@
-package jp.gonzaresu.scrcpyhelper;
+package jp.yuzuki17.droidwindow;
 
 import android.app.Activity;
 import android.app.NotificationManager;
@@ -131,6 +131,18 @@ public final class MainActivity extends Activity {
         Button dev = button(R.string.btn_dev_settings, true);
         dev.setOnClickListener(v -> open(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS));
         btns.addView(dev, fullWidth(dp(8)));
+        // PC の QR コードを読み取る画面（ワイヤレス デバッグ）へ。その画面は外から直接は開けないので、
+        // 開発者向けオプションをワイヤレス デバッグの項目を目立たせて開く
+        Button adbWifi = button(R.string.btn_wireless_debugging, false);
+        adbWifi.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+                        .putExtra(":settings:fragment_args_key", "toggle_adb_wireless"));
+            } catch (ActivityNotFoundException e) {
+                open(Settings.ACTION_SETTINGS);
+            }
+        });
+        btns.addView(adbWifi, fullWidth(dp(8)));
         Button wifi = button(R.string.btn_wifi_settings, false);
         wifi.setOnClickListener(v -> open(Settings.ACTION_WIFI_SETTINGS));
         btns.addView(wifi, fullWidth(dp(8)));
@@ -209,10 +221,12 @@ public final class MainActivity extends Activity {
 
         // PC 側だけ・スマホ側だけ入れた人向けの案内（URL は押すとブラウザで開く）
         TextView guide = body();
-        guide.setText(getString(R.string.main_guide, "https://github.com/gonzaresu-jp/scrcpy-launcher/releases/latest").trim());
-        guide.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);
+        // リンクは文を入れたあとで付ける（先に setText すると setAutoLinkMask が効かない）。
+        // 文字の選択はできるようにしない（setTextIsSelectable がリンクを押す動きを上書きして、押しても開かなくなるため）
+        guide.setText(getString(R.string.main_guide, "https://droidwindow.honna-yuzuki.com/").trim());
         guide.setLinkTextColor(getColor(R.color.secondary));
-        guide.setTextIsSelectable(true);
+        android.text.util.Linkify.addLinks(guide, android.text.util.Linkify.WEB_URLS);
+        guide.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         guide.setPadding(0, dp(12), 0, 0);
         dcard.addView(guide);
         root.addView(dcard);
@@ -459,17 +473,25 @@ public final class MainActivity extends Activity {
         card.setBackground(using ? rounded(0xFF17291F, 16, 0x803DDA81)
                 : rounded(getColor(R.color.surface), 16, getColor(R.color.border)));
 
-        checklist.removeAllViews();
-        line(Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1, R.string.check_usb_debug, null);
-        line(Restorer.isWifiDebugOn(this), R.string.check_wifi_debug, null);
-        line(ssid != null && trusted.contains(ssid), R.string.check_trusted_wifi, ssid);
-        line(perm, R.string.check_permission, null);
+        // 5 秒ごとに呼ばれる。中身が変わったときだけ作り直す（作り直すと、押している途中のボタンや選んでいる文字が切れるため）
+        boolean usbDebug = Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1;
+        boolean wifiDebug = Restorer.isWifiDebugOn(this);
         // 権限があれば PC 使用中だけ自動でオンにする（A11yToggle）ので、オフでも問題ではない
         boolean a11y = A11yToggle.isEnabled(this);
-        line(a11y || perm, R.string.check_a11y,
-                a11y ? getString(R.string.on) : perm ? getString(R.string.check_a11y_auto) : getString(R.string.off));
-        line(getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(
-                new ComponentName(this, NotifyService.class)), R.string.check_notify, null);
+        boolean notify = getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(
+                new ComponentName(this, NotifyService.class));
+        String checkKey = usbDebug + "|" + wifiDebug + "|" + ssid + "|" + trusted + "|" + perm + "|" + a11y + "|" + notify;
+        if (!checkKey.equals(lastCheckKey)) {
+            lastCheckKey = checkKey;
+            checklist.removeAllViews();
+            line(usbDebug, R.string.check_usb_debug, null);
+            line(wifiDebug, R.string.check_wifi_debug, null);
+            line(ssid != null && trusted.contains(ssid), R.string.check_trusted_wifi, ssid);
+            line(perm, R.string.check_permission, null);
+            line(a11y || perm, R.string.check_a11y,
+                    a11y ? getString(R.string.on) : perm ? getString(R.string.check_a11y_auto) : getString(R.string.off));
+            line(notify, R.string.check_notify, null);
+        }
 
         trustButton.setEnabled(ssid != null);
         // 「信頼する」は主ボタン（緑）、「信頼しない」は控えめなボタンにする
@@ -480,17 +502,21 @@ public final class MainActivity extends Activity {
         trustButton.setText(ssid == null ? getString(R.string.main_ssid_unknown)
                 : getString(trusted.contains(ssid) ? R.string.main_untrust : R.string.main_trust, ssid));
 
-        trustedList.removeAllViews();
-        if (trusted.isEmpty()) {
-            TextView t = body();
-            t.setText(Restorer.prefs(this).contains("trusted") ? R.string.main_trusted_none : R.string.main_trusted_unset);
-            trustedList.addView(t);
-        }
-        for (String s : trusted) {
-            Button rm = button(0, false);
-            rm.setText(getString(R.string.main_remove, s));
-            rm.setOnClickListener(v -> { Restorer.setTrusted(this, s, false); Restorer.apply(this, "manual"); refresh(); });
-            trustedList.addView(rm, fullWidth(dp(8)));
+        String trustKey = trusted + "|" + Restorer.prefs(this).contains("trusted");
+        if (!trustKey.equals(lastTrustKey)) {
+            lastTrustKey = trustKey;
+            trustedList.removeAllViews();
+            if (trusted.isEmpty()) {
+                TextView t = body();
+                t.setText(Restorer.prefs(this).contains("trusted") ? R.string.main_trusted_none : R.string.main_trusted_unset);
+                trustedList.addView(t);
+            }
+            for (String s : trusted) {
+                Button rm = button(0, false);
+                rm.setText(getString(R.string.main_remove, s));
+                rm.setOnClickListener(v -> { Restorer.setTrusted(this, s, false); Restorer.apply(this, "manual"); refresh(); });
+                trustedList.addView(rm, fullWidth(dp(8)));
+            }
         }
 
         long last = Restorer.prefs(this).getLong("lastRestore", 0);
@@ -503,6 +529,9 @@ public final class MainActivity extends Activity {
         } else {
             s.append(getString(R.string.main_note));
         }
-        status.setText(s);
+        // 同じ文なら入れ直さない（入れ直すと、選んでいる文字の範囲が消える）
+        if (!s.toString().contentEquals(status.getText())) status.setText(s);
     }
+
+    private String lastCheckKey, lastTrustKey;
 }

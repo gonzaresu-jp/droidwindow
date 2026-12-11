@@ -2,20 +2,22 @@ using System.Text.RegularExpressions;
 
 namespace ScrcpyLauncher;
 
-/// スマホ側ヘルパー（jp.gonzaresu.scrcpyhelper）とのやりとり。すべて必要なときだけ adb で 1 回呼ぶ（常駐・ポーリングなし）
+/// スマホ側ヘルパー（jp.yuzuki17.droidwindow）とのやりとり。すべて必要なときだけ adb で 1 回呼ぶ（常駐・ポーリングなし）
 internal static partial class Helper
 {
-    public const string Package = "jp.gonzaresu.scrcpyhelper";
+    public const string Package = "jp.yuzuki17.droidwindow";
+    /// 2026-12-11 より前のヘルパーのパッケージ名。入っていれば、新しい名前のヘルパーを入れたあとに消す（別のアプリとして残るため）
+    public const string OldPackage = "jp.gonzaresu.scrcpyhelper";
     /// PC 版・ヘルパーの配布場所（両方の案内画面に出す）
-    public const string DownloadUrl = "https://github.com/gonzaresu-jp/scrcpy-launcher/releases/latest";
-    /// phonelaunch.exe と同じフォルダに置く同梱 APK
-    public static string BundledApk => Path.Combine(AppContext.BaseDirectory, "scrcpy-helper.apk");
+    public const string DownloadUrl = "https://droidwindow.honna-yuzuki.com/";
+    /// DroidWindow.exe と同じフォルダに置く同梱 APK
+    public static string BundledApk => Path.Combine(AppContext.BaseDirectory, "droidwindow-helper.apk");
 
-    /// PC に同梱しているヘルパー（scrcpy-helper.apk）の版。android/app/build.gradle の versionName を上げたら、ここも同じにする
+    /// PC に同梱しているヘルパー（droidwindow-helper.apk）の版。android/app/build.gradle の versionName を上げたら、ここも同じにする
     /// Install が成功したときの先頭の文言（WelcomeWindow が成功かどうかの判定に使う）
     public static string InstalledMessage => L.T("ヘルパーを入れました。", "Installed the helper app.", "已安装助手应用。");
 
-    public static readonly Version BundledVersion = new(0, 9, 7);
+    public static readonly Version BundledVersion = new(0, 9, 13);
 
     /// スマホのヘルパーが同梱の版より古いか（"0.4.0 以前" のように版が読めないものも古いとみなす）
     public static bool IsOutdated(string? version) =>
@@ -35,9 +37,10 @@ internal static partial class Helper
         var data = Broadcast(cfg, serial, "STATUS");
         if (data == null) // 0.4.0 以前は STATUS を持たない
             return new(true, L.T("0.4.0 以前", "0.4.0 or earlier", "0.4.0 或更早"), null, null, wifi);
-        var kv = data.Split(';').Select(p => p.Split('=', 2)).Where(p => p.Length == 2).ToDictionary(p => p[0], p => p[1]);
+        // 同じ名前が二度出ても落ちないよう、最初のものを使う（Wi-Fi の名前に ; や = が入っていても、ほかの値を壊さない）
+        var kv = data.Split(';').Select(p => p.Split('=', 2)).Where(p => p.Length == 2).GroupBy(p => p[0]).ToDictionary(g => g.Key, g => g.First()[1]);
         return new(true, kv.GetValueOrDefault("version"), kv.GetValueOrDefault("a11y") == "true",
-            kv.GetValueOrDefault("trusted")?.Replace("|", "、"), wifi,
+            kv.GetValueOrDefault("trusted")?.Replace("|", L.T("、", ", ", "、")), wifi,
             kv.TryGetValue("grant", out var g) ? g == "true" : null);
     }
 
@@ -66,7 +69,14 @@ internal static partial class Helper
     {
         const string Svc = Package + "/.InputService";
         var cur = Shell(cfg, serial, "settings", "get", "secure", "enabled_accessibility_services");
-        var list = cur is "" or "null" ? new List<string>() : cur.Split(':').ToList();
+        // 読めた値が「パッケージ/クラス」の並びでなければ（エラーの文や adb の案内が混ざったなど）書き戻さない。
+        // そのまま書くと、ほかのアプリ（TalkBack やパスワード管理など）のユーザー補助を壊してしまう
+        var list = cur is "" or "null" ? new List<string>() : cur.Split(':', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        if (list.Any(x => !A11yService().IsMatch(x)))
+        {
+            System.Diagnostics.Debug.WriteLine("enabled_accessibility_services の形が想定外なので書き戻さない: " + cur);
+            return;
+        }
         if (!list.Contains(Svc)) list.Add(Svc);
         Shell(cfg, serial, "settings", "put", "secure", "enabled_accessibility_services", string.Join(':', list));
         Shell(cfg, serial, "settings", "put", "secure", "accessibility_enabled", "1");
@@ -144,6 +154,14 @@ internal static partial class Helper
         return data[6..];
     }
 
+    /// 今つながっている Wi-Fi を、ヘルパーの「信頼する Wi-Fi」に入れる（ヘルパー 0.9.9 以降）。
+    /// 入れた Wi-Fi の名前を返す。名前が読めなかったら ""、ヘルパーが入っていない・古いときは null
+    public static string? TrustWifi(Config cfg, string serial)
+    {
+        var data = Broadcast(cfg, serial, "TRUST");
+        return data != null && data.StartsWith("ssid=") ? data[5..] : null;
+    }
+
     /// 通知の番号 id を押したときの画面（contentIntent）を、scrcpy の仮想ディスプレイで開いてもらう（ヘルパー 0.9.3 以降）。開けたら true
     public static bool OpenNotice(Config cfg, string serial, int id) =>
         Broadcast(cfg, serial, "OPEN_NOTICE", "--ei", "id", id.ToString()) == "ok";
@@ -159,8 +177,12 @@ internal static partial class Helper
         try
         {
             if (System.Diagnostics.Process.GetProcessesByName("scrcpy").Length > 0) return false;
+            // 接続が止まっているときは黙って見送る（失敗にすると、トレイが動いている間は二度と自動で更新しなくなる。押すボタンも無い）
+            if (Unresponsive(cfg, serial) != null) return false;
             var st = GetStatus(cfg, serial);
-            if (!st.Installed || !IsOutdated(st.Version)) return false;
+            // 古い名前のヘルパーだけが入っているときも、新しい名前のものに入れ替える（Install が古いものを消す）
+            var migrate = !st.Installed && OldInstalled(cfg, serial);
+            if (!migrate && (!st.Installed || !IsOutdated(st.Version))) return false;
             message = Install(cfg, serial);
             return true;
         }
@@ -168,8 +190,31 @@ internal static partial class Helper
     }
 
     /// 同梱の APK を入れる（入っていれば更新）。結果を文章で返す
+    /// 入れている間にスマホに出ることがある確認の案内（Play ストア以外から入れるアプリなので、Google Play プロテクトが聞いてくる）
+    public static string PlayProtectHint => L.T("スマホに Google Play プロテクトの確認（「アプリをスキャンのために送信しますか？」など）が出たら、「送信」か「インストールする」を押してください。",
+        "If the phone shows a Google Play Protect prompt (such as “Send app for a security scan?”), tap “Send” or “Install anyway”.",
+        "如果手机上出现 Google Play 保护机制的确认（如“要发送应用进行安全扫描吗？”），请点击“发送”或“仍然安装”。");
+
+    /// 「はじめに」の手順 3 の 1 行の欄に入る短い案内
+    public static string PlayProtectHintShort => L.T("→ 入れています…　スマホに確認が出たら「送信」か「インストールする」を押す",
+        "→ Installing… If the phone asks, tap “Send” or “Install anyway”", "→ 正在安装…　如手机出现确认，请点“发送”或“仍然安装”");
+
+    /// スマホが adb のコマンドに返事をするか。一覧には「つながっている」と出るのに、どのコマンドも返ってこないことがある
+    /// （USB の接続が途中で止まったとき。XQ-BT44 で実測。ケーブルを差し直すと直った）。返事がなければ案内の文を返す
+    public static string? Unresponsive(Config cfg, string serial)
+    {
+        var (_, o) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "echo", "ok"], 8000);
+        // adb の警告（"daemon not running; starting now" など）が混ざることがあるので、"ok" だけの行があるかで見る
+        if (o.Split('\n').Any(line => line.Trim() == "ok")) return null;
+        return serial.Contains(':') || serial.Contains("_adb-tls")
+            ? L.T("スマホとの Wi-Fi の接続が止まっているようです（スマホから返事がありません）。スマホのワイヤレス デバッグを一度オフにしてオンに戻すか、USB でつないでから、もう一度押してください。", "The Wi-Fi connection to the phone seems stuck (no response). Turn wireless debugging off and on again on the phone, or connect with USB, then press again.", "与手机的 Wi-Fi 连接似乎卡住了（手机没有响应）。请在手机上关闭再开启无线调试，或改用 USB 连接后再点击一次。")
+            : L.T("スマホとの USB の接続が止まっているようです（スマホから返事がありません）。USB ケーブルを差し直してから、もう一度押してください。直らなければ、スマホの「USB デバッグ」を一度オフにしてオンに戻してください。", "The USB connection to the phone seems stuck (no response). Unplug and replug the USB cable, then press again. If that doesn’t help, turn “USB debugging” off and on again on the phone.", "与手机的 USB 连接似乎卡住了（手机没有响应）。请重新插拔 USB 数据线后再点击一次。如果仍不行，请在手机上关闭再开启“USB 调试”。");
+    }
+
     public static string Install(Config cfg, string serial)
     {
+        // 接続が止まっていると、install は 2 分待ってから失敗する。先に確かめて、すぐ理由を伝える
+        if (Unresponsive(cfg, serial) is { } stuck) return stuck;
         if (!File.Exists(BundledApk)) return L.T($"同梱の APK が見つかりません: {BundledApk}\nスマホで {DownloadUrl} から入れてください。", $"The bundled APK was not found: {BundledApk}\nInstall it on the phone from {DownloadUrl}.", $"找不到随附的 APK：{BundledApk}\n请在手机上从 {DownloadUrl} 安装。");
         var (code, o) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "install", "-r", BundledApk], 120000);
         // 入っているヘルパーと署名の鍵が違うと更新できない（開発版を debug の鍵で入れていて、正式な鍵の版に変えたときなど）。
@@ -177,10 +222,20 @@ internal static partial class Helper
         if (o.Contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE"))
             return L.T("入っているヘルパーとは署名が違うため、更新できませんでした。\n", "Couldn’t update because the installed helper app has a different signature.\n", "已安装的助手应用签名不同，无法更新。\n") +
                    L.T("スマホの「設定」→「アプリ」→「DroidWindow」をアンインストールしてから、もう一度「ヘルパーを入れる」を押してください。", "On the phone, uninstall it from Settings → Apps → DroidWindow, then press “Install helper app” again.", "请在手机的“设置”→“应用”→“DroidWindow”中卸载后，再次点击“安装助手应用”。");
-        if (!(code == 0 && o.Contains("Success"))) return L.T("インストールに失敗しました:\n", "Installation failed:\n", "安装失败：\n") + o.Trim();
+        if (!(code == 0 && o.Contains("Success")))
+            // 案内を先に（トレイの吹き出しは 255 文字で切れるので、長い adb の出力はうしろに）
+            return (o == "timeout" ? L.T("インストールが時間内に終わりませんでした。", "Installation didn’t finish in time.", "安装未能在规定时间内完成。") : L.T("インストールに失敗しました。", "Installation failed.", "安装失败。"))
+                + "\n" + PlayProtectHint + L.T("そのあと、もう一度「ヘルパーを入れる」を押してください。", " Then press “Install helper app” again.", "然后再次点击“安装助手应用”。")
+                + (o == "timeout" ? "" : "\n\n" + o.Trim());
         // 続けて権限とユーザー補助も入れる。更新するとユーザー補助が有効一覧から外れていた（実測）ので、更新のときも必要
-        return InstalledMessage + "\n" + Grant(cfg, serial);
+        var msg = InstalledMessage + "\n" + Grant(cfg, serial);
+        // 古い名前のヘルパーが残っていれば消す（ユーザー補助・通知の転送が二重に動かないように）。設定は引き継げない（別のアプリのため）
+        if (OldInstalled(cfg, serial) && Shell(cfg, serial, "pm", "uninstall", OldPackage).Contains("Success"))
+            msg += "\n" + L.T("古い名前のヘルパーを消しました。", "Removed the helper app with the old name.", "已删除旧名称的助手应用。");
+        return msg;
     }
+
+    static bool OldInstalled(Config cfg, string serial) => Shell(cfg, serial, "pm", "path", OldPackage).Contains("package:");
 
     /// WRITE_SECURE_SETTINGS・位置情報（Wi-Fi 名を読むため）を付与し、貼り付け用のユーザー補助をオンにする
     public static string Grant(Config cfg, string serial)
@@ -195,4 +250,8 @@ internal static partial class Helper
 
     [GeneratedRegex("result=0, data=\"([^\"]*)\"")]
     private static partial Regex Result();
+
+    // "com.a/.Svc" のような、ユーザー補助のサービス 1 つ（パッケージ/クラス。クラス名には英数字以外の文字も許す）
+    [GeneratedRegex(@"^[A-Za-z0-9_.]+/[^\s/:]+$")]
+    private static partial Regex A11yService();
 }

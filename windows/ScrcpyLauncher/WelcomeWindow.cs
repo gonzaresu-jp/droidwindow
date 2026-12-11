@@ -5,11 +5,14 @@ namespace ScrcpyLauncher;
 
 /// 初回の案内。「USB デバッグをオン → USB でつなぐ → ヘルパーを入れる → アプリを選ぶ →（任意）Wi-Fi」を、
 /// いまの状態を見せながら順に進めてもらう。メイン画面の「はじめに」タブ。初めて起動したとき（設定ファイルが無いとき）はこのタブで開く。
-/// 状態は作ったとき・ボタンの操作のあと・このタブ（メイン画面）に戻ってきたときだけ調べる（ポーリングしない）
+/// 状態は作ったとき・ボタンの操作のあと・このタブ（メイン画面）に戻ってきたときに調べる。加えて、このタブが見えている間は
+/// 2 秒ごとに黙って調べ直す（USB デバッグをオンにした・ケーブルをつないだ・許可を押した、をすぐ表示に出すため）。見えていない間は調べない
 internal static unsafe class WelcomeWindow
 {
     const int ID_INSTALL = 20, ID_PICK = 21, ID_PAIR = 22, ID_REFRESH = 23;
-    const uint WM_DONE = WM_APP + 5;
+    const uint WM_DONE = WM_APP + 5, WM_TIMER = 0x0113;
+    const nuint PollTimer = 1;
+    const uint PollMs = 2000;
     const int Steps = 5;
     /// 1 手順の高さ。説明は英語だと 3 行になるので 3 行分とる
     const int Row = 116;
@@ -20,6 +23,13 @@ internal static unsafe class WelcomeWindow
     static string[] _result = new string[Steps];
     static bool _canInstall, _canPick;
     static string _actionMessage = "";
+    /// いま表示している文（定期の調べ直しで、変わったところだけ書き直すため）
+    static readonly string[] _shown = new string[Steps];
+    static Func<Config, string, string>? _pending;
+    static bool _hasPending;
+    static string? _pendingHint;
+    /// 窓を作り直すたびに増やす。古い窓で始めた調べの結果（WM_DONE）を捨てるため
+    static int _gen;
 
     /// メイン画面の「はじめに」タブの中身を parent の中に作る（作ったパネルを返す。表示はメイン画面がする）。作ったらすぐ調べる
     public static nint Create(nint parent, int x, int top)
@@ -43,7 +53,7 @@ internal static unsafe class WelcomeWindow
             L.T("スマホに「USB デバッグを許可しますか？」と出たら、「このパソコンからのアクセスを常に許可する」にチェックして「許可」", "When the phone asks “Allow USB debugging?”, check “Always allow from this computer” and tap “Allow”", "手机上出现“允许 USB 调试吗？”时，勾选“一律允许使用这台计算机进行调试”，然后点击“允许”"),
             L.T("貼り付け・画面のオン/オフなどを助ける小さなアプリです。この PC からスマホに入れます", "A small app that helps with pasting, turning the screen on/off and more. It is installed from this PC", "一个协助粘贴、开关屏幕等功能的小应用。将从此电脑安装到手机"),
             L.T("選んだアプリは、スタートメニューの「DroidWindow」フォルダーとタスクトレイのメニューから開けます", "Chosen apps can be opened from the “DroidWindow” folder in the Start menu and from the tray menu", "选好的应用可以从开始菜单的“DroidWindow”文件夹和托盘菜单中打开"),
-            L.T("スマホの「ワイヤレス デバッグ」→「ペア設定コードによるデバイスのペア設定」に出る 6 桁のコードを入れます", "Enter the 6-digit code shown on the phone under Wireless debugging → “Pair device with pairing code”", "输入手机“无线调试”→“使用配对码配对设备”中显示的 6 位配对码"),
+            L.T("USB でつないだまま「Wi-Fi でつなぐ…」を押すと、ケーブルなしでも使えるようにします。だめなときは QR コードを読み取ります", "With USB still connected, press “Connect over Wi-Fi…” to use it without a cable. If that fails, scan a QR code", "保持 USB 连接并点击“通过 Wi-Fi 连接…”，即可无需数据线使用。如果不行，请扫描二维码"),
         ];
         // 手順ごとにカードにする（見出し・やりかた・いまの状態）。ボタンはカードの右
         const int Top = 48;
@@ -58,7 +68,7 @@ internal static unsafe class WelcomeWindow
         }
         _install = Child(_hwnd, "BUTTON", L.T("ヘルパーを入れる", "Install helper app", "安装助手应用"), WS_TABSTOP, 464, Top + Row * 2 + 36, 144, 36, ID_INSTALL);
         _pick = Child(_hwnd, "BUTTON", L.T("アプリを選ぶ…", "Choose apps…", "选择应用…"), WS_TABSTOP, 464, Top + Row * 3 + 36, 144, 36, ID_PICK);
-        Child(_hwnd, "BUTTON", L.T("Wi-Fi でペアリング…", "Pair over Wi-Fi…", "通过 Wi-Fi 配对…"), WS_TABSTOP, 464, Top + Row * 4 + 36, 144, 36, ID_PAIR);
+        Child(_hwnd, "BUTTON", L.T("Wi-Fi でつなぐ…", "Connect over Wi-Fi…", "通过 Wi-Fi 连接…"), WS_TABSTOP, 464, Top + Row * 4 + 36, 144, 36, ID_PAIR);
         _refresh = Child(_hwnd, "BUTTON", L.T("状態を調べ直す", "Check again", "重新检查"), WS_TABSTOP, 16, Top + Row * Steps + 4, 160, 36, ID_REFRESH);
         // 写真の送りかた。共有画面の上にある Android の「コピー」はスマホの中だけなので、取り違えやすい
         Theme.Dim(Child(_hwnd, "STATIC", L.T("写真を PC へ送るには、フォトなどの「共有」→「PC にコピー」を選びます（上の「コピー」ボタンはスマホの中だけ）",
@@ -66,6 +76,7 @@ internal static unsafe class WelcomeWindow
             "要把照片发到电脑，请点“分享”→“复制到电脑”（上方的“复制”按钮只复制到手机）"),
             0, 192, Top + Row * Steps + 2, 432, 44, 0));
         Work(null);
+        SetTimer(_hwnd, PollTimer, PollMs, 0);
         return _hwnd;
     }
 
@@ -73,19 +84,36 @@ internal static unsafe class WelcomeWindow
     public static void Refresh() { if (_hwnd != 0 && !_busy) Work(null); }
 
     /// action を実行してから状態を調べる。adb は数秒かかるので別スレッドで
-    static void Work(Func<Config, string, string>? action)
+    /// quiet: 定期の調べ直し。表示を「調べています…」にせず、ボタンも止めない（2 秒ごとにちらつかないように）
+    /// hint: 調べている間、手順 3 の欄に出す案内（ヘルパーを入れている間の Play プロテクトの案内）
+    static void Work(Func<Config, string, string>? action, bool quiet = false, string? hint = null)
     {
-        if (_busy) return;
+        // 定期の調べ直しの最中にボタンが押されたら、捨てずに、終わってからやる（定期の間はボタンを止めないので）
+        if (_busy)
+        {
+            if (quiet) return;
+            _pending = action; _hasPending = true; _pendingHint = hint;
+            ShowChecking(hint); // 押したことが見て分かるように（保留の間も）
+            return;
+        }
         _busy = true;
-        foreach (var b in new[] { _install, _pick, _refresh }) EnableWindow(b, false);
-        for (int i = 0; i < Steps; i++) SetWindowTextW(_state[i], i == 0 ? L.T("調べています…", "Checking…", "正在检查…") : "");
+        if (!quiet) ShowChecking(hint);
         var hwnd = _hwnd;
+        var gen = _gen;
         ThreadPool.QueueUserWorkItem(_ =>
         {
+            // 前の操作の失敗の文が、あとの調べ直しで出ないように、先に空にする
+            _actionMessage = "";
             try { Check(action); }
             catch (Exception e) { _result = [L.T("エラー: ", "Error: ", "错误：") + e.Message, "", "", "", ""]; _canInstall = _canPick = false; }
-            PostMessageW(hwnd, WM_DONE, 0, 0);
+            PostMessageW(hwnd, WM_DONE, gen, 0);
         });
+    }
+
+    static void ShowChecking(string? hint)
+    {
+        foreach (var b in new[] { _install, _pick, _refresh }) EnableWindow(b, false);
+        for (int i = 0; i < Steps; i++) { _shown[i] = i == 0 ? L.T("調べています…", "Checking…", "正在检查…") : i == 2 && hint != null ? hint : ""; SetWindowTextW(_state[i], _shown[i]); }
     }
 
     static void Check(Func<Config, string, string>? action)
@@ -102,7 +130,7 @@ internal static unsafe class WelcomeWindow
             r[0] = unauthorized ? L.T("→ オンになっています", "→ It’s on", "→ 已开启") : L.T("→ 済んだら、次の手順へ", "→ When done, go to the next step", "→ 完成后进入下一步");
             r[1] = unauthorized
                 ? L.T("→ スマホで「USB デバッグを許可」を押してください（出ていなければケーブルを抜き差し）", "→ Tap “Allow” for USB debugging on the phone (if not shown, replug the cable)", "→ 请在手机上允许 USB 调试（如未出现，请重新插拔数据线）")
-                : L.T("→ スマホが見つかりません。つないだら「状態を調べ直す」を押してください", "→ Phone not found. After connecting, press “Check again”", "→ 找不到手机。连接后请点击“重新检查”");
+                : L.T("→ スマホが見つかりません。つなぐと、ここの表示が自動で変わります", "→ Phone not found. This updates automatically once it’s connected", "→ 找不到手机。连接后此处会自动更新");
             r[2] = r[3] = r[4] = "";
             _canInstall = _canPick = false;
         }
@@ -122,7 +150,7 @@ internal static unsafe class WelcomeWindow
             _canPick = true;
             r[4] = Connector.Online(cfg).Any(d => d.Tcp) ? L.T("✓ Wi-Fi でもつながっています", "✓ Also connected over Wi-Fi", "✓ 也已通过 Wi-Fi 连接") : L.T("（あとからでもできます）", "(You can do this later)", "（也可以稍后再做）");
         }
-        r[3] = cfg.PinnedApps.Count > 0 ? L.T($"✓ {cfg.PinnedApps.Count} 個のアプリを選んでいます", $"✓ {cfg.PinnedApps.Count} apps chosen", $"✓ 已选择 {cfg.PinnedApps.Count} 个应用") : serial == null ? "" : L.T("→「アプリを選ぶ…」を押してください", "→ Press “Choose apps…”", "→ 请点击“选择应用…”");
+        r[3] = cfg.PinnedApps.Count > 0 ? L.T($"✓ {cfg.PinnedApps.Count} 個のアプリを選んでいます", (cfg.PinnedApps.Count == 1 ? "✓ 1 app chosen" : $"✓ {cfg.PinnedApps.Count} apps chosen"), $"✓ 已选择 {cfg.PinnedApps.Count} 个应用") : serial == null ? "" : L.T("→「アプリを選ぶ…」を押してください", "→ Press “Choose apps…”", "→ 请点击“选择应用…”");
         _result = r;
     }
 
@@ -133,25 +161,46 @@ internal static unsafe class WelcomeWindow
         switch (msg)
         {
             case WM_DONE:
+                if (w != _gen) return 0; // 作り直す前の窓で始めた調べの結果は使わない
                 _busy = false;
-                for (int i = 0; i < Steps; i++) SetWindowTextW(_state[i], _result[i] ?? "");
-                // うまくいったときは状態の表示で分かるので、失敗したときだけ理由を出す
-                if (_actionMessage != "" && !_actionMessage.StartsWith(Helper.InstalledMessage)) Tools.Error(_actionMessage);
+                var message = _actionMessage;
+                // 変わったところだけ書き直す（定期の調べ直しでちらつかないように）。保留のボタン操作があるときは、
+                // すぐそれを始めるので書き直さない（押したときの「調べています…」や案内を消さないため）
+                if (!_hasPending) for (int i = 0; i < Steps; i++) if (_shown[i] != (_result[i] ?? "")) { _shown[i] = _result[i] ?? ""; SetWindowTextW(_state[i], _shown[i]); }
                 EnableWindow(_install, _canInstall);
                 EnableWindow(_pick, _canPick);
                 EnableWindow(_refresh, true);
+                if (_hasPending) { _hasPending = false; var a = _pending; _pending = null; Work(a, hint: _pendingHint); _pendingHint = null; }
+                // うまくいったときは状態の表示で分かるので、失敗したときだけ理由を出す。ボタンと保留を片付けてから
+                // （ダイアログの間も WM_TIMER は届くが、保留を走らせていれば _busy で飛ばされる）
+                if (message != "" && !message.StartsWith(Helper.InstalledMessage)) Tools.Error(message);
                 return 0;
             case WM_COMMAND:
                 switch ((int)(w & 0xFFFF))
                 {
-                    case ID_INSTALL: Work(Helper.Install); break;
+                    case ID_INSTALL:
+                        // 入れている間の案内（Play プロテクトの確認に答えないと、入らずに失敗するため）
+                        // 欄は 1 行なので短い文にする（長い文はホームの状態の欄と、失敗したときの文に出す）
+                        Work(Helper.Install, hint: Helper.PlayProtectHintShort);
+                        break;
                     case ID_PICK: MainWindow.Open(MainWindow.Tab.Apps); break;
                     case ID_PAIR: PairWindow.Open(); break;
                     case ID_REFRESH: Work(null); break;
                 }
                 return 0;
+            case WM_TIMER:
+                // 見えているときだけ（ほかのタブにいる・メイン画面が隠れている間は調べない）。ボタンの処理の途中なら次の回に
+                // メイン画面が最小化されている間も子の IsWindowVisible は true のままなので、最上位の窓も見る
+                if (w == (nint)PollTimer && IsWindowVisible(h) && !IsIconic(GetAncestor(h, 2 /* GA_ROOT */)) && !_busy) Work(null, quiet: true);
+                return 0;
             case WM_DESTROY:
+                KillTimer(h, PollTimer);
+                _gen++;
                 _hwnd = 0;
+                _hasPending = false;
+                _pending = null;
+                _pendingHint = null;
+                Array.Clear(_shown);
                 _busy = false;
                 return 0;
         }
