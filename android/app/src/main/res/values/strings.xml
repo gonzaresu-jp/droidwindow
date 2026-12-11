@@ -31,7 +31,7 @@
     <string name="main_remove">%1$s　✕ Remove</string>
     <string name="main_current_wifi">Connected Wi-Fi: %1$s</string>
     <string name="main_last_switch">Last automatic switch: %1$s</string>
-    <string name="main_grant">WRITE_SECURE_SETTINGS isn\'t granted. Connect the phone to your PC by USB and press “Grant permissions” on the connection status screen of DroidWindow (PC). It\'s also granted automatically when the helper app is installed or updated.</string>
+    <string name="main_grant">WRITE_SECURE_SETTINGS isn\'t granted. Connect the phone to your PC by USB and press “Grant permissions” on the Home tab of DroidWindow (PC). It\'s also granted automatically when the helper app is installed or updated.</string>
     <string name="main_note">Runs only after a restart and when connecting to Wi-Fi. It doesn\'t stay running in the background.\nIf the Wi-Fi name can\'t be read (e.g. Location is off), it turns wireless debugging off to be safe.</string>
     <string name="on">On</string>
     <string name="off">Off</string>
@@ -63,6 +63,7 @@
     <string name="steps_head">How to connect</string>
     <string name="steps">1. Turn on Developer options and USB debugging on this phone.\n2. The first time, connect the phone to your PC with a USB cable and open DroidWindow on the PC. Follow its \"Getting started\" guide (on the Getting started tab of the window that opens when you left-click the tray icon).\n3. After that, it can connect over Wi-Fi when the phone and PC are on the same Wi-Fi (trust the Wi-Fi below).\n4. Pick an app on the PC to open it in a window.\n5. To send a photo to your PC, tap \"Share\" in Photos etc. and choose \"Copy to PC\" in the app list (the \"Copy\" button at the top only copies on the phone).</string>
     <string name="btn_dev_settings">Open Developer options</string>
+    <string name="btn_wireless_debugging">Open Wireless debugging (for the QR code)</string>
     <string name="btn_wifi_settings">Open Wi-Fi settings</string>
     <string name="settings_head">Wireless debugging by Wi-Fi</string>
     <string name="details_head">Details</string>

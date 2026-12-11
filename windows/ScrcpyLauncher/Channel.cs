@@ -29,6 +29,7 @@ internal static class Channel
     static readonly Dictionary<string, (byte[] Token, string Serial)> _tokens = new(); // 合言葉の ID → 合言葉と端末（つないだ端末ごと）
     static int _active;
     static int _warned;
+    static readonly Dictionary<string, string> _reversed = new(); // 通り道を作れた端末 → スマホ本体の製造番号（USB と Wi-Fi の両方でつながっているとき、同じスマホと分かるように）
 
     /// 端末とのあいだに通り道を作る（アプリを開くたびに呼ぶ。トレイのプロセスだけ）。ヘルパーが古いなどで使えなければ false
     public static bool Connect(Config cfg, string serial)
@@ -52,7 +53,21 @@ internal static class Channel
             _tokens[Id(token)] = (token, serial);
         }
         var (code, _) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "reverse", "localabstract:" + SocketName, "tcp:" + port]);
-        if (code != 0 && Interlocked.Exchange(ref _warned, 1) == 0)
+        var hw = HardwareSerial(cfg, serial);
+        if (code == 0)
+        {
+            if (hw != null) lock (_gate) _reversed[serial] = hw;
+            return true;
+        }
+        // 同じスマホが USB と Wi-Fi の両方でつながっていると、スマホ側の入口はもう一方の接続で作ってあるので、こちらでは作れない。
+        // そのときは通り道はあるので、知らせない
+        if (hw != null)
+        {
+            List<string> others;
+            lock (_gate) others = _reversed.Where(kv => kv.Key != serial && kv.Value == hw).Select(kv => kv.Key).ToList();
+            if (others.Any(o => Connector.Online(cfg).Any(d => d.Serial == o))) return true;
+        }
+        if (Interlocked.Exchange(ref _warned, 1) == 0)
         {
             // 入口の名前を他のアプリに取られている等。黙って使えないままにしない（トレイを起動している間に 1 回だけ）
             Tray.Balloon(L.T("スマホとの通り道を作れませんでした", "Couldn’t connect to the phone’s helper app", "无法与手机建立通道"),
@@ -69,6 +84,15 @@ internal static class Channel
             try { Helper.ChannelToken(cfg, d.Serial, cfg.ForwardNotifications); }
             catch (Exception) { /* 伝えられなくても、PC 側で表示しない */ }
         }
+    }
+
+    static string? HardwareSerial(Config cfg, string serial)
+    {
+        var (code, output) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "getprop", "ro.serialno"]);
+        var s = output.Trim();
+        // 製造番号を持たない機種は unknown や決まった値を返す。別のスマホを同じとみなさないよう、使わない
+        if (s is "unknown" or "0123456789ABCDEF" or "0000000000000000") return null;
+        return code == 0 && s.Length > 0 && s.All(c => char.IsLetterOrDigit(c) || c is '-' or '_') ? s : null;
     }
 
     static string Id(byte[] token) => Convert.ToHexString(SHA256.HashData(token))[..16].ToLowerInvariant();

@@ -9,7 +9,7 @@ namespace ScrcpyLauncher;
 /// メイン画面（MainWindow）の「アプリを選ぶ」タブの中身
 internal static unsafe partial class Picker
 {
-    const int ID_FILTER = 10, ID_ALL = 11, ID_STATUS = 12, ID_PINNED = 13, ID_ADD = 14, ID_REMOVE = 15, ID_OK = 1, ID_CANCEL = 2;
+    const int ID_FILTER = 10, ID_ALL = 11, ID_STATUS = 12, ID_PINNED = 13, ID_ADD = 14, ID_REMOVE = 15, ID_RELOAD = 16, ID_OK = 1, ID_CANCEL = 2;
     const uint WM_LOADED = WM_APP + 2, LBN_DBLCLK = 2, LB_GETCURSEL = 0x188;
 
     static nint _hwnd, _filter, _allList, _pinnedList, _status, _ok;
@@ -25,7 +25,9 @@ internal static unsafe partial class Picker
     {
         if (!_registered) { RegisterClass("ScrcpyLauncherPicker", &WndProc); _registered = true; }
         _hwnd = Panel(parent, "ScrcpyLauncherPicker", x, y, MainWindow.ContentWidth, MainWindow.ContentHeight);
-        Theme.Title(Child(_hwnd, "STATIC", L.T("スマホのアプリ", "Apps on the phone", "手机上的应用"), 0, 16, 16, 260, 26, 0));
+        Theme.Title(Child(_hwnd, "STATIC", L.T("スマホのアプリ", "Apps on the phone", "手机上的应用"), 0, 16, 16, 176, 26, 0));
+        // スマホに新しく入れたアプリを出すため（一覧はタブを開いたときに一度だけ取る）
+        Child(_hwnd, "BUTTON", L.T("読み直す", "Reload", "重新读取"), WS_TABSTOP, 196, 12, 84, 32, ID_RELOAD);
         Theme.Title(Child(_hwnd, "STATIC", L.T("PC で開くアプリ", "Apps to open on the PC", "在电脑上打开的应用"), 0, 388, 16, 236, 26, 0));
         _filter = Child(_hwnd, "EDIT", "", WS_TABSTOP | ES_AUTOHSCROLL, 16, 52, 264, 36, ID_FILTER, WS_EX_CLIENTEDGE);
         SendMessageStr(_filter, 0x1501 /* EM_SETCUEBANNER */, 1, L.T("検索", "Search", "搜索"));
@@ -146,7 +148,7 @@ internal static unsafe partial class Picker
     }
 
     static void UpdateStatus() =>
-        SetWindowTextW(_status, L.T($"左のアプリをダブルクリック（または「追加 →」）で右へ。右をダブルクリックで外せます。PC で開くアプリ {_pinned.Count} 個（スマホのアプリ {_all.Count} 個）", $"Double-click an app on the left (or press “Add →”) to add it; double-click on the right to remove. {_pinned.Count} apps to open on the PC ({_all.Count} apps on the phone)", $"双击左侧的应用（或点击“添加 →”）即可添加到右侧；双击右侧的应用即可移除。在电脑上打开的应用：{_pinned.Count} 个（手机上的应用：{_all.Count} 个）"));
+        SetWindowTextW(_status, L.T($"左のアプリをダブルクリック（または「追加 →」）で右へ。右をダブルクリックで外せます。PC で開くアプリ {_pinned.Count} 個（スマホのアプリ {_all.Count} 個）", $"Double-click an app on the left (or press “Add →”) to add it; double-click on the right to remove. {_pinned.Count} {(_pinned.Count == 1 ? "app" : "apps")} to open on the PC ({_all.Count} {(_all.Count == 1 ? "app" : "apps")} on the phone)", $"双击左侧的应用（或点击“添加 →”）即可添加到右侧；双击右侧的应用即可移除。在电脑上打开的应用：{_pinned.Count} 个（手机上的应用：{_all.Count} 个）"));
 
     static void Save()
     {
@@ -156,9 +158,14 @@ internal static unsafe partial class Picker
         foreach (var p in _pinned)
             if (before.FirstOrDefault(b => b.Package == p.Package) is { } cur) { p.Size = cur.Size; p.Window = cur.Window; }
         cfg.PinnedApps = _pinned.ToList();
-        cfg.Save();
+        try { cfg.Save(); }
+        catch (Exception e)
+        {
+            SetWindowTextW(_status, L.T("保存できませんでした: ", "Couldn’t save: ", "无法保存：") + e.Message);
+            return;
+        }
         // ショートカット作成（アイコン取得を含む）は数秒かかるので別スレッドで。
-        // 単独で開いたとき（phonelaunch setup）にすぐ画面を閉じてもプロセスが終わる前に済むよう、前景のスレッドにする
+        // 単独で開いたとき（DroidWindow setup）にすぐ画面を閉じてもプロセスが終わる前に済むよう、前景のスレッドにする
         new Thread(() => { try { lock (SyncLock) Shortcut.Sync(before, cfg.PinnedApps); } catch (Exception e) { System.Diagnostics.Debug.WriteLine("shortcut sync: " + e); } }) { IsBackground = false }.Start();
         _pinned = cfg.PinnedApps.ToList();
         UpdateStatus();
@@ -182,16 +189,25 @@ internal static unsafe partial class Picker
         {
             case WM_LOADED:
                 _loading = false;
+                EnableWindow(_ok, true);
                 if (_loadError != null) SetWindowTextW(_status, _loadError);
-                else { EnableWindow(_ok, true); Refill(); }
+                else Refill();
                 return 0;
             case WM_COMMAND:
                 int id = (int)(w & 0xFFFF), code = (int)((w >> 16) & 0xFFFF);
                 if (id == ID_FILTER && code == EN_CHANGE && _all.Count > 0) Refill();
                 else if ((id == ID_ALL && code == LBN_DBLCLK) || (id == ID_ADD && code == 0)) Add();
                 else if ((id == ID_PINNED && code == LBN_DBLCLK) || (id == ID_REMOVE && code == 0)) Remove();
-                else if (id == ID_OK && _all.Count > 0 && IsWindowEnabled(_ok)) Save();
+                // 検索欄で Enter を押したときは保存しない（検索を確定したつもりで押す）。一覧に移って先頭を選ぶ
+                else if (id == ID_OK && GetFocus() == _filter)
+                {
+                    SetFocus(_allList);
+                    if (SendMessageW(_allList, 0x18B /* LB_GETCOUNT */, 0, 0) > 0) SendMessageW(_allList, 0x186 /* LB_SETCURSEL */, 0, 0);
+                }
+                // スマホにつながっていなくても、外すことと保存はできる（追加はスマホのアプリの一覧が要る）
+                else if (id == ID_OK && IsWindowEnabled(_ok)) Save();
                 else if (id == ID_CANCEL) Revert();
+                else if (id == ID_RELOAD && code == 0 && !_loading) Load();
                 return 0;
             case WM_DESTROY:
                 _hwnd = 0;

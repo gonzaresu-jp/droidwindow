@@ -1,4 +1,4 @@
-package jp.gonzaresu.scrcpyhelper;
+package jp.yuzuki17.droidwindow;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -94,7 +94,11 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
     public int onStartCommand(Intent intent, int flags, int startId) {
         lastStartId = startId;
         instance = this;
-        startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        // 種類 SPECIAL_USE は Android 14 から。13 以前で渡すと IllegalArgumentException で落ちるので、種類なしで始める
+        if (android.os.Build.VERSION.SDK_INT >= 34)
+            startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        else
+            startForeground(1, notification());
         // セッションの間だけユーザー補助をオンにする（終わったら onDestroy でオフに戻す。
         // スマホ単体ではオフでないと PayPay 等の決済アプリが利用を制限する）
         boolean a11yOn = A11yToggle.setEnabled(this, true);

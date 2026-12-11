@@ -25,7 +25,7 @@ internal static unsafe class StatusWindow
         _refresh = Child(_hwnd, "BUTTON", L.T("更新", "Refresh", "刷新"), WS_TABSTOP, 16, h - 52, 96, 36, ID_REFRESH);
         _install = Child(_hwnd, "BUTTON", L.T("ヘルパーを入れる", "Install helper app", "安装助手应用"), WS_TABSTOP, 120, h - 52, 164, 36, ID_INSTALL);
         _grant = Child(_hwnd, "BUTTON", L.T("権限を付与", "Grant permissions", "授予权限"), WS_TABSTOP, 292, h - 52, 156, 36, ID_GRANT);
-        Child(_hwnd, "BUTTON", L.T("Wi-Fi でペアリング…", "Pair over Wi-Fi…", "通过 Wi-Fi 配对…"), WS_TABSTOP, 456, h - 52, 168, 36, ID_PAIR);
+        Child(_hwnd, "BUTTON", L.T("Wi-Fi でつなぐ…", "Connect over Wi-Fi…", "通过 Wi-Fi 连接…"), WS_TABSTOP, 456, h - 52, 168, 36, ID_PAIR);
         Work(null);
         return _hwnd;
     }
@@ -59,7 +59,7 @@ internal static unsafe class StatusWindow
             sb.AppendLine(L.T("スマホが見つかりません。", "Phone not found.", "找不到手机。"));
             sb.AppendLine(L.T("・USB で繋ぐ（初回は USB デバッグを許可）か、", "• Connect by USB (allow USB debugging the first time), or", "・用 USB 连接（首次需允许 USB 调试），或"));
             sb.AppendLine(L.T("・同じ Wi-Fi でワイヤレスデバッグをオンにしてから「更新」を押してください。", "• turn on Wireless debugging on the same Wi-Fi, then press “Refresh”.", "・在同一 Wi-Fi 下开启无线调试，然后点击“刷新”。"));
-            sb.AppendLine(L.T("  （Wi-Fi で初めてつなぐときは「Wi-Fi でペアリング…」を押してください）", "  (To connect over Wi-Fi for the first time, press “Pair over Wi-Fi…”)", "  （首次通过 Wi-Fi 连接时，请点击“通过 Wi-Fi 配对…”）"));
+            sb.AppendLine(L.T("  （Wi-Fi で初めてつなぐときは、USB でつないだまま「Wi-Fi でつなぐ…」を押してください）", "  (To connect over Wi-Fi for the first time, press “Connect over Wi-Fi…” with USB connected)", "  （首次通过 Wi-Fi 连接时，请在连接 USB 的状态下点击“通过 Wi-Fi 连接…”）"));
             AppendGuide(sb);
             return sb.ToString();
         }
@@ -97,6 +97,16 @@ internal static unsafe class StatusWindow
 
     static void AppendGuide(StringBuilder sb)
     {
+        sb.AppendLine().AppendLine(L.T("■ アプリのウィンドウでの操作", "■ Keys in an app window", "■ 应用窗口中的操作"));
+        sb.AppendLine(L.T("  戻る: 右クリック / Alt+B　　ホーム: Alt+H　　最近使ったアプリ: Alt+S",
+            "  Back: right-click / Alt+B    Home: Alt+H    Recent apps: Alt+S",
+            "  返回：右键 / Alt+B　　主屏幕：Alt+H　　最近使用的应用：Alt+S"));
+        sb.AppendLine(L.T("  貼り付け: Ctrl+V（文字と画像）　　スクリーンショット: Ctrl+Shift+S（ピクチャの scrcpy-launcher に保存）",
+            "  Paste: Ctrl+V (text and images)    Screenshot: Ctrl+Shift+S (saved to Pictures\\scrcpy-launcher)",
+            "  粘贴：Ctrl+V（文字和图片）　　截图：Ctrl+Shift+S（保存到“图片”中的 scrcpy-launcher）"));
+        sb.AppendLine(L.T("  日本語の入力: 半角/全角キー　　スマホのキーボードの言語: Ctrl+Space",
+            "  Switch the phone keyboard language: Ctrl+Space",
+            "  切换手机键盘的语言：Ctrl+Space"));
         sb.AppendLine().AppendLine(L.T("■ ダウンロード", "■ Download", "■ 下载"));
         sb.AppendLine(L.T("  PC 版・スマホ用ヘルパー: ", "  PC app & phone helper app: ", "  电脑版和手机助手应用：") + Helper.DownloadUrl);
     }
@@ -116,7 +126,10 @@ internal static unsafe class StatusWindow
                 switch ((int)(w & 0xFFFF))
                 {
                     case ID_REFRESH: Work(null); break;
-                    case ID_INSTALL: Work(Helper.Install); break;
+                    case ID_INSTALL:
+                        Work(Helper.Install);
+                        SetWindowTextW(_text, L.T("ヘルパーを入れています…\r\n\r\n", "Installing the helper app…\r\n\r\n", "正在安装助手应用…\r\n\r\n") + Helper.PlayProtectHint);
+                        break;
                     case ID_GRANT: Work(Helper.Grant); break;
                     case ID_PAIR: PairWindow.Open(); break;
                 }

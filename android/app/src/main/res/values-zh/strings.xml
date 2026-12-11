@@ -26,7 +26,7 @@
     <string name="main_remove">%1$s　✕ 移除</string>
     <string name="main_current_wifi">当前 Wi-Fi：%1$s</string>
     <string name="main_last_switch">上次自动切换：%1$s</string>
-    <string name="main_grant">未授予 WRITE_SECURE_SETTINGS 权限。请用 USB 将手机连接到电脑，然后在电脑上 DroidWindow 的连接状态界面点击“授予权限”（安装或更新助手应用时也会自动授予）。</string>
+    <string name="main_grant">未授予 WRITE_SECURE_SETTINGS 权限。请用 USB 将手机连接到电脑，然后在电脑上 DroidWindow 的主页点击“授予权限”（安装或更新助手应用时也会自动授予）。</string>
     <string name="main_note">仅在重启后和连接 Wi-Fi 时运行，不会常驻后台。\n无法读取 Wi-Fi 名称时（如位置信息已关闭），为安全起见会关闭无线调试。</string>
     <string name="on">开</string>
     <string name="off">关</string>
@@ -56,6 +56,7 @@
     <string name="steps_head">连接方法</string>
     <string name="steps">1. 在本手机上开启开发者选项和 USB 调试。\n2. 首次使用时，用 USB 数据线连接电脑，并在电脑上打开 DroidWindow。按照电脑上的“入门指南”（左键单击托盘图标打开的窗口中的“入门”标签）操作。\n3. 之后，只要手机和电脑在同一 Wi-Fi 下，即可通过 Wi-Fi 连接（请在下方信任该 Wi-Fi）。\n4. 在电脑上选择应用，即可在窗口中打开。\n5. 要把照片等发到电脑，请在相册等应用中点“分享”→ 在应用列表中选择“复制到电脑”（上方的“复制”按钮只会复制到手机）。</string>
     <string name="btn_dev_settings">打开开发者选项</string>
+    <string name="btn_wireless_debugging">打开无线调试（用于二维码）</string>
     <string name="btn_wifi_settings">打开 Wi-Fi 设置</string>
     <string name="settings_head">按 Wi-Fi 切换无线调试</string>
     <string name="details_head">详细信息</string>

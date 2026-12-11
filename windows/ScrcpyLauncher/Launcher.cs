@@ -81,9 +81,37 @@ internal static class Launcher
         // ウィンドウとタスクバーのアイコンを、scrcpy のものではなくスマホのアプリのアイコンにする
         if (package != null && Helper.IconDirFor(cfg, serial, package) is { } icons)
             psi.Environment["SCRCPY_ICON_DIR"] = icons;
+        // トレイで開くときは scrcpy の出力の終わりの数行を取っておき、開けなかったときに理由を出す（Session）。
+        // トレイの外では誰も読まないので、つながない（読まないと scrcpy が出力で止まる）
+        Queue<string>? tail = Tray.InTray ? new() : null;
+        if (tail != null)
+        {
+            psi.RedirectStandardOutput = psi.RedirectStandardError = true;
+            psi.StandardOutputEncoding = psi.StandardErrorEncoding = System.Text.Encoding.UTF8;
+        }
         var proc = Process.Start(psi); // ランチャー自身は scrcpy の終了を待たない
+        if (proc != null && tail != null)
+        {
+            DataReceivedEventHandler keep = (_, e) =>
+            {
+                if (string.IsNullOrWhiteSpace(e.Data)) return;
+                lock (tail) { tail.Enqueue(e.Data); while (tail.Count > 12) tail.Dequeue(); }
+            };
+            proc.OutputDataReceived += keep;
+            proc.ErrorDataReceived += keep;
+            proc.BeginOutputReadLine();
+            proc.BeginErrorReadLine();
+        }
+        if (proc != null && package == null && Tray.InTray)
+        {
+            // そのままの画面では、文字の貼り付けを scrcpy に任せる（KeyHook）。閉じたら外す
+            int mirrorPid = proc.Id;
+            KeyHook.MarkMirror(mirrorPid);
+            proc.EnableRaisingEvents = true;
+            proc.Exited += (_, _) => KeyHook.UnmarkMirror(mirrorPid);
+        }
         // トレイで開いたときは、トレイが見守る（スマホとの通り道・切れたときのつなぎ直し）
-        if (proc != null && Tray.InTray) Session.Track(cfg, serial, package, record, proc);
+        if (proc != null && Tray.InTray) Session.Track(cfg, serial, package, record, proc, tail);
         else proc?.Dispose();
         // ロック画面中は Android が約 10 秒でスリープさせ描画が止まる。Android ヘルパーに使用中だけ起こしておいてもらう。
         // ヘルパーは scrcpy の仮想ディスプレイが消えたら自分で止まる。未インストールなら何もしない
@@ -91,7 +119,7 @@ internal static class Launcher
         {
             Thread.Sleep(3000); // 仮想ディスプレイができるのを待つ
             Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "am", "start-foreground-service",
-                "-n", "jp.gonzaresu.scrcpyhelper/.KeepAwakeService",
+                "-n", "jp.yuzuki17.droidwindow/.KeepAwakeService",
                 "--ez", "blank", wasAsleep && cfg.KeepPhoneScreenOff ? "true" : "false"]);
         }
         return 0;

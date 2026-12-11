@@ -384,7 +384,9 @@ internal static unsafe partial class Theme
         var pill = nav ? new Rc(r.L + Scale(8), r.T + Scale(2), r.R - Scale(8), r.B - Scale(2)) : new Rc(r.L + Scale(2), r.T + Scale(1), r.R - Scale(2), r.B - Scale(1));
         if (sel && !nav)
         {
-            Round(hdc, pill, Scale(5), Raised, Raised);
+            // 選んでいる行は、背景より明るい色と左の緑の線で示す（Raised だけだと背景との差が小さく、ほとんど見えない）
+            Round(hdc, pill, Scale(5), BorderStrong, BorderStrong);
+            Fill(hdc, new Rc(pill.L, pill.T + Scale(4), pill.L + Scale(3), pill.B - Scale(4)), Green);
             Write(hdc, text, new Rc(pill.L + Scale(8), pill.T, pill.R - Scale(4), pill.B), Text, DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
             return;
         }
@@ -423,6 +425,10 @@ internal static unsafe partial class Theme
             case 0x02A3 /* WM_MOUSELEAVE */:
                 if (_hot == h) { _hot = 0; InvalidateRect(h, 0, 0); }
                 break;
+            case 0x0203 /* WM_LBUTTONDBLCLK */:
+                // 自前で描くボタンは、すばやく 2 回押すと 2 回目がダブルクリック（BN_DOUBLECLICKED）になり、押したことにならない。
+                // 2 回目もふつうの押下として扱う（トグルが 2 回切り替わる・ボタンが 2 回押される）
+                return DefSubclassProc(h, 0x0201 /* WM_LBUTTONDOWN */, w, l);
             case 0x00F0 /* BM_GETCHECK */:
                 if (_checked.TryGetValue(h, out var c)) return c ? 1 : 0;
                 break;
@@ -479,7 +485,6 @@ internal static unsafe partial class Theme
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool InvalidateRect(nint h, nint r, int erase);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetWindowRect(nint h, out Rc r);
     [LibraryImport("user32.dll")] private static partial int MapWindowPoints(nint from, nint to, nint pts, uint n);
-    [LibraryImport("user32.dll")] private static partial nint GetFocus();
     [LibraryImport("user32.dll")] private static partial nint GetParent(nint h);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool TrackMouseEvent(ref TRACKMOUSEEVENT t);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]

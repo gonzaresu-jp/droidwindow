@@ -6,7 +6,7 @@
     "scrcpyDir": {
       "type": "string",
       "default": "",
-      "description": "scrcpy.exe と adb.exe があるフォルダ。空なら同梱の scrcpy（phonelaunch.exe の隣の scrcpy フォルダー）を使う"
+      "description": "scrcpy.exe と adb.exe があるフォルダ。空なら同梱の scrcpy（DroidWindow.exe の隣の scrcpy フォルダー）を使う"
     },
     "fallbackHosts": {
       "type": "array",
@@ -112,7 +112,7 @@
         "zh"
       ],
       "default": "",
-      "description": "画面の言語。\"\" = Windows の表示言語に合わせる。変えたら DroidWindow の再起動で反映（環境変数 PHONELAUNCH_LANG があればそちらが優先）"
+      "description": "画面の言語。\"\" = Windows の表示言語に合わせる。変えたら DroidWindow の再起動で反映（環境変数 DROIDWINDOW_LANG があればそちらが優先）"
     }
   }
 }

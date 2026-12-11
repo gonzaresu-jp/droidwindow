@@ -2,7 +2,7 @@
 .env
 .env.*
 !.env.example
-# ヘルパーの署名の鍵と、そのパスワードを書いた設定
+# ヘルパーの署名の鍵と、そのパスワードを書いた設定（docs/STORE.md §5）
 android/keystore.properties
 *.jks
 *.keystore

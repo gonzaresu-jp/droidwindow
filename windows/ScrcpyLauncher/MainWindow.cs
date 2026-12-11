@@ -49,6 +49,7 @@ internal static unsafe partial class MainWindow
     /// Tab や Enter をダイアログとして処理するウィンドウ。ペアリング画面が前面ならそちら、それ以外はこの画面
     public static nint DialogWindow()
     {
+        KeepFocusVisible();
         nint[] mine = [PairWindow.Current, _hwnd];
         var front = GetForegroundWindow();
         return front != 0 && mine.Contains(front) ? front : mine.FirstOrDefault(w => w != 0);
@@ -88,6 +89,7 @@ internal static unsafe partial class MainWindow
         AdjustWindowRectEx(ref r, style, false, 0);
         _hwnd = CreateWindowExW(WS_EX_CONTROLPARENT, "ScrcpyLauncherMain", "DroidWindow", style | WS_CLIPCHILDREN,
             CW_USEDEFAULT, CW_USEDEFAULT, r.Right - r.Left, r.Bottom - r.Top, 0, 0, HInstance, 0);
+        FitToScreen(r.Right - r.Left, r.Bottom - r.Top);
         Theme.Window(_hwnd);
         // 左のタブは自前で描く（選んでいるタブは丸い背景と緑の印）
         _nav = Child(_hwnd, "LISTBOX", null, WS_TABSTOP | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | LBS_HASSTRINGS | 0x10 /* LBS_OWNERDRAWFIXED */,
@@ -102,6 +104,80 @@ internal static unsafe partial class MainWindow
         })
             SendMessageStr(_nav, LB_ADDSTRING, 0, name);
         Array.Clear(_panels);
+    }
+
+    // 画面（作業領域）に収まらないとき（1366×768 や、1080p で 150% 表示のノート PC など）は、ウィンドウを作業領域の高さにして
+    // 右にスクロールバーを出し、右側の中身（タブのパネル）を上下に動かす。左の帯（ロゴとタブ）は動かさない
+    static int _scroll, _scrollMax, _wheel;
+
+    static void FitToScreen(int outerW, int outerH)
+    {
+        _scroll = _scrollMax = 0;
+        var mi = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
+        if (!GetMonitorInfoW(MonitorFromWindow(_hwnd, 2 /* MONITOR_DEFAULTTONEAREST */), ref mi)) return;
+        int workH = mi.rcWork.Bottom - mi.rcWork.Top;
+        // テスト用: 環境変数 DROIDWINDOW_TEST_WORKH で作業領域の高さを小さく見せる（小さい画面での見え方を確かめる）
+        if (int.TryParse(Environment.GetEnvironmentVariable("DROIDWINDOW_TEST_WORKH"), out var testH) && testH > 200) workH = Math.Min(workH, testH);
+        if (outerH <= workH) return;
+        SetWindowLongW(_hwnd, -16 /* GWL_STYLE */, GetWindowLongW(_hwnd, -16) | (int)WS_VSCROLL);
+        // 上端を作業領域の上に合わせ、スクロールバーの幅だけ広げる
+        GetWindowRect(_hwnd, out var wr);
+        int x = Math.Clamp(wr.Left, mi.rcWork.Left, Math.Max(mi.rcWork.Left, mi.rcWork.Right - outerW));
+        SetWindowPos(_hwnd, 0, x, mi.rcWork.Top, outerW + GetSystemMetrics(2 /* SM_CXVSCROLL */), workH, 0x0004 /* SWP_NOZORDER */ | 0x0020 /* SWP_FRAMECHANGED */);
+        GetClientRect(_hwnd, out var cr);
+        var si = new SCROLLINFO { cbSize = (uint)sizeof(SCROLLINFO), fMask = 0x1 | 0x2 | 0x4 /* SIF_RANGE | SIF_PAGE | SIF_POS */,
+            nMin = 0, nMax = Scale(ContentY + ContentHeight + 4) - 1, nPage = (uint)(cr.Bottom - cr.Top), nPos = 0 };
+        _scrollMax = Math.Max(0, si.nMax + 1 - (int)si.nPage);
+        SetScrollInfo(_hwnd, 1 /* SB_VERT */, ref si, true);
+    }
+
+    static void ScrollTo(int pos)
+    {
+        pos = Math.Clamp(pos, 0, _scrollMax);
+        if (pos == _scroll) return;
+        _scroll = pos;
+        var si = new SCROLLINFO { cbSize = (uint)sizeof(SCROLLINFO), fMask = 0x4 /* SIF_POS */, nPos = pos };
+        SetScrollInfo(_hwnd, 1 /* SB_VERT */, ref si, true);
+        foreach (var p in _panels) if (p != 0) PlacePanel(p);
+    }
+
+    static nint _lastFocus;
+    /// Tab キーで、見えていない部品（スクロールの外）にフォーカスが移ったら、そこまでスクロールする。
+    /// メッセージのたびに呼ばれる（DialogWindow から）ので、フォーカスが変わったときだけ調べる
+    static void KeepFocusVisible()
+    {
+        if (_scrollMax == 0 || _hwnd == 0) return;
+        var f = GetFocus();
+        if (f == _lastFocus) return;
+        _lastFocus = f;
+        if (f == 0 || f == _nav || GetAncestor(f, 2 /* GA_ROOT */) != _hwnd) return;
+        GetWindowRect(f, out var fr);
+        GetClientRect(_hwnd, out var cr);
+        var top = new POINT(); ClientToScreen(_hwnd, ref top);
+        int pad = Scale(8), viewTop = top.Y, viewBottom = top.Y + cr.Bottom;
+        if (fr.Top < viewTop) ScrollTo(_scroll - (viewTop - fr.Top) - pad);
+        else if (fr.Bottom > viewBottom) ScrollTo(_scroll + (fr.Bottom - viewBottom) + pad);
+    }
+
+    static void PlacePanel(nint panel) =>
+        SetWindowPos(panel, 0, Scale(ContentX), Scale(ContentY) - _scroll, 0, 0, 0x0001 /* SWP_NOSIZE */ | 0x0004 /* SWP_NOZORDER */ | 0x0010 /* SWP_NOACTIVATE */);
+
+    static void OnScroll(int code)
+    {
+        var si = new SCROLLINFO { cbSize = (uint)sizeof(SCROLLINFO), fMask = 0x10 | 0x2 /* SIF_TRACKPOS | SIF_PAGE */ };
+        GetScrollInfo(_hwnd, 1, ref si);
+        int line = Scale(40), page = Math.Max(line, (int)si.nPage - line);
+        ScrollTo(code switch
+        {
+            0 /* SB_LINEUP */ => _scroll - line,
+            1 /* SB_LINEDOWN */ => _scroll + line,
+            2 /* SB_PAGEUP */ => _scroll - page,
+            3 /* SB_PAGEDOWN */ => _scroll + page,
+            4 or 5 /* SB_THUMBPOSITION / SB_THUMBTRACK */ => si.nTrackPos,
+            6 /* SB_TOP */ => 0,
+            7 /* SB_BOTTOM */ => _scrollMax,
+            _ => _scroll,
+        });
     }
 
     /// タブを切り替える。中身がまだ無ければ作る
@@ -121,6 +197,7 @@ internal static unsafe partial class MainWindow
         else if (tab == Tab.Home) { UpdateConnection(); FillApps(); }
         else if (tab == Tab.Apps) Picker.OnShow();
         else if (tab == Tab.Welcome) WelcomeWindow.Refresh();
+        if (_scroll != 0) PlacePanel(_panels[i]); // スクロールしている分、新しく作ったパネルも合わせる
         for (int j = 0; j < _panels.Length; j++)
             if (_panels[j] != 0) ShowWindow(_panels[j], j == i ? SW_SHOW : 0 /* SW_HIDE */);
     }
@@ -130,7 +207,7 @@ internal static unsafe partial class MainWindow
         _home = Panel(_hwnd, "ScrcpyLauncherHome", ContentX, ContentY, ContentWidth, ContentHeight);
         // 接続状態のカード（左に緑・赤の点）
         Theme.Card(_home, 16, 16, 608, 56);
-        Theme.Dot(_home, 34, 38, 12, () => TrayStatus.Connected ? Theme.Green : Theme.Danger);
+        Theme.Dot(_home, 34, 38, 12, () => TrayStatus.Connected ? Theme.Green : TrayStatus.Current == TrayStatus.State.Checking ? Theme.BorderStrong : Theme.Danger);
         _conn = Theme.Title(Child(_home, "STATIC", "", 0x200 /* SS_ENDELLIPSIS */, 58, 31, 550, 26, 0));
         _appsLabel = Theme.Title(Child(_home, "STATIC", L.T("PC で開くアプリ", "Apps to open on the PC", "在电脑上打开的应用"), 0, 16, 92, 608, 26, 0));
         _mirror = Child(_home, "BUTTON", L.T("スマホの画面をそのまま表示", "Mirror the phone screen", "镜像手机屏幕"), WS_TABSTOP | BS_DEFPUSHBUTTON, 16, 290, 300, 36, ID_MIRROR);
@@ -231,12 +308,25 @@ internal static unsafe partial class MainWindow
                     int i = (int)SendMessageW(_nav, LB_GETCURSEL, 0, 0);
                     if (i >= 0 && i < _panels.Length) Select((Tab)i);
                 }
-                // Enter（既定のボタン）は、表示中のタブに渡す（設定・アプリを選ぶの「保存」）。Esc は画面を閉じる
+                // Enter（既定のボタン）は、表示中のタブに渡す（設定・アプリを選ぶの「保存」）。
+                // Esc では閉じない（設定やアプリの選択を保存しないまま、確かめずに消えてしまうため）。閉じるのは右上の ×
                 else if (id == IDOK && _panels[(int)_tab] != 0) SendMessageW(_panels[(int)_tab], WM_COMMAND, w, l);
-                else if (id == IDCANCEL) DestroyWindow(h);
                 return 0;
             case WM_STATUS:
                 StatusChanged();
+                return 0;
+            case 0x0115 /* WM_VSCROLL */:
+                if (_scrollMax > 0) OnScroll((int)(w & 0xFFFF));
+                return 0;
+            case 0x020A /* WM_MOUSEWHEEL */:
+                // 中身のパネルの上で回したホイールもここに来る（一覧や入力欄の上では、そちらが先に使う）
+                // タッチパッドの小さい回転（120 未満）も、余りを持ち越して足していく
+                if (_scrollMax > 0)
+                {
+                    _wheel += (short)((w >> 16) & 0xFFFF) * Scale(40);
+                    int px = _wheel / 120; _wheel -= px * 120;
+                    ScrollTo(_scroll - px);
+                }
                 return 0;
             case WM_ACTIVATE:
                 // ほかの画面（ペアリング・スマホ側の操作）から戻ってきたら、「はじめに」は状態を調べ直す
@@ -265,6 +355,18 @@ internal static unsafe partial class MainWindow
     }
 
     [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct MONITORINFO { public uint cbSize; public RECT rcMonitor, rcWork; public uint dwFlags; }
+    [StructLayout(LayoutKind.Sequential)] struct SCROLLINFO { public uint cbSize, fMask; public int nMin, nMax; public uint nPage; public int nPos, nTrackPos; }
+    [LibraryImport("user32.dll")] private static partial nint MonitorFromWindow(nint h, uint flags);
+    [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool ClientToScreen(nint h, ref POINT p);
+    [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetMonitorInfoW(nint m, ref MONITORINFO mi);
+    [LibraryImport("user32.dll")] private static partial int SetScrollInfo(nint h, int bar, ref SCROLLINFO si, [MarshalAs(UnmanagedType.Bool)] bool redraw);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetScrollInfo(nint h, int bar, ref SCROLLINFO si);
+    [LibraryImport("user32.dll")] private static partial int GetWindowLongW(nint h, int index);
+    [LibraryImport("user32.dll")] private static partial int SetWindowLongW(nint h, int index, int value);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetWindowRect(nint h, out RECT r);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetClientRect(nint h, out RECT r);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool AdjustWindowRectEx(ref RECT r, uint style, [MarshalAs(UnmanagedType.Bool)] bool menu, uint ex);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool IsIconic(nint h);

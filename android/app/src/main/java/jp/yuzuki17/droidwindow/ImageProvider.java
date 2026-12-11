@@ -1,4 +1,4 @@
-package jp.gonzaresu.scrcpyhelper;
+package jp.yuzuki17.droidwindow;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;
@@ -20,7 +20,7 @@ import java.io.FileNotFoundException;
  * 名前を毎回変えるのは、同じ URI だと前の画像をキャッシュしているアプリがあるため。古いものは次の貼り付けで消す
  */
 public final class ImageProvider extends ContentProvider {
-    static final String AUTHORITY = "jp.gonzaresu.scrcpyhelper.images";
+    static final String AUTHORITY = "jp.yuzuki17.droidwindow.images";
     static final String INCOMING = "incoming.png";
 
     static File dir(android.content.Context c) {

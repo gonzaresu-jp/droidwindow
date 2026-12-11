@@ -1,4 +1,4 @@
-# アーキテクチャ早見表（{{PROJECT_NAME}}）
+# アーキテクチャ早見表（DroidWindow）
 
 > 「どこに何があるか」を 1 枚で把握するための文書。**構成を変えたら同じ PR で更新する**（AGENTS.md §12）。
 > 詳細な設計判断は各 § の該当ファイルに書き、ここには地図だけを置く。
@@ -6,33 +6,47 @@
 
 ## 1. 全体像
 
-{{ONE_PARAGRAPH_OVERVIEW}}
+PC 版（Windows のトレイ常駐アプリ）が adb でスマホとつながり、scrcpy をアプリごとの仮想ディスプレイで起動して、スマホのアプリを PC のウィンドウとして開く。スマホのヘルパー（Android アプリ）は、貼り付け・画面のオン/オフ・信頼する Wi-Fi でのワイヤレス デバッグ・通知の転送・「PC にコピー」を受け持つ。インターネットとは通信しない（PC とスマホの間だけ）。
 
 ```
-<!-- 主要な構成とデータの流れを図にする（テキストで十分） -->
-<!-- Web サービス例: 利用者 → Frontend → API → DB / Worker → External -->
-<!-- ローカル/デスクトップアプリ例: UI / CLI → Core Logic → OS API / ローカル設定ファイル -->
-{{ARCHITECTURE_DIAGRAM}}
+スタートメニュー / トレイ / メイン画面（DroidWindow.exe）
+   │  コマンド（app <pkg> など）はトレイのプロセスに WM_COPYDATA で渡す
+   ▼
+トレイ（Tray.cs）── adb（USB / Wi-Fi のワイヤレス デバッグ）──▶ スマホ
+   │                     ├ scrcpy（仮想ディスプレイでアプリを開く）
+   │                     └ am broadcast / content write ──▶ ヘルパー（InfoReceiver・PasteReceiver・ImageProvider）
+   │◀── 通り道（Channel：adb reverse の TCP）── ヘルパー（通知・PC にコピー）
+   ▼
+設定ファイル %APPDATA%\scrcpy-launcher\config.json
 ```
 
 ## 2. プロセス・ビルドターゲット
 
 | 対象 / プロセス | 役割 | ポート / 出力物 | 起動・ビルド方法 |
 |---|---|---|---|
-| {{PROCESS_OR_TARGET}} | {{ROLE}} | {{PORT_OR_ARTIFACT}} | {{HOW_TO_START}} |
+| DroidWindow.exe（トレイ） | 常駐・接続の見張り・アプリを開く・キーの横取り（Ctrl+V など）・通知 | なし（ローカルの adb サーバーは 5037） | `DroidWindow tray`（ログイン時はスタートアップ） |
+| DroidWindow.exe（コマンド） | ショートカットから。トレイに渡すか、自分で開く | — | `DroidWindow open` / `app <pkg>` / `settings` など（docs/USAGE.md） |
+| PC 版のビルド | exe | `dotnet publish` の出力 | `windows/ScrcpyLauncher` で `dotnet publish -c Release` |
+| インストーラー | `DroidWindow-Setup.exe` | `build/installer/` | `scripts/build/build-installer.sh` |
+| ヘルパー | APK | `android/app/build/outputs/apk/release/` | `android` で `./gradlew :app:assembleRelease -PrequireReleaseKey` |
+| 同梱の adb | adb.exe（mDNS 対応） | GitHub Actions の成果物 `adb-selfbuilt` | `.github/workflows/build-adb.yml`（`scripts/build/build-adb.sh`） |
 
 ## 3. 主要なフロー
 
-<!-- 例: 「起動から常駐監視まで」「入力ファイルを受け取って出力するまで」を番号付きで -->
 
-1. {{STEP}}
+1. ショートカットから `DroidWindow app <pkg>` が起動し、トレイが動いていればトレイに渡す（無ければ起動する）
+2. トレイが adb でスマホを探す（USB → すでにつながっている Wi-Fi → ワイヤレス デバッグを mDNS で探す → 設定の「見つからないときに試す接続先」。最後のものは、トレイの起動直後の確認では試さない）
+3. scrcpy を `--new-display` でアプリごとの仮想ディスプレイに起動し、ウィンドウの位置と大きさを戻す（WindowMemory）
+4. ヘルパーの KeepAwakeService が、使っている間だけスマホを起こしておき、ユーザー補助をオンにする（閉じたらオフ）
+5. 接続が切れたら、つなぎ直して開き直す（設定でオフにできる）
 
 ## 4. ディレクトリ構成
 
 | パス | 内容 |
 |---|---|
-| `{{DIR}}/` | {{DESCRIPTION}} |
-| `site/` | 公開用の Web サイト（静的 HTML。導入ガイド・FAQ・プライバシーポリシー・ライセンス。Cloudflare Pages で公開（出力ディレクトリ `site`、ビルドなし、公開先 scrcpylauncher.honna-yuzuki.com）。公開の手順は `docs/SITE.md`） |
+| `android/` | スマホのヘルパー（Java。画面は `MainActivity`、PC からの指示は `InfoReceiver`・`PasteReceiver`、常駐は `KeepAwakeService`、通知は `NotifyService`、信頼する Wi-Fi は `Restorer`） |
+| `windows/installer/` | 個人版のインストーラー（Inno Setup。`scripts/build/build-installer.sh` が作る） |
+| `windows/msix/` | Microsoft Store 用の MSIX のマニフェストとアイコン（`docs/MSIX.md`） |
 | `windows/ScrcpyLauncher/` | PC 版（C# NativeAOT・Win32 直呼び）。画面は `MainWindow.cs` の 1 枚（左のタブ＋右の中身）。タブの中身は各クラスが子パネル（`Win32.Panel`・WS_EX_CONTROLPARENT）として作る: ホーム＝`MainWindow`（接続状態・アプリのボタン）＋`StatusWindow`（ヘルパーの状態）、アプリを選ぶ＝`Picker`、設定＝`SettingsWindow`、はじめに＝`WelcomeWindow`。`PairWindow` だけは別のダイアログ。Tab/Enter は `MainWindow.DialogWindow` を `RunLoop` に渡して処理。トレイは `Tray.cs`（左クリックでメイン画面）。ダークテーマ（色・フォント・自前で描くボタン/スイッチ/タブ/カード）は `Theme.cs`: `Win32.Child` が作るときに自動で合わせ、各ウィンドウプロシージャは最初に `Theme.Handle` を呼ぶ |
 | `windows/scrcpy-bundle/` | 同梱する scrcpy（v5.0.1）に入っているライブラリのライセンス文・版とソースの入手先・照合用の SHA-256（`dotnet publish` が `scrcpy\` に入れる。`docs/STORE.md` §4-2） |
 | `scripts/hooks/` | Git フック（pre-push） |
@@ -44,19 +58,21 @@
 
 ## 5. データ / 永続化（DB スキーマ・設定ファイル）
 
-<!-- DB やローカル設定ファイルが無ければ削除可 -->
 
 | テーブル / ファイル | 内容 | 主なキー / 形式 |
 |---|---|---|
-| {{TABLE_OR_CONFIG}} | {{DESCRIPTION}} | {{KEYS_OR_FORMAT}} |
+| `%APPDATA%\scrcpy-launcher\config.json` | PC 版の設定（選んだアプリ・ウィンドウの位置・言語など）。アンインストールしても残す。壊れていたら `config.json.broken` に移して既定で起動 | JSON（`Config.cs`） |
+| `%LOCALAPPDATA%\scrcpy-launcher\` | 個人版のインストール先（exe・ヘルパーの APK・`licenses\`・`scrcpy\`） | — |
+| スマホの SharedPreferences | ヘルパーの設定（信頼する Wi-Fi・言語） | Android の SharedPreferences |
 
 ## 6. 環境変数
 
-<!-- 環境変数を使わないプロジェクトでは削除可 -->
 
 | キー | 用途 | 必須 | 未設定時の挙動 |
 |---|---|---|---|
-| {{ENV_KEY}} | {{PURPOSE}} | {{REQUIRED}} | {{BEHAVIOR_WHEN_MISSING}} |
+| `DROIDWINDOW_LANG` | テスト用: 画面の言語（ja / en / zh） | いいえ | 設定の言語、なければ Windows の表示言語 |
+| `DROIDWINDOW_TEST_WORKH` | テスト用: 作業領域の高さを小さく見せる（メイン画面のスクロールを確かめる） | いいえ | 実際の作業領域 |
+| `ADB_BUNDLE_DIR` / `SCRCPY_BUNDLE_DIR` | インストーラーに同梱する adb / scrcpy のフォルダー（`build-installer.sh`） | いいえ | `D:/gtmp/adb-selfbuilt` / `D:/tools/scrcpy-win64-v5.0.1` |
 
 ## 表示言語
 

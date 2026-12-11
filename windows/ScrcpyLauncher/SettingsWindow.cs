@@ -9,7 +9,7 @@ namespace ScrcpyLauncher;
 internal static unsafe class SettingsWindow
 {
     const int ID_STARTUP = 10, ID_KEEPOFF = 11, ID_NAVBAR = 12, ID_REMEMBER = 20, ID_KEYBOARD = 13, ID_TIMEOUT = 14,
-        ID_DIR = 15, ID_HOSTS = 16, ID_ARGS = 17, ID_APPARGS = 18, ID_OPENFILE = 19, ID_RECONNECT = 21, ID_NOTIFY = 22, ID_LANG = 23, ID_SAVE = 1, ID_CANCEL = 2;
+        ID_DIR = 15, ID_HOSTS = 16, ID_ARGS = 17, ID_APPARGS = 18, ID_OPENFILE = 19, ID_LICENSES = 24, ID_RECONNECT = 21, ID_NOTIFY = 22, ID_LANG = 23, ID_SAVE = 1, ID_CANCEL = 2;
     const uint BS_AUTOCHECKBOX = 0x3, BS_PUSHBUTTON = 0x0, BM_GETCHECK = 0xF0, BM_SETCHECK = 0xF1, CBS_DROPDOWNLIST = 0x3,
         CB_ADDSTRING = 0x143, CB_GETCURSEL = 0x147, CB_SETCURSEL = 0x14E,
         ES_NUMBER = 0x2000, ES_MULTILINE = 0x4, ES_AUTOVSCROLL = 0x40, ES_WANTRETURN = 0x1000;
@@ -90,8 +90,11 @@ internal static unsafe class SettingsWindow
         _appArgs = Child(_hwnd, "EDIT", "", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 160, y, 464, 32, ID_APPARGS);
 
         y = MainWindow.ContentHeight - 52;
-        Child(_hwnd, "BUTTON", L.T("設定ファイルを開く", "Open settings file", "打开设置文件"), WS_TABSTOP, 16, y, 172, 36, ID_OPENFILE);
-        _saved = Theme.Dim(Child(_hwnd, "STATIC", "", 0, 198, y + 7, 216, 22, 0));
+        Child(_hwnd, "BUTTON", L.T("設定ファイルを開く", "Open settings file", "打开设置文件"), WS_TABSTOP, 16, y, 144, 36, ID_OPENFILE);
+        // 同梱しているもの（scrcpy・adb・FFmpeg など）のライセンス。Store 版はインストール先を開けないので、サイトのページを開く
+        Child(_hwnd, "BUTTON", L.T("ライセンス", "Licenses", "许可证"), WS_TABSTOP, 168, y, 100, 36, ID_LICENSES);
+        // 「保存しました（言語は再起動後）」は 2 行になることがあるので、ボタンと同じ高さにする
+        _saved = Theme.Dim(Child(_hwnd, "STATIC", "", 0, 276, y, 140, 38, 0));
         Child(_hwnd, "BUTTON", L.T("保存", "Save", "保存"), WS_TABSTOP | BS_DEFPUSHBUTTON, 424, y, 96, 36, ID_SAVE);
         Child(_hwnd, "BUTTON", L.T("元に戻す", "Revert", "还原"), WS_TABSTOP, 528, y, 96, 36, ID_CANCEL);
 
@@ -167,9 +170,12 @@ internal static unsafe class SettingsWindow
         c.AppArgs = SplitArgs(Text(_appArgs));
         c.Save();
         // 通知の転送を切り替えたら、つながっているスマホにすぐ伝える（adb を呼ぶので画面を固めないよう別スレッドで）。
-        // 画面だけを開いたとき（phonelaunch settings）は保存のすぐ後に閉じてプロセスが終わることがあるので、終わる前に伝え終えるよう前景のスレッドにする
+        // 画面だけを開いたとき（DroidWindow settings）は保存のすぐ後に閉じてプロセスが終わることがあるので、終わる前に伝え終えるよう前景のスレッドにする
         if (c.ForwardNotifications != notifyWas) new Thread(() => Channel.ApplyNotifySetting(c)) { IsBackground = false }.Start();
-        if (!Shortcut.Packaged && Checked(_startup) != Shortcut.StartupEnabled) Shortcut.SetStartup(Checked(_startup));
+        // スタートアップの登録は PowerShell を呼ぶので、画面を固めないよう別スレッドで（終わる前に閉じてもよいよう前景のスレッド）
+        bool wantStartup = Checked(_startup);
+        if (!Shortcut.Packaged && wantStartup != Shortcut.StartupEnabled)
+            new Thread(() => { try { Shortcut.SetStartup(wantStartup); } catch (Exception e) { Tools.Error(e.Message); } }) { IsBackground = false }.Start();
         if (langChanged)
         {
             // スタートメニューの固定の名前（「スマホの画面」など）を新しい言語にする。このプロセスの言語は再起動まで変わらないので、言語を渡す。
@@ -192,7 +198,7 @@ internal static unsafe class SettingsWindow
             "The language changes after DroidWindow restarts. Restart now?",
             "重新启动 DroidWindow 后语言才会更改。现在重新启动吗？"))) return;
         if (Tray.InTray) { Tray.Restart(); return; } // この画面ごと閉じて、新しいトレイが起動する
-        // 別のプロセスの画面（phonelaunch settings）: 動いているトレイに起動し直してもらい、この画面も開き直す。
+        // 別のプロセスの画面（DroidWindow settings）: 動いているトレイに起動し直してもらい、この画面も開き直す。
         // 初めの scrcpy の場所を聞く流れ（Saved がある）では、閉じた後に先へ進むので開き直さない
         Tray.RequestRestart();
         try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "settings") { UseShellExecute = false }); }
@@ -234,6 +240,19 @@ internal static unsafe class SettingsWindow
     internal static string JoinArgs(IEnumerable<string> args) =>
         string.Join(" ", args.Select(a => a.Length == 0 || a.Any(char.IsWhiteSpace) ? $"\"{a}\"" : a));
 
+    static void OpenLicenses()
+    {
+        var dir = Path.Combine(AppContext.BaseDirectory, "licenses");
+        try
+        {
+            if (!Shortcut.Packaged && Directory.Exists(dir))
+                Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { dir }, UseShellExecute = false });
+            else
+                Process.Start(new ProcessStartInfo(L.T("https://droidwindow.honna-yuzuki.com/licenses.html", "https://droidwindow.honna-yuzuki.com/en/licenses.html", "https://droidwindow.honna-yuzuki.com/zh/licenses.html")) { UseShellExecute = true });
+        }
+        catch (Exception e) { Tools.Error(e.Message); }
+    }
+
     static void OpenFile()
     {
         if (!File.Exists(Config.FilePath)) Config.Load().Save();
@@ -250,7 +269,11 @@ internal static unsafe class SettingsWindow
                 switch ((int)(w & 0xFFFF))
                 {
                     case ID_SAVE:
-                        if (Save(out var langChanged))
+                        bool ok, langChanged = false;
+                        // ファイルに書けない（ほかのアプリが開いている・権限が無い）ときも画面を落とさず、理由を出す
+                        try { ok = Save(out langChanged); }
+                        catch (Exception e) { ok = false; SetWindowTextW(_saved, L.T("保存できませんでした: ", "Couldn’t save: ", "无法保存：") + e.Message); }
+                        if (ok)
                         {
                             SetWindowTextW(_saved, langChanged ? L.T("保存しました（言語は再起動後）", "Saved (language after restart)", "已保存（语言在重启后生效）") : L.T("保存しました", "Saved", "已保存"));
                             if (langChanged) OfferRestart();
@@ -259,6 +282,7 @@ internal static unsafe class SettingsWindow
                         break;
                     case ID_CANCEL: Load(); SetWindowTextW(_saved, ""); break;
                     case ID_OPENFILE: OpenFile(); break;
+                    case ID_LICENSES: OpenLicenses(); break;
                     case ID_STARTUP when Shortcut.Packaged: Shortcut.OpenStartupSettings(); break;
                 }
                 return 0;

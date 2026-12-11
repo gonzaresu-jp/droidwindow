@@ -5,8 +5,8 @@
     <TargetFramework>net9.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>phonelaunch</AssemblyName>
-    <!-- Windows の通知の差出人・タスクマネージャーに出る名前（exe のファイル名 phonelaunch.exe は変えない） -->
+    <AssemblyName>DroidWindow</AssemblyName>
+    <!-- Windows の通知の差出人・タスクマネージャーに出る名前（2026-12-11 に exe の名前も phonelaunch.exe から DroidWindow.exe に変えた） -->
     <AssemblyTitle>DroidWindow</AssemblyTitle>
     <Product>DroidWindow</Product>
     <Company>DroidWindow</Company>
@@ -15,7 +15,6 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <UseSystemResourceKeys>true</UseSystemResourceKeys>
     <OptimizationPreference>Size</OptimizationPreference>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
@@ -26,7 +25,7 @@
     <PackageReference Include="Microsoft.DotNet.ILCompiler" Version="9.0.23" />
   </ItemGroup>
   <ItemGroup>
-    <!-- phonelaunch.exe に組み込まれる .NET の実行環境（NativeAOT）のライセンスと第三者の表示（MIT。ILCompiler 9.0.23 のパッケージに入っているもの）。
+    <!-- DroidWindow.exe に組み込まれる .NET の実行環境（NativeAOT）のライセンスと第三者の表示（MIT。ILCompiler 9.0.23 のパッケージに入っているもの）。
          ILCompiler の版を上げたら差し替える -->
     <None Include="..\licenses\dotnet\*" Link="licenses\dotnet\%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
     <!-- 通知の差出人のアイコン（Tray.RegisterAppId が HKCU に登録する） -->
@@ -34,7 +33,7 @@
   </ItemGroup>
   <!-- スマホ用ヘルパーの APK を exe の隣に同梱する（「接続状態」画面から adb で入れる） -->
   <ItemGroup Condition="Exists('../../android/app/build/outputs/apk/release/app-release.apk')">
-    <None Include="../../android/app/build/outputs/apk/release/app-release.apk" Link="scrcpy-helper.apk" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../android/app/build/outputs/apk/release/app-release.apk" Link="droidwindow-helper.apk" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- scrcpy を同梱する（Store 版など）:
        dotnet publish -p:ScrcpyBundleDir=<scrcpy の Windows 版を展開したフォルダー> -p:AdbBundleDir=<自前ビルドの adb のフォルダー>
