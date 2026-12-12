@@ -182,3 +182,35 @@ footer.site a:hover { color: var(--fg); }
 .tablewrap table { margin: 0; min-width: 640px; }
 .tablewrap th:first-child, .tablewrap td:first-child { min-width: 150px; }
 .tablenote { color: var(--muted); font-size: 14px; }
+
+/* トップ画像は本文幅より大きく見せる */
+.shot {
+  width: min(1180px, calc(100vw - 32px));
+  margin-left: 50%;
+  transform: translateX(-50%);
+}
+.shot img, .gallery img { cursor: zoom-in; }
+
+/* 画像タップ時の拡大表示（koinoyamai.love のメディア表示に合わせた挙動） */
+.lightbox {
+  position: fixed; inset: 0; z-index: 100;
+  display: none; align-items: center; justify-content: center;
+  background: rgba(8, 10, 16, 0.82);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.lightbox.open { display: flex; }
+.lightbox img {
+  max-width: calc(100vw - 32px); max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  border-radius: 12px; user-select: none; -webkit-user-drag: none;
+  touch-action: none;
+}
+.lightbox img.zoomed { cursor: grab; }
+.lightbox img.zoomed:active { cursor: grabbing; }
+.lightbox .close {
+  position: absolute; top: 16px; right: 16px;
+  width: 44px; height: 44px; border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(20, 24, 34, 0.7); color: #fff;
+  font-size: 22px; line-height: 1; cursor: pointer;
+}
