@@ -214,3 +214,48 @@ footer.site a:hover { color: var(--fg); }
   background: rgba(20, 24, 34, 0.7); color: #fff;
   font-size: 22px; line-height: 1; cursor: pointer;
 }
+
+/* トップのヒーロー: 全画面背景画像＋文字重ね */
+.hero {
+  position: relative; overflow: hidden;
+  min-height: min(82vh, 760px);
+  display: flex; align-items: flex-end;
+  margin-top: -40px; margin-bottom: 8px;
+}
+.hero-bg {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: center 30%;
+  cursor: zoom-in;
+}
+.hero-shade {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(to top, rgba(10,12,18,0.92) 0%, rgba(10,12,18,0.55) 42%, rgba(10,12,18,0.08) 72%);
+}
+.hero-inner {
+  position: relative; width: 100%; max-width: 1180px;
+  margin: 0 auto; padding: 120px 24px 44px;
+  pointer-events: none;
+}
+.hero-inner h1 { font-size: clamp(32px, 5.2vw, 54px); max-width: 760px; }
+.hero-inner .lead { color: #d7dae0; font-size: clamp(16px, 2vw, 20px); }
+.hero-inner .buttons { pointer-events: auto; margin-bottom: 0; }
+@media (max-width: 600px) {
+  .hero { min-height: 68vh; }
+  .hero-inner { padding: 80px 20px 32px; }
+}
+
+/* ライトボックスの前後移動 */
+.lightbox .nav {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 48px; height: 48px; border-radius: 50%;
+  border: 1px solid rgba(255,255,255,0.35);
+  background: rgba(20,24,34,0.7); color: #fff;
+  font-size: 26px; line-height: 1; cursor: pointer; z-index: 2;
+}
+.lightbox .prev { left: 14px; }
+.lightbox .next { right: 14px; }
+.lightbox .count {
+  position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+  color: rgba(255,255,255,0.85); font-size: 14px; z-index: 2;
+  text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+}
