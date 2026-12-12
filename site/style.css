@@ -132,6 +132,16 @@ footer.site a:hover { color: var(--fg); }
   border: 1px solid var(--line-strong); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
 }
 
+/* 紹介動画と画面のギャラリー（日本語ページ） */
+.trailer { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line-strong); background: #000; }
+.credit { color: var(--muted); font-size: 14px; margin-top: 8px; }
+.gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px 18px; margin: 18px 0; }
+.gallery figure { margin: 0; }
+.gallery img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); }
+.gallery figcaption { margin-top: 10px; color: var(--muted); font-size: 15px; }
+.gallery figcaption b { display: block; color: var(--fg); margin-bottom: 2px; }
+@media (max-width: 600px) { .gallery { grid-template-columns: 1fr; } }
+
 /* トップの「アプリの画面」の図（英語・中国語ページ。HTML と CSS だけで描く。写真ではない） */
 .mock {
   margin: 34px 0 8px; border: 1px solid var(--line-strong); border-radius: 12px; overflow: hidden;
