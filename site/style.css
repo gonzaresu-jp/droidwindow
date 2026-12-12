@@ -259,3 +259,15 @@ footer.site a:hover { color: var(--fg); }
   color: rgba(255,255,255,0.85); font-size: 14px; z-index: 2;
   text-shadow: 0 1px 4px rgba(0,0,0,0.8);
 }
+
+/* ヒーロー改訂: デバイス画像を切らずにそのまま大きく見せる */
+.hero {
+  display: block; min-height: 0; overflow: visible;
+  background: #05070a; margin-top: -40px; margin-bottom: 8px;
+}
+.hero-inner { padding: 56px 24px 8px; pointer-events: auto; }
+.hero-inner .buttons { pointer-events: auto; }
+.hero-img {
+  display: block; width: min(1200px, 100%); height: auto;
+  margin: 0 auto;
+}

@@ -2,7 +2,7 @@
 // 前後移動（ボタン／スワイプ／矢印キー）とピンチ・ダブルタップ拡大を足したもの。
 (function () {
   var targets = Array.prototype.slice.call(
-    document.querySelectorAll('.hero-bg, .shot img, .gallery img'));
+    document.querySelectorAll('.shot img, .gallery img'));
   if (!targets.length) return;
 
   var box = document.createElement('div');
