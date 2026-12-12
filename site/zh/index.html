@@ -90,6 +90,75 @@
     </div>
   </div>
 
+  <h2>能做什么、不能做什么（功能对比）</h2>
+  <h3>基本</h3>
+  <div class="tablewrap"><table>
+    <tr><th></th><th>DroidWindow</th><th>手机连接 (Phone Link，2026年12月)</th><th>scrcpy v5.0.1（原版）</th></tr>
+    <tr><td>支持的手机</td><td>Android 11 及以上，不限品牌</td><td>应用流式传输仅限三星等部分机型</td><td>大多数 Android</td></tr>
+    <tr><td>支持的电脑</td><td>Windows</td><td>Windows</td><td>Windows / Mac / Linux</td></tr>
+    <tr><td>iPhone</td><td>×</td><td>△（通知、照片等部分功能）</td><td>×</td></tr>
+    <tr><td>账户</td><td>不需要</td><td>需要微软账户</td><td>不需要</td></tr>
+    <tr><td>数据收集</td><td>无（无服务器）</td><td>依微软条款</td><td>无</td></tr>
+    <tr><td>开源</td><td>○（MIT）</td><td>×</td><td>○（Apache 2.0）</td></tr>
+    <tr><td>价格</td><td>817日元买断，7天试用</td><td>免费</td><td>免费</td></tr>
+  </table></div>
+  <h3>连接方式</h3>
+  <div class="tablewrap"><table>
+    <tr><th></th><th>DroidWindow</th><th>手机连接 (Phone Link，2026年12月)</th><th>scrcpy v5.0.1（原版）</th></tr>
+    <tr><td>USB 连接</td><td>○</td><td>△（仅初始设置）</td><td>○</td></tr>
+    <tr><td>Wi-Fi 连接</td><td>○（无线调试）</td><td>○</td><td>○（手动设置）</td></tr>
+    <tr><td>配对</td><td>二维码／6位代码，有向导</td><td>二维码</td><td>手动（adb 命令）</td></tr>
+    <tr><td>自动发现与重连</td><td>○（mDNS）</td><td>○</td><td>×</td></tr>
+    <tr><td>外出时使用（VPN）</td><td>○（Tailscale 等）</td><td>×（同一网络）</td><td>△（手动设置）</td></tr>
+    <tr><td>多台手机切换</td><td>○</td><td>△</td><td>△（手动指定）</td></tr>
+    <tr><td>可信 Wi-Fi 自动开关</td><td>○</td><td>×</td><td>×</td></tr>
+  </table></div>
+  <h3>画面与操作</h3>
+  <div class="tablewrap"><table>
+    <tr><th></th><th>DroidWindow</th><th>手机连接 (Phone Link，2026年12月)</th><th>scrcpy v5.0.1（原版）</th></tr>
+    <tr><td>按应用开窗口</td><td>○</td><td>△（仅限部分机型）</td><td>△（需命令行参数）</td></tr>
+    <tr><td>手机画面镜像</td><td>○</td><td>△（仅限部分机型）</td><td>○</td></tr>
+    <tr><td>从开始菜单启动</td><td>○（自动创建快捷方式）</td><td>×</td><td>×</td></tr>
+    <tr><td>窗口位置记忆</td><td>○（按应用）</td><td>×</td><td>×</td></tr>
+    <tr><td>隐藏手机屏幕（黑屏遮盖）</td><td>○</td><td>×</td><td>△（息屏参数）</td></tr>
+    <tr><td>锁屏时使用</td><td>△（Android 13 及以上）</td><td>△</td><td>△（Android 13 及以上）</td></tr>
+    <tr><td>键盘输入（输入法）</td><td>○（手机端输入法转换）</td><td>○</td><td>○</td></tr>
+    <tr><td>录屏（带声音）</td><td>○</td><td>×</td><td>○（需命令行参数）</td></tr>
+    <tr><td>截图快捷键</td><td>○（保存并复制到剪贴板）</td><td>×</td><td>×</td></tr>
+  </table></div>
+  <h3>文字、照片、文件复制</h3>
+  <div class="tablewrap"><table>
+    <tr><th></th><th>DroidWindow</th><th>手机连接 (Phone Link，2026年12月)</th><th>scrcpy v5.0.1（原版）</th></tr>
+    <tr><td>PC→手机 粘贴文字</td><td>○（直接输入，锁屏也可）</td><td>△（部分机型的剪贴板共享）</td><td>△（剪贴板同步）</td></tr>
+    <tr><td>PC→手机 粘贴图片</td><td>○（Ctrl+V）</td><td>×</td><td>×</td></tr>
+    <tr><td>手机→PC 复制图片</td><td>○（分享菜单「复制到 PC」）</td><td>△（浏览并保存照片）</td><td>×</td></tr>
+    <tr><td>手机→PC 复制文字</td><td>×（分享仅限图片）</td><td>△（仅限部分机型）</td><td>△（剪贴板同步）</td></tr>
+    <tr><td>浏览照片图库</td><td>×</td><td>○</td><td>×</td></tr>
+    <tr><td>任意文件传输</td><td>×</td><td>△（部分机型拖放）</td><td>△（拖放推送）</td></tr>
+  </table></div>
+  <h3>通知与其他</h3>
+  <div class="tablewrap"><table>
+    <tr><th></th><th>DroidWindow</th><th>手机连接 (Phone Link，2026年12月)</th><th>scrcpy v5.0.1（原版）</th></tr>
+    <tr><td>通知转发</td><td>○（带应用图标）</td><td>○</td><td>×</td></tr>
+    <tr><td>点击通知打开应用</td><td>○</td><td>△</td><td>×</td></tr>
+    <tr><td>隐藏敏感通知内容</td><td>○（仅转发应用名）</td><td>△</td><td>×</td></tr>
+    <tr><td>在 PC 上接打电话</td><td>×</td><td>○</td><td>×</td></tr>
+    <tr><td>短信（专用界面）</td><td>×（可通过应用窗口）</td><td>○</td><td>×</td></tr>
+    <tr><td>无障碍服务自动开关</td><td>○（仅会话期间）</td><td>－（不使用）</td><td>×</td></tr>
+    <tr><td>助手应用自动更新</td><td>○（由 PC 更新）</td><td>○（经商店）</td><td>－</td></tr>
+    <tr><td>界面语言</td><td>日本語／English／简体中文</td><td>多语言</td><td>以英语为主</td></tr>
+  </table></div>
+  <p class="tablenote">对比基于2026年12月各产品的规格。scrcpy 为 v5.0.1（与 DroidWindow 内置版本相同），未来版本可能会增加功能。Phone Link 支持的机型和功能也可能变化。</p>
+  <h3>DroidWindow 做不到的事</h3>
+  <ul>
+    <li>不支持 iPhone 和 Mac（仅 Windows + Android）</li>
+    <li>不支持 Android 10 及更早版本（无线调试需要 11 及以上）</li>
+    <li>Android 12 及更早版本，锁屏时无法显示应用</li>
+    <li>没有电话、短信专用功能（可打开应用窗口使用）</li>
+    <li>不能浏览照片图库或传输任意文件（仅图片复制粘贴）</li>
+    <li>手机上复制的文字无法发送到 PC</li>
+  </ul>
+
   <h2>需要的设备</h2>
   <ul>
     <li>Windows 10 / 11 的 PC</li>

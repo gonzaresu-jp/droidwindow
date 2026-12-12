@@ -81,6 +81,75 @@
     </div>
   </div>
 
+  <h2>できること・できないこと（比較表）</h2>
+  <h3>基本</h3>
+  <div class="tablewrap"><table>
+    <tr><th></th><th>DroidWindow</th><th>スマホ連携（Phone Link、2026年12月時点）</th><th>scrcpy v5.0.1（素）</th></tr>
+    <tr><td>対応スマホ</td><td>Android 11 以降、メーカー問わず</td><td>アプリ表示は Samsung など一部機種のみ</td><td>Android 全般</td></tr>
+    <tr><td>対応 PC</td><td>Windows</td><td>Windows</td><td>Windows / Mac / Linux</td></tr>
+    <tr><td>iPhone</td><td>×</td><td>×（通知・写真など一部のみ）</td><td>×</td></tr>
+    <tr><td>アカウント</td><td>不要</td><td>Microsoft アカウント必要</td><td>不要</td></tr>
+    <tr><td>データ収集</td><td>なし（サーバーなし）</td><td>Microsoft の規約による</td><td>なし</td></tr>
+    <tr><td>ソース公開</td><td>○（MIT）</td><td>×</td><td>○（Apache 2.0）</td></tr>
+    <tr><td>価格</td><td>817円買い切り・7日体験</td><td>無料</td><td>無料</td></tr>
+  </table></div>
+  <h3>接続方式</h3>
+  <div class="tablewrap"><table>
+    <tr><th></th><th>DroidWindow</th><th>スマホ連携（Phone Link、2026年12月時点）</th><th>scrcpy v5.0.1（素）</th></tr>
+    <tr><td>USB 接続</td><td>○</td><td>△（初期設定のみ）</td><td>○</td></tr>
+    <tr><td>Wi-Fi 接続</td><td>○（ワイヤレスデバッグ）</td><td>○</td><td>○（手動設定）</td></tr>
+    <tr><td>ペアリング</td><td>QR コード／6桁コード、ガイド付き</td><td>QR コード</td><td>手動（adb コマンド）</td></tr>
+    <tr><td>自動発見・再接続</td><td>○（mDNS、自動つなぎ直し）</td><td>○</td><td>×</td></tr>
+    <tr><td>外出先から（VPN 経由）</td><td>○（Tailscale 等）</td><td>×（同一ネットワーク）</td><td>△（手動設定）</td></tr>
+    <tr><td>複数スマホの切り替え</td><td>○</td><td>△</td><td>△（手動指定）</td></tr>
+    <tr><td>信頼する Wi-Fi で自動 ON/OFF</td><td>○</td><td>×</td><td>×</td></tr>
+  </table></div>
+  <h3>画面・操作</h3>
+  <div class="tablewrap"><table>
+    <tr><th></th><th>DroidWindow</th><th>スマホ連携（Phone Link、2026年12月時点）</th><th>scrcpy v5.0.1（素）</th></tr>
+    <tr><td>アプリごとのウィンドウ</td><td>○</td><td>△（対応機種のみ）</td><td>△（コマンド指定）</td></tr>
+    <tr><td>スマホ画面そのまま表示</td><td>○</td><td>△（対応機種のみ）</td><td>○</td></tr>
+    <tr><td>スタートメニューから起動</td><td>○（ショートカット自動作成）</td><td>×</td><td>×</td></tr>
+    <tr><td>ウィンドウ位置・大きさの記憶</td><td>○（アプリごと）</td><td>×</td><td>×</td></tr>
+    <tr><td>スマホ画面を隠す（黒カバー）</td><td>○</td><td>×</td><td>△（画面オフ指定）</td></tr>
+    <tr><td>ロック中の表示</td><td>△（Android 13 以降）</td><td>△</td><td>△（Android 13 以降）</td></tr>
+    <tr><td>キーボード入力（日本語 IME）</td><td>○（スマホ側 IME で変換）</td><td>○</td><td>○</td></tr>
+    <tr><td>録画（音声つき）</td><td>○</td><td>×</td><td>○（コマンド指定）</td></tr>
+    <tr><td>スクリーンショット保存</td><td>○（キー一発、クリップボードにも）</td><td>×</td><td>×</td></tr>
+  </table></div>
+  <h3>文字・写真・ファイルのコピー</h3>
+  <div class="tablewrap"><table>
+    <tr><th></th><th>DroidWindow</th><th>スマホ連携（Phone Link、2026年12月時点）</th><th>scrcpy v5.0.1（素）</th></tr>
+    <tr><td>PC→スマホ 文字貼り付け</td><td>○（直接入力、ロック中も可）</td><td>△（対応機種のクリップボード共有）</td><td>△（クリップボード同期）</td></tr>
+    <tr><td>PC→スマホ 画像貼り付け</td><td>○（Ctrl+V）</td><td>×</td><td>×</td></tr>
+    <tr><td>スマホ→PC 画像コピー</td><td>○（共有メニュー「PC にコピー」）</td><td>△（写真の閲覧・保存）</td><td>×</td></tr>
+    <tr><td>スマホ→PC 文字コピー</td><td>×（共有経由は画像のみ）</td><td>△（対応機種のみ）</td><td>△（クリップボード同期）</td></tr>
+    <tr><td>写真ギャラリーの閲覧</td><td>×</td><td>○</td><td>×</td></tr>
+    <tr><td>任意ファイルの転送</td><td>×</td><td>△（対応機種のドラッグ＆ドロップ）</td><td>△（ドラッグ＆ドロップで push）</td></tr>
+  </table></div>
+  <h3>通知・その他</h3>
+  <div class="tablewrap"><table>
+    <tr><th></th><th>DroidWindow</th><th>スマホ連携（Phone Link、2026年12月時点）</th><th>scrcpy v5.0.1（素）</th></tr>
+    <tr><td>通知の転送</td><td>○（アプリのアイコンつき）</td><td>○</td><td>×</td></tr>
+    <tr><td>通知クリックでアプリを開く</td><td>○</td><td>△</td><td>×</td></tr>
+    <tr><td>機密通知の内容を隠す</td><td>○（アプリ名のみ転送）</td><td>△</td><td>×</td></tr>
+    <tr><td>電話の発着信（PC から）</td><td>×</td><td>○</td><td>×</td></tr>
+    <tr><td>SMS の送受信（専用画面）</td><td>×（アプリの窓では可）</td><td>○</td><td>×</td></tr>
+    <tr><td>ユーザー補助の自動 ON/OFF</td><td>○（セッション中だけ）</td><td>－（使わない）</td><td>×</td></tr>
+    <tr><td>ヘルパーの自動更新</td><td>○（PC から）</td><td>○（Store 経由）</td><td>－</td></tr>
+    <tr><td>表示言語</td><td>日本語／English／简体中文</td><td>多言語</td><td>英語中心</td></tr>
+  </table></div>
+  <p class="tablenote">比較は2026年12月時点の各製品の仕様に基づきます。scrcpy は v5.0.1（DroidWindow 同梱版と同じ）で、将来の版で機能が追加されることがあります。Phone Link の対応機種・機能も変わることがあります。</p>
+  <h3>DroidWindow でできないこと</h3>
+  <ul>
+    <li>iPhone、Mac には対応していない（Windows + Android 専用）</li>
+    <li>Android 10 以前は使えない（ワイヤレスデバッグが 11 以降のため）</li>
+    <li>Android 12 以前は、スマホのロック中はアプリを表示できない</li>
+    <li>電話・SMS の専用機能はない（アプリのウィンドウを開けば使える）</li>
+    <li>写真ギャラリーの閲覧、任意ファイルの転送はない（画像のコピー＆ペーストのみ）</li>
+    <li>スマホでコピーした文字を PC へ送る機能はない</li>
+  </ul>
+
   <h2>必要なもの</h2>
   <ul>
     <li>Windows 10 / 11 の PC</li>
