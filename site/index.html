@@ -10,6 +10,11 @@
 <meta property="og:description" content="Android スマホのアプリを、Windows のスタートメニューから 1 クリックで PC のウィンドウとして開くランチャー。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://droidwindow.honna-yuzuki.com/">
+<meta property="og:image" content="https://droidwindow.honna-yuzuki.com/img/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Windows のデスクトップに、DroidWindow のホームと、スマホの画面を映したウィンドウが並んでいる">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="alternate" hreflang="ja" href="https://droidwindow.honna-yuzuki.com/">
 <link rel="alternate" hreflang="en" href="https://droidwindow.honna-yuzuki.com/en/">
 <link rel="alternate" hreflang="zh" href="https://droidwindow.honna-yuzuki.com/zh/">
@@ -43,24 +48,9 @@
     <a class="button" href="guide.html#download">ダウンロード</a>
   </div>
 
-  <div class="mock" role="img" aria-label="DroidWindow の画面のイメージ">
-    <div class="bar"><img src="favicon.svg" alt="">DroidWindow<span class="dots">– □ ×</span></div>
-    <div class="body">
-      <div class="side">
-        <div class="logo"><img src="favicon.svg" alt="">DroidWindow</div>
-        <div class="tab on">ホーム</div><div class="tab">アプリを選ぶ</div><div class="tab">設定</div><div class="tab">はじめに</div>
-      </div>
-      <div class="content">
-        <div class="status"><i></i><div><b>スマホとつながっています（Wi-Fi）</b><span>アプリを押すと、PC のウィンドウで開きます</span></div></div>
-        <div class="tiles">
-          <div class="tile"><i style="background:#06c755">L</i>LINE</div>
-          <div class="tile"><i style="background:#ff0033">▶</i>YouTube</div>
-          <div class="tile"><i style="background:#4285f4">C</i>Chrome</div>
-          <div class="tile"><i style="background:#3a3b40">▢</i>スマホの画面</div>
-        </div>
-      </div>
-    </div>
-  </div>
+  <figure class="shot">
+    <img src="img/home-and-phone-1640.webp" srcset="img/home-and-phone-820.webp 820w, img/home-and-phone-1640.webp 1640w" sizes="(max-width: 820px) 100vw, 780px" width="1640" height="922" alt="Windows のデスクトップに、DroidWindow のホームと、スマホの画面を映したウィンドウが並んでいる">
+  </figure>
 
   <div class="cards">
     <div class="card">
@@ -79,6 +69,37 @@
       <h3>スマホはそのまま使える</h3>
       <p>PC で開いている間も、スマホは電源ボタンでいつもどおり点けたり消したりできます。PC のウィンドウは止まりません。</p>
     </div>
+  </div>
+
+  <h2 id="video">紹介動画（1 分）</h2>
+  <video class="trailer" controls preload="none" playsinline poster="img/home-and-phone-820.webp" width="1280" height="720" aria-label="DroidWindow の紹介動画">
+    <source src="img/trailer-ja.mp4" type="video/mp4">
+    <a href="img/trailer-ja.mp4">紹介動画を開く（MP4）</a>
+  </video>
+  <p class="credit">音が出ます。BGM: Sub_Clair「Commercial Instrumental」（Pixabay）</p>
+
+  <h2 id="screens">画面</h2>
+  <div class="gallery">
+    <figure>
+      <img src="img/start-menu-1366.webp" srcset="img/start-menu-683.webp 683w, img/start-menu-1366.webp 1366w" sizes="(max-width: 600px) 100vw, 390px" width="1366" height="768" loading="lazy" alt="スタートメニューの DroidWindow フォルダーに、スマホのアプリが元のアイコンで並んでいる">
+      <figcaption><b>スタートメニューから開く</b>選んだアプリは、元のアイコンのままスタートメニューの「DroidWindow」に並びます。</figcaption>
+    </figure>
+    <figure>
+      <img src="img/choose-apps-1366.webp" srcset="img/choose-apps-683.webp 683w, img/choose-apps-1366.webp 1366w" sizes="(max-width: 600px) 100vw, 390px" width="1366" height="768" loading="lazy" alt="「アプリを選ぶ」の画面。左にスマホのアプリ、右に PC で開くアプリの一覧">
+      <figcaption><b>PC で開くアプリを選ぶ</b>左の一覧からダブルクリックで追加し、「保存」で決まります。</figcaption>
+    </figure>
+    <figure>
+      <img src="img/tray-shape-1366.webp" srcset="img/tray-shape-683.webp 683w, img/tray-shape-1366.webp 1366w" sizes="(max-width: 600px) 100vw, 390px" width="1366" height="768" loading="lazy" alt="タスクトレイのメニューから、アプリの画面の形（縦長・横長・正方形）を選んでいる">
+      <figcaption><b>トレイからすぐ開く</b>タスクトレイのメニューからもアプリを開けます。アプリごとに、縦長・横長・正方形の窓の形を選べます。</figcaption>
+    </figure>
+    <figure>
+      <img src="img/wifi-pair-1366.webp" srcset="img/wifi-pair-683.webp 683w, img/wifi-pair-1366.webp 1366w" sizes="(max-width: 600px) 100vw, 390px" width="1366" height="768" loading="lazy" alt="「Wi-Fi でつなぐ」の画面。QR コードと、6 桁のコードを入れる欄">
+      <figcaption><b>ケーブルなしでつなぐ</b>はじめの 1 回だけ、QR コードか 6 桁のコードでペア設定します。以後は同じ Wi-Fi で自動でつながります。</figcaption>
+    </figure>
+    <figure>
+      <img src="img/settings-1366.webp" srcset="img/settings-683.webp 683w, img/settings-1366.webp 1366w" sizes="(max-width: 600px) 100vw, 390px" width="1366" height="768" loading="lazy" alt="設定の画面。常駐、ウィンドウの位置と大きさを覚える、通知を PC に出す、文字の入力などの項目">
+      <figcaption><b>設定</b>Windows の起動時の常駐、窓の位置の記憶、スマホの通知を PC に出す、などを切り替えられます。</figcaption>
+    </figure>
   </div>
 
   <h2>できること・できないこと（比較表）</h2>
