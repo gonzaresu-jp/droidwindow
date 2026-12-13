@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using Windows.Services.Store;
 
 namespace ScrcpyLauncher;
@@ -20,6 +20,7 @@ static class License
         public int DaysLeft => Math.Max(1, (int)Math.Ceiling((Expires - DateTimeOffset.Now).TotalDays));
     }
 
+    const string StoreId = "9NC0GJDDTRMT";
     static readonly Info Full = new(Kind.Full, DateTimeOffset.MaxValue);
     static readonly TimeSpan CacheFor = TimeSpan.FromMinutes(10);
     static readonly object _gate = new();
@@ -103,9 +104,10 @@ static class License
     public static void OpenStore()
     {
         _cachedAt = DateTime.MinValue; // 戻ってきたら聞き直す
-        var url = AppPackage.FamilyName is { } pfn
-            ? "ms-windows-store://pdp/?PFN=" + Uri.EscapeDataString(pfn)
-            : "https://droidwindow.honna-yuzuki.com/"; // Store 版でない（試しに DROIDWINDOW_LICENSE_SIM を入れたとき）
+        // Store の製品 ID（Partner Center で予約した DroidWindow。windows/msix/AppxManifest.xml）
+        var url = Shortcut.Packaged
+            ? "ms-windows-store://pdp/?ProductId=" + StoreId
+            : "https://apps.microsoft.com/detail/" + StoreId; // Store 版でない（試しに DROIDWINDOW_LICENSE_SIM を入れたとき）
         try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(); }
         catch (Exception e) { Tools.Error(e.Message); }
     }

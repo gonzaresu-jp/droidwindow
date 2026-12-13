@@ -3,6 +3,18 @@
 Store で売る計画の前提「MSIX の中からショートカットを作れるか」を確かめた記録。
 2026-12-05、Windows 11（10.0.26300）、開発者モードでの登録（`Add-AppxPackage -Register windows/msix/AppxManifest.xml`）で実測。
 
+## Store に出す MSIX の作り方（2026-12-13）
+
+```bash
+# 先に android で正式な鍵の assembleRelease を済ませておく（ヘルパーの APK を同梱するため）
+bash scripts/build/build-msix.sh   # -> build/msix/DroidWindow-<版>.msix
+```
+
+- `windows/msix/AppxManifest.xml` の Identity（`Yuzuki17.DroidWindow`、`CN=CD663CE6-D8AF-4E09-A09B-F322006FC8B4`）と PublisherDisplayName（`Yuzuki17`）は Partner Center で予約した値（Store ID `9NC0GJDDTRMT`）。変えると Store に出せない
+- 版はヘルパーの versionName（`android/app/build.gradle`）に 4 つ目の `0` を足したもの。Store には前に出した版より大きい版しか出せない
+- 同梱する scrcpy と adb の場所は `SCRCPY_BUNDLE_DIR`・`ADB_BUNDLE_DIR` で変えられる（adb は mDNS 入りの自前ビルド）
+- 署名はしない（Store が署名する）。手元で確かめるときは `Add-AppxPackage -Register build/msix/app/AppxManifest.xml`（開発者モード）で登録し、終わったら `Remove-AppxPackage` で外す（Store から入れるときに同じ名前のパッケージが残っていると邪魔になる）
+
 ## 結果
 
 | 項目 | 結果 | 区分 |
