@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # ランタイムのセットアップが必要ならここに追加する（例: actions/setup-node@v4 + npm ci）
       - name: 検査
         run: bash scripts/ci/check.sh

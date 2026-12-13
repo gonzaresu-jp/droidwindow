@@ -22,11 +22,11 @@ jobs:
     steps:
       # 外部のアクションはコミットで固定する（タグの付け替えで中身が変わらないように）。
       # 第三者のビルド手順を動かすので、checkout の認証情報はディスクに残さない
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # AdbWinApi のビルド手順（msys2/adbwinapi の CMakeLists.txt とパッチ。37.0.0 のコミット）
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: msys2/adbwinapi
           ref: 630c546647bd92c1b0540a8fed0ae880f35da785
