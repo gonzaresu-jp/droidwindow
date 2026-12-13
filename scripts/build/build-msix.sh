@@ -5,7 +5,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/build/msix"
-MAKEAPPX="${MAKEAPPX:-$(ls -d "/c/Program Files (x86)/Windows Kits/10/bin/"10.*/x64/makeappx.exe 2>/dev/null | sort -V | tail -1)}"
+MAKEAPPX="${MAKEAPPX:-$(ls -d "/c/Program Files (x86)/Windows Kits/10/bin/"10.*/x64/makeappx.exe 2>/dev/null | sort -V | tail -1 || true)}"
 [ -x "$MAKEAPPX" ] || { echo "makeappx.exe が見つかりません（Windows SDK を入れるか、MAKEAPPX で場所を渡してください）" >&2; exit 1; }
 # scrcpy と自前ビルドの adb（mDNS 入り）を同梱する（docs/STORE.md §4 は非公開の内部文書）
 SCRCPY_BUNDLE_DIR="${SCRCPY_BUNDLE_DIR:-D:/tools/scrcpy-win64-v5.0.1}"
@@ -15,6 +15,12 @@ ADB_BUNDLE_DIR="${ADB_BUNDLE_DIR:-D:/gtmp/adb-mdns-built}"
 # 版はヘルパーの versionName に合わせ、4 つ目は 0（Store は 4 つ目を使わない）。Store には前より大きい版しか出せない
 VER="$(sed -n 's/.*versionName *"\([0-9.]*\)".*/\1/p' "$ROOT/android/app/build.gradle" | head -1)"
 [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "android/app/build.gradle の versionName が x.y.z の形ではありません（$VER）" >&2; exit 1; }
+# 同梱するヘルパーの版と、PC 側が知っている版（Helper.BundledVersion）が違うと、更新の案内が出続ける
+grep -q "BundledVersion = new(${VER//./, })" "$ROOT/windows/ScrcpyLauncher/Helper.cs" || { echo "windows/ScrcpyLauncher/Helper.cs の BundledVersion が versionName（$VER）と違います" >&2; exit 1; }
+# 手元で試した登録（Add-AppxPackage -Register）が残っていると、そのファイルを消してしまうので先に止める
+if powershell.exe -NoProfile -Command "if (Get-AppxPackage Yuzuki17.DroidWindow) { exit 1 }"; then :; else
+  echo "DroidWindow（Yuzuki17.DroidWindow）が登録されています。Remove-AppxPackage で外してから作ってください" >&2; exit 1
+fi
 rm -rf "$OUT"
 mkdir -p "$OUT"
 ( cd "$ROOT/windows/ScrcpyLauncher" && dotnet publish -c Release -o "$OUT/app" -p:DebugType=none "-p:ScrcpyBundleDir=$(cygpath -w "$SCRCPY_BUNDLE_DIR")" "-p:AdbBundleDir=$(cygpath -w "$ADB_BUNDLE_DIR")" )

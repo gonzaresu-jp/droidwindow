@@ -13,7 +13,10 @@ bash scripts/build/build-msix.sh   # -> build/msix/DroidWindow-<版>.msix
 - `windows/msix/AppxManifest.xml` の Identity（`Yuzuki17.DroidWindow`、`CN=CD663CE6-D8AF-4E09-A09B-F322006FC8B4`）と PublisherDisplayName（`Yuzuki17`）は Partner Center で予約した値（Store ID `9NC0GJDDTRMT`）。変えると Store に出せない
 - 版はヘルパーの versionName（`android/app/build.gradle`）に 4 つ目の `0` を足したもの。Store には前に出した版より大きい版しか出せない
 - 同梱する scrcpy と adb の場所は `SCRCPY_BUNDLE_DIR`・`ADB_BUNDLE_DIR` で変えられる（adb は mDNS 入りの自前ビルド）
-- 署名はしない（Store が署名する）。手元で確かめるときは `Add-AppxPackage -Register build/msix/app/AppxManifest.xml`（開発者モード）で登録し、終わったら `Remove-AppxPackage` で外す（Store から入れるときに同じ名前のパッケージが残っていると邪魔になる）
+- 作るたびに `build/msix/` を消して作り直す。makeappx の場所は `MAKEAPPX` で変えられる（既定は Windows SDK の一番新しい版）
+- 版がヘルパーの `Helper.cs` の `BundledVersion` と違うときは止まる
+- 署名はしない（Store が署名する）。手元で確かめるときは `build/msix/app` を別の場所に写し、その `AppxManifest.xml` を `Add-AppxPackage -Register`（開発者モード）で登録する。終わったら `Remove-AppxPackage` で外す（Store から入れるときに同じ名前のパッケージが残っていると邪魔になる。登録が残っていると build-msix.sh は止まる）
+- 提出のとき: 制限付きの機能 `unvirtualizedResources` の理由を書く（個人版と設定を共有するため、`%APPDATA%\scrcpy-launcher` にだけ書く）。マニフェストに ja-JP・en-US・zh-CN があるので、Store の掲載情報は 3 言語ぶん要る（既定は日本語）
 
 ## 結果
 
