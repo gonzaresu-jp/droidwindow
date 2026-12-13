@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- MSIX 検証用のマニフェスト（Microsoft Store 配布の可否を確かめるため）。
+<!-- Microsoft Store 版のマニフェスト。scripts/build/build-msix.sh が Version をヘルパーの versionName（x.y.z.0）に書き換えて使う。
+     Identity と PublisherDisplayName は Partner Center で予約した値（製品の管理 → 製品 ID。Store ID 9NC0GJDDTRMT）。
      実行エイリアス DroidWindow.exe … ショートカットはこれを指す（インストール先はバージョンごとに変わるため）
      StartupTask … スタートアップフォルダーの代わり（MSIX では書き込みが仮想化されうるため） -->
 <Package
@@ -11,10 +12,10 @@
   xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap uap3 desktop desktop6 uap10 rescap">
-  <Identity Name="gonzaresu.phonelaunch" Publisher="CN=gonzaresu-dev" Version="0.1.0.0" ProcessorArchitecture="x64" />
+  <Identity Name="Yuzuki17.DroidWindow" Publisher="CN=CD663CE6-D8AF-4E09-A09B-F322006FC8B4" Version="0.0.0.0" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>DroidWindow</DisplayName>
-    <PublisherDisplayName>gonzaresu</PublisherDisplayName>
+    <PublisherDisplayName>Yuzuki17</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <!-- AppData への書き込みを仮想化しない。設定（%APPDATA%\scrcpy-launcher）を個人版と同じ本物の場所に置き、
          個人版から移っても設定がそのまま使え、「設定ファイルを開く」の場所にも実体があるようにする（docs/MSIX.md） -->
