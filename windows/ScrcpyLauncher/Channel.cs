@@ -182,6 +182,8 @@ internal static class Channel
         }
     }
 
+    static volatile bool _expiredShown;
+
     static void Handle(TcpClient c)
     {
         c.ReceiveTimeout = 5000; // 確かめ合うまでは短く
@@ -207,6 +209,19 @@ internal static class Channel
         if (head[0] == "HELLO")
         {
             WriteLine(s, "OK " + (serial.Contains(':') || serial.Contains("_adb-tls-connect") ? "wifi" : "usb"));
+            return;
+        }
+        // Store 版の体験期間が終わっていたら、通知と画像を受け取らない（つながりの確認 HELLO には答える）
+        if (License.Expired)
+        {
+            if (!_expiredShown)
+            {
+                _expiredShown = true;
+                Tray.Balloon(L.T("体験期間が終わりました", "Your trial has ended", "试用期已结束"),
+                    L.T("通知の転送と「PC にコピー」を止めています。購入すると、また使えます。", "Notification forwarding and “Copy to PC” are paused. Buy DroidWindow to use them again.", "已暂停通知转发和“复制到电脑”。购买后即可再次使用。"),
+                    License.OpenStore);
+            }
+            WriteLine(s, "NG");
             return;
         }
         bool ok = head[0] switch

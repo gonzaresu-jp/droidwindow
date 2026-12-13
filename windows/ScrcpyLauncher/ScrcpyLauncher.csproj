@@ -2,7 +2,9 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <TargetFramework>net9.0-windows</TargetFramework>
+    <!-- Windows の API（Store のライセンスを読む Windows.Services.Store。License.cs）を使うため、Windows SDK の版を付ける。
+         NativeAOT でも使え、exe は約 1.4 MB 増える -->
+    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>DroidWindow</AssemblyName>
