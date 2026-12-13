@@ -2,6 +2,8 @@
 
 **Your Android apps, in Windows windows.**
 
+[![CI](https://github.com/gonzaresu-jp/droidwindow/actions/workflows/ci.yml/badge.svg)](https://github.com/gonzaresu-jp/droidwindow/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 ![A phone next to a laptop running DroidWindow, with the phone screen in its own window](site/img/hero-devices-1200.webp)
 
 DroidWindow is a launcher for Windows that opens individual apps from your Android
