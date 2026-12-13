@@ -95,8 +95,11 @@ internal static unsafe partial class PairWindow
             try
             {
                 var online = Connector.Online(cfg);
-                var usb = online.FirstOrDefault(d => !d.Tcp);
-                if (online.Any(d => d.Tcp))
+                var usb = online.FirstOrDefault(d => !d.Tcp && !d.Emulator);
+                // USB のスマホが、もう Wi-Fi でもつながっているか（ほかのスマホが Wi-Fi でつながっていても、USB の 2 台目はつなぐ）。
+                // USB がなく Wi-Fi のスマホだけなら、2 台目を QR コードでつなげるよう待つ
+                var usbHw = usb != null ? Phones.HardwareOf(cfg, usb.Serial) : null;
+                if (usbHw != null && online.Any(d => d.Tcp && Phones.HardwareOf(cfg, d.Serial) == usbHw))
                 {
                     _connected = true;
                     _usbMessage = L.T("✓ もう Wi-Fi でつながっています。この画面は閉じてかまいません。", "✓ Already connected over Wi-Fi. You can close this window.", "✓ 已通过 Wi-Fi 连接。可以关闭此窗口。");

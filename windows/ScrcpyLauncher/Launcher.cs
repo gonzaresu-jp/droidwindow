@@ -2,25 +2,70 @@ using System.Diagnostics;
 
 namespace ScrcpyLauncher;
 
-internal static class Launcher
+internal static partial class Launcher
 {
-    /// 最後に scrcpy を起動した端末（トレイのキー処理が送り先に使う）
+    /// 最後に scrcpy を起動した端末（どの scrcpy のウィンドウか分からないときの、トレイのキー処理の送り先）
     public static string? LastSerial;
+
+    /// トレイが開いた scrcpy のプロセスごとの、端末と仮想ディスプレイの番号（分かるまでは -1）。
+    /// 貼り付け・入力の切り替え・通知を開く先を、前面のウィンドウのもの（そのスマホの、その画面）にするため
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<int, (string Serial, int Display)> Windows = new();
+
+    /// 開いた結果（通知から開くときに、どの端末のどの画面に開いたかを知るため）
+    public sealed class Opened { public string? Serial; public int Pid; }
+
+    /// pid の scrcpy の仮想ディスプレイの番号。分かるまで最大 wait ミリ秒待つ。分からなければ -1
+    public static int DisplayOf(int pid, int wait = 0)
+    {
+        for (var until = Environment.TickCount64 + wait; ; Thread.Sleep(100))
+        {
+            if (Windows.TryGetValue(pid, out var w) && w.Display >= 0) return w.Display;
+            if (Environment.TickCount64 >= until) return -1;
+        }
+    }
 
     /// 接続先を解決して scrcpy を起動する。package が null ならミラーリング
     /// title: 選んでいないアプリのウィンドウの題名（通知から開くときのアプリ名）。無ければパッケージ名
-    /// record が true なら録画もする（「ビデオ\scrcpy-launcher」に保存。ウィンドウを閉じると書き終わる）
-    public static int Launch(Config cfg, string? package, bool record = false, string? title = null)
+    /// record が true なら録画もする（「ビデオ\DroidWindow」に保存。ウィンドウを閉じると書き終わる）
+    /// target: この端末で開く（通知を押したとき・開き直すとき。つながっていなければ見つかりませんにする）
+    public static int Launch(Config cfg, string? package, bool record = false, string? title = null, bool waitReconnect = true, string? target = null, Opened? opened = null)
     {
-        var serial = Connector.Resolve(cfg);
+        // target は、Wi-Fi のポートが変わって別の名前でつなぎ直していても、同じスマホを探す（Channel.OnlineSerialOf）
+        string? Find() => target != null ? Channel.OnlineSerialOf(cfg, target, loneFallback: false) : Connector.Resolve(cfg);
+        var serial = Find();
+        // トレイが「つなぎ直しています」「探しています」の途中（スマホ側の adb が再起動してポートが変わった直後・起動直後）なら、
+        // 少し待って探し直す。つながっていないと分かっているとき・トレイの外（知らせを出せない）・Session の開き直しでは待たない
+        bool wait = waitReconnect && Tray.InTray && TrayStatus.Current is TrayStatus.State.Reconnecting or TrayStatus.State.Checking;
+        if (serial == null && wait)
+            Tray.Balloon(L.T("スマホを探しています…", "Looking for your phone…", "正在查找手机…"),
+                L.T("見つかりしだい開きます（最大 15 秒）。", "It will open as soon as the phone is found (up to 15 seconds).", "找到手机后即会打开（最多 15 秒）。"), null);
+        for (var until = DateTime.UtcNow.AddSeconds(15); serial == null && wait && DateTime.UtcNow < until;)
+        {
+            Thread.Sleep(2000);
+            if (target != null) Connector.Resolve(cfg, useFallback: false, deadline: until); // つなぎ直しを待つ間、新しいポートを探す
+            serial = target != null ? Find() : Connector.Resolve(cfg, useFallback: false, deadline: until);
+        }
         if (serial == null)
         {
-            Tools.Error(L.T("スマホが見つかりません。\n・USB で繋ぐ、または\n・スマホのワイヤレスデバッグをオンにして同じ Wi-Fi に接続（初回はペアリングが必要）\nしてから、もう一度開いてください。", "Phone not found.\nEither:\n• connect it by USB, or\n• turn on Wireless debugging on the phone and join the same Wi-Fi (pairing needed the first time)\nthen open it again.", "找不到手机。\n请先：\n・用 USB 连接，或\n・在手机上开启无线调试并连接同一 Wi-Fi（首次需要配对）\n然后再打开一次。"));
+            // 切ったスマホがあれば、つなぎ直し方も出す
+            var paused = cfg.PausedPhones.Count > 0
+                ? L.T("\n\n「切る」で切ったスマホは、ホームの「スマホ…」から「つなぐ」を選ぶと、また使えます。", "\n\nTo use a phone you disconnected, choose “Connect” under “Phones…” on the Home tab.", "\n\n已断开的手机，可在主页的“手机…”中选择“连接”后再次使用。")
+                : "";
+            Tools.Error(L.T("スマホが見つかりません。\n・USB で繋ぐ、または\n・スマホのワイヤレスデバッグをオンにして同じ Wi-Fi に接続（初回はペアリングが必要）\nしてから、もう一度開いてください。", "Phone not found.\nEither:\n• connect it by USB, or\n• turn on Wireless debugging on the phone and join the same Wi-Fi (pairing needed the first time)\nthen open it again.", "找不到手机。\n请先：\n・用 USB 连接，或\n・在手机上开启无线调试并连接同一 Wi-Fi（首次需要配对）\n然后再打开一次。") + paused);
             return 1;
         }
         LastSerial = serial;
         Tray.EnsureRunning(); // Ctrl+V / 半角全角の処理はトレイが行う
         bool wasAsleep = WakeIfAsleep(cfg, serial);
+        // Android 12 以前は、ロック中は仮想ディスプレイにアプリを出せず、ロック画面の時計が映る
+        // （scrcpy がロック中でも表示する指定を付けられるのは Android 13 以降。XQ-BT44 / Android 12 で実測）。
+        // そのときはスマホの画面を消さず、ロックの解除を頼む。解除すればそのまま PC の窓にアプリが出る
+        bool lockedOld = package != null && IsLockedOldAndroid(cfg, serial);
+        if (lockedOld)
+            Tray.Balloon(L.T("スマホのロックを解除してください", "Unlock your phone", "请解锁手机"),
+                L.T("Android 12 以前のスマホでは、ロック中はアプリを PC に表示できません。スマホのロックを解除すると表示されます。",
+                    "On Android 12 and earlier, apps can’t be shown on the PC while the phone is locked. Unlock the phone and the app will appear.",
+                    "在 Android 12 及更早版本上，手机锁定时无法在电脑上显示应用。解锁手机后即可显示。"), null);
         // ヘルパー 0.6.0 以降＋ユーザー補助オンなら、アプリ使用中の電源の扱いはヘルパーに任せる
         // （スマホを本当には寝かせず、「画面オフ」は黒い覆いで見せる。PC 側は止まらない）
         string? helperVersion = null;
@@ -50,14 +95,16 @@ internal static class Launcher
             var pinned = cfg.PinnedApps.FirstOrDefault(p => p.Package == package);
             a.Add("--window-title=" + (pinned?.Name ?? title ?? package));
             a.AddRange(WindowMemory.Args(cfg, pinned)); // 前回の位置と大きさ
-            if (wasAsleep && cfg.KeepPhoneScreenOff)
+            if (wasAsleep && cfg.KeepPhoneScreenOff && !lockedOld)
             {
                 // スマホの画面が消えていたなら、消えたまま PC で使う（Xperia / Android 17 で実測）:
                 //  - 本体パネルだけ消す（仮想ディスプレイの描画は続く）
                 //  - 使っている間にタイムアウトでスリープして止まらないよう延長（scrcpy 終了時に元の値へ戻る）
                 //  - PC のウィンドウを閉じたら元どおりスリープさせる
                 a.Add("--turn-screen-off");
-                a.Add("--power-off-on-close");
+                // 閉じたら画面を消すのは、0.9.17 以降のヘルパーに任せる（どの PC も使い終わったときに消す。
+                // scrcpy の --power-off-on-close は、ほかの PC が同じスマホを使っている最中でも画面を消す・覆いを反転させる）
+                if (!SleepByHelper(helperPower, helperVersion)) a.Add("--power-off-on-close");
             }
             a.AddRange(cfg.AppArgs);
         }
@@ -65,7 +112,7 @@ internal static class Launcher
         {
             var name = package == null ? L.T("スマホ", "Phone", "手机") : cfg.PinnedApps.FirstOrDefault(p => p.Package == package)?.Name ?? package;
             a.Add("--record=" + Capture.RecordPath(name));
-            Tray.Balloon(L.T("録画しています", "Recording", "正在录屏"), L.T($"「{name}」のウィンドウを閉じると、「ビデオ」の scrcpy-launcher フォルダーに保存します。", $"Close the “{name}” window to save the video to the scrcpy-launcher folder in Videos.", $"关闭“{name}”窗口后，录像将保存到“视频”中的 scrcpy-launcher 文件夹。"), null);
+            Tray.Balloon(L.T("録画しています", "Recording", "正在录屏"), L.T($"「{name}」のウィンドウを閉じると、「ビデオ」の DroidWindow フォルダーに保存します。", $"Close the “{name}” window to save the video to the DroidWindow folder in Videos.", $"关闭“{name}”窗口后，录像将保存到“视频”中的 DroidWindow 文件夹。"), null);
         }
         // 音は圧縮せずに送る（scrcpy の既定の Opus は、無音でもスマホで圧縮し続けて CPU 1 コアの約 27% を使う。
         // raw なら約 3%（Xperia / Android 17、止まった画面で実測）。通信は約 1.5 Mbps 増える）。
@@ -92,9 +139,16 @@ internal static class Launcher
         var proc = Process.Start(psi); // ランチャー自身は scrcpy の終了を待たない
         if (proc != null && tail != null)
         {
+            int pid = proc.Id;
+            Windows[pid] = (serial, -1);
+            proc.EnableRaisingEvents = true;
+            proc.Exited += (_, _) => Windows.TryRemove(pid, out _);
             DataReceivedEventHandler keep = (_, e) =>
             {
                 if (string.IsNullOrWhiteSpace(e.Data)) return;
+                // scrcpy は作った仮想ディスプレイの番号を出す（例 "[server] INFO: New display: 1080x2400/420 (id=115)"）
+                if (NewDisplay().Match(e.Data) is { Success: true } m && int.TryParse(m.Groups[1].Value, out var id))
+                    Windows[pid] = (serial, id);
                 lock (tail) { tail.Enqueue(e.Data); while (tail.Count > 12) tail.Dequeue(); }
             };
             proc.OutputDataReceived += keep;
@@ -111,6 +165,7 @@ internal static class Launcher
             proc.Exited += (_, _) => KeyHook.UnmarkMirror(mirrorPid);
         }
         // トレイで開いたときは、トレイが見守る（スマホとの通り道・切れたときのつなぎ直し）
+        if (opened != null) { opened.Serial = serial; opened.Pid = proc?.Id ?? 0; }
         if (proc != null && Tray.InTray) Session.Track(cfg, serial, package, record, proc, tail);
         else proc?.Dispose();
         // ロック画面中は Android が約 10 秒でスリープさせ描画が止まる。Android ヘルパーに使用中だけ起こしておいてもらう。
@@ -120,13 +175,27 @@ internal static class Launcher
             Thread.Sleep(3000); // 仮想ディスプレイができるのを待つ
             Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "am", "start-foreground-service",
                 "-n", "jp.yuzuki17.droidwindow/.KeepAwakeService",
-                "--ez", "blank", wasAsleep && cfg.KeepPhoneScreenOff ? "true" : "false"]);
+                "--ez", "blank", wasAsleep && cfg.KeepPhoneScreenOff && !lockedOld ? "true" : "false",
+                "--ez", "sleepOnEnd", wasAsleep && cfg.KeepPhoneScreenOff && !lockedOld && SleepByHelper(helperPower, helperVersion) ? "true" : "false"]);
         }
         return 0;
     }
 
+    static bool SleepByHelper(bool helperPower, string? version) =>
+        helperPower && Version.TryParse(version, out var v) && v >= new Version(0, 9, 17);
+
+    /// Android 12 以前（API 32 以下）で、ロック画面が出ているか
+    static bool IsLockedOldAndroid(Config cfg, string serial)
+    {
+        // adb の呼び出しは 1 回。13 以降は版を読むだけで終わる。dumpsys window は大きいのでスマホ側で絞る
+        // （XQ-BT44 / Android 12 で 0.1 秒。ロック中は "isKeyguardShowing=true" が出る）
+        var (_, o) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell",
+            "s=$(getprop ro.build.version.sdk); echo sdk=$s; [ \"$s\" -lt 33 ] && dumpsys window | grep -m1 -o 'isKeyguardShowing=[a-z]*'"], 5000);
+        return o.Contains("isKeyguardShowing=true");
+    }
+
     /// スマホがスリープ中だと仮想ディスプレイが描画されず、PC 側のウィンドウが出ない（Xperia / Android 17 で実測）。
-    /// 起動前に起こす。ロック画面は解除しないが、scrcpy の仮想ディスプレイはロック中でも表示される。
+    /// 起動前に起こす。ロック画面は解除しないが、Android 13 以降なら scrcpy の仮想ディスプレイはロック中でも表示される。
     /// 返り値: スリープしていたら true
     static bool WakeIfAsleep(Config cfg, string serial)
     {
@@ -136,4 +205,7 @@ internal static class Launcher
         Thread.Sleep(500);
         return true;
     }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"New display: .*\(id=(\d+)\)")]
+    private static partial System.Text.RegularExpressions.Regex NewDisplay();
 }

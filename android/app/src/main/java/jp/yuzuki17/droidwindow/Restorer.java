@@ -7,14 +7,17 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
-import android.net.wifi.WifiInfo;
-import android.net.wifi.WifiManager;
+import android.net.RouteInfo;
 import android.provider.Settings;
 import android.util.Log;
 
+import java.net.Inet4Address;
+import java.net.InetAddress;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.TreeSet;
@@ -50,53 +53,121 @@ final class Restorer {
         return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
     }
 
-    static boolean onWifi(Context c) {
+    /** つながっている Wi-Fi のネットワーク。既定のネットワークが Wi-Fi ならそれ、でなければ Wi-Fi のネットワークのどれか */
+    static Network wifiNetwork(Context c) {
         ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
         Network n = cm.getActiveNetwork();
         NetworkCapabilities caps = n == null ? null : cm.getNetworkCapabilities(n);
-        if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return true;
+        if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return n;
         // モバイル通信から Wi-Fi に切り替えた直後は、Wi-Fi につながっていても、まだ既定のネットワークになっていない
-        // （インターネットの確認が済むまで）。Wi-Fi のネットワークがあれば、つながっているとみなす
+        // （インターネットの確認が済むまで）。Wi-Fi のネットワークがあれば、それを使う
         //noinspection deprecation getAllNetworks は API 31 で非推奨だが、代わりの方法はコールバックしかない
         for (Network w : cm.getAllNetworks()) {
             NetworkCapabilities wc = cm.getNetworkCapabilities(w);
-            if (wc != null && wc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return true;
+            if (wc != null && wc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return w;
         }
-        return false;
+        return null;
     }
 
-    /** 接続中の Wi-Fi 名。読めない（位置情報がオフ・権限なし）ときは null */
-    static String currentSsid(Context c) {
-        //noinspection deprecation 受信側（バックグラウンド）から SSID を読む手段はこれが簡単
-        WifiInfo info = c.getSystemService(WifiManager.class).getConnectionInfo();
-        String s = info == null ? null : info.getSSID();
-        if (s == null || s.equals(WifiManager.UNKNOWN_SSID) || s.isEmpty()) return null;
-        if (s.length() >= 2 && s.startsWith("\"") && s.endsWith("\"")) s = s.substring(1, s.length() - 1);
-        return s;
-    }
-
-    static Set<String> trusted(Context c) {
-        return new TreeSet<>(prefs(c).getStringSet("trusted", new HashSet<>()));
-    }
-
-    static void setTrusted(Context c, String ssid, boolean trust) {
-        Set<String> t = trusted(c);
-        if (trust) t.add(ssid); else t.remove(ssid);
-        prefs(c).edit().putStringSet("trusted", t).apply();
+    static boolean onWifi(Context c) {
+        return wifiNetwork(c) != null;
     }
 
     /**
-     * 信頼する Wi-Fi ではワイヤレスデバッグをオンに、それ以外ではオフにする。
-     * Wi-Fi 名が読めないときは「信頼しない」扱い（安全側に倒す）。
+     * 接続中の Wi-Fi のネットワークを表す文字列（例: "192.168.1.0/24 · 192.168.1.1" = ネットワークの範囲とルーター）。
+     * Wi-Fi の名前（SSID）は読まない。名前を読むには位置情報の権限が要るため（0.9.15 で権限ごと外した）。
+     * 範囲とルーターは ACCESS_NETWORK_STATE だけで読める。読めない（IPv4 がない）ときは null
+     */
+    static String currentNetwork(Context c) {
+        Network n = wifiNetwork(c);
+        if (n == null) return null;
+        LinkProperties lp = c.getSystemService(ConnectivityManager.class).getLinkProperties(n);
+        if (lp == null) return null;
+        String range = null, gw = null;
+        for (LinkAddress la : lp.getLinkAddresses()) {
+            if (la.getAddress() instanceof Inet4Address) { range = rangeOf((Inet4Address) la.getAddress(), la.getPrefixLength()); break; }
+        }
+        for (RouteInfo r : lp.getRoutes()) {
+            InetAddress g = r.getGateway();
+            if (r.isDefaultRoute() && g instanceof Inet4Address && !g.isAnyLocalAddress()) { gw = g.getHostAddress(); break; }
+        }
+        if (range == null || gw == null) return null;
+        return range + " · " + gw;
+    }
+
+    /** Wi-Fi に IPv4 のアドレスが付いているか */
+    static boolean hasIpv4(Context c) {
+        Network n = wifiNetwork(c);
+        LinkProperties lp = n == null ? null : c.getSystemService(ConnectivityManager.class).getLinkProperties(n);
+        if (lp == null) return false;
+        for (LinkAddress la : lp.getLinkAddresses()) if (la.getAddress() instanceof Inet4Address) return true;
+        return false;
+    }
+
+    private static String rangeOf(Inet4Address a, int prefix) {
+        byte[] b = a.getAddress();
+        int v = ((b[0] & 0xff) << 24) | ((b[1] & 0xff) << 16) | ((b[2] & 0xff) << 8) | (b[3] & 0xff);
+        int mask = prefix <= 0 ? 0 : prefix >= 32 ? -1 : -1 << (32 - prefix);
+        v &= mask;
+        return ((v >>> 24) & 0xff) + "." + ((v >>> 16) & 0xff) + "." + ((v >>> 8) & 0xff) + "." + (v & 0xff) + "/" + prefix;
+    }
+
+    /** 信頼するネットワーク（0.9.15 から）。0.9.14 までは Wi-Fi 名で "trusted" に入れていた */
+    static final String TRUSTED = "trustedNets";
+
+    static Set<String> trusted(Context c) {
+        migrate(c);
+        return new TreeSet<>(prefs(c).getStringSet(TRUSTED, new HashSet<>()));
+    }
+
+    /** 信頼するネットワークを一度でも決めたか（決めるまでは何も切り替えない） */
+    static boolean configured(Context c) {
+        migrate(c);
+        return prefs(c).contains(TRUSTED);
+    }
+
+    static void setTrusted(Context c, String net, boolean trust) {
+        Set<String> t = trusted(c);
+        if (trust) t.add(net); else t.remove(net);
+        prefs(c).edit().putStringSet(TRUSTED, t).apply();
+    }
+
+    /**
+     * 0.9.14 までの「Wi-Fi 名で信頼」を引き継ぐ。名前はもう読めないので、
+     * 信頼していた Wi-Fi があって、いま Wi-Fi でワイヤレスデバッグがオン（= 信頼する Wi-Fi にいる）なら、いまのネットワークを信頼する。
+     * そうでなければ未設定に戻す（勝手にオフにして接続を切らないため。PC から Wi-Fi でつなぐと、また信頼される）
+     */
+    private static void migrate(Context c) {
+        SharedPreferences p = prefs(c);
+        if (!p.contains("trusted")) return;
+        Set<String> old = p.getStringSet("trusted", new HashSet<>());
+        SharedPreferences.Editor e = p.edit().remove("trusted");
+        if (!p.contains(TRUSTED)) {
+            if (old.isEmpty()) {
+                e.putStringSet(TRUSTED, new HashSet<>());
+            } else if (isWifiDebugOn(c)) {
+                String net = currentNetwork(c);
+                if (net != null) { Set<String> t = new HashSet<>(); t.add(net); e.putStringSet(TRUSTED, t); }
+            }
+        }
+        e.apply();
+    }
+
+    /**
+     * 信頼するネットワークではワイヤレスデバッグをオンに、それ以外ではオフにする。
+     * ネットワークが読めないときは「信頼しない」扱い（安全側に倒す）。
      */
     static void apply(Context c, String why) {
         if (!isEnabled(c) || !hasPermission(c) || !onWifi(c)) return;
         // 信頼する Wi-Fi を一度も設定していない間は何も変えない（更新直後に勝手にオフにして接続を切らないため）
-        if (!prefs(c).contains("trusted")) return;
-        String ssid = currentSsid(c);
+        if (!configured(c)) return;
+        String ssid = currentNetwork(c);
         // Wi-Fi が既定のネットワークでない（切り替え直後や、IoT 機器の設定用の Wi-Fi だけにつながっている）ときに名前が読めなければ、
         // 何も変えない（オフにすると、USB や信頼する Wi-Fi で使っている最中の接続を切ってしまうため）
         if (ssid == null && !defaultIsWifi(c)) return;
+        // つないだ直後は、IPv4 のアドレスが付いても既定の経路（ルーター）がまだ載っていないことがある。
+        // そのときにオフにすると、信頼する Wi-Fi でも接続を切ってしまうので、何も変えない（経路が載ると、また呼ばれる）
+        if (ssid == null && hasIpv4(c)) return;
         boolean want = ssid != null && trusted(c).contains(ssid);
         if (isWifiDebugOn(c) == want) return;
         try {

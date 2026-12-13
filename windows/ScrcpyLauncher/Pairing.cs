@@ -23,6 +23,7 @@ internal static partial class Pairing
                 : L.T("つなげませんでした。スマホの「ワイヤレス デバッグ」の画面のいちばん上にある「IP アドレスとポート」か、まだペアリングしていなければペア設定コードを入れてください。\n", "Couldn’t connect. Enter the “IP address & Port” at the top of the phone’s Wireless debugging screen, or the pairing code if this PC isn’t paired yet.\n", "无法连接。请输入手机“无线调试”界面顶部的“IP 地址和端口”；如果尚未配对，请输入配对码。\n") + co.Trim();
         }
         if (!CodeFormat().IsMatch(code)) return L.T("ペア設定コード（6 桁の数字）を入れてください。", "Enter the pairing code (6 digits).", "请输入配对码（6 位数字）。");
+        var candidates = new List<string>();
         if (addr == "")
         {
             // 押した直後はまだ広告が届いていないことがあるので、少しだけ探し直す（利用者が押したときだけ・最長約 8 秒）
@@ -32,8 +33,9 @@ internal static partial class Pairing
                 var (_, mdns) = Tools.Run(Tools.Adb(c), ["mdns", "services"]);
                 if (NoMdns(mdns))
                     return L.T("この PC の adb ではスマホを自動で見つけられません。ペア設定コードの画面に出ている「IP アドレスとポート」も入れてください。", "This PC’s adb can’t find the phone automatically. Also enter the “IP address & Port” shown on the pairing code screen.", "此电脑的 adb 无法自动查找手机。请同时输入配对码界面上显示的“IP 地址和端口”。");
-                var m = PairingService().Match(mdns);
-                if (m.Success) addr = m.Groups[1].Value;
+                // 同じ Wi-Fi で、ほかのスマホもペアリングの画面を開いていることがある。見つかったものを全部試す
+                candidates = PairingService().Matches(mdns).Select(m => m.Groups[1].Value).Distinct().ToList();
+                if (candidates.Count > 0) addr = candidates[0];
             }
             if (addr == "")
                 return L.T("スマホが見つかりませんでした。\n", "The phone was not found.\n", "找不到手机。\n") +
@@ -45,6 +47,12 @@ internal static partial class Pairing
             return L.T("IP アドレスとポートは 192.168.1.10:37000 のように入れてください。", "Enter the IP address and port like 192.168.1.10:37000.", "请按 192.168.1.10:37000 的格式输入 IP 地址和端口。");
 
         var (_, o) = Tools.Run(Tools.Adb(c), ["pair", addr, code], 30000);
+        foreach (var other in candidates.Skip(1))
+        {
+            if (o.Contains("Successfully paired")) break;
+            addr = other;
+            o = Tools.Run(Tools.Adb(c), ["pair", addr, code], 30000).output;
+        }
         if (!o.Contains("Successfully paired"))
             return L.T("ペアリングできませんでした。コードが合っているか、スマホの画面が開いたままかを確かめてください。\n", "Pairing failed. Check that the code is correct and the screen is still open on the phone.\n", "配对失败。请确认配对码是否正确，以及手机上的界面是否仍打开着。\n") + o.Trim();
 
@@ -76,8 +84,9 @@ internal static partial class Pairing
                 var target = m.Groups[1].Value;
                 if (!target.StartsWith(ip + ":")) continue; // 同じ LAN の別のスマホには繋がない
                 var (_, co) = Tools.Run(Tools.Adb(c), ["connect", target]);
-                if (co.Contains("connected to"))
-                    return new(true, L.T($"ペアリングして、Wi-Fi でつなぎました（{target}）。\n次からは、同じ Wi-Fi ならケーブルなしで使えます。", $"Paired and connected over Wi-Fi ({target}).\nFrom now on, you can use it without a cable on the same Wi-Fi.", $"已配对并通过 Wi-Fi 连接（{target}）。\n以后在同一 Wi-Fi 下无需数据线即可使用。") + Trust(c, target));
+                if (!co.Contains("connected to")) continue;
+                Phones.Unpause(Phones.HardwareOf(c, target)); // ペアリングしてつないだスマホは、切っていても、また使う
+                return new(true, L.T($"ペアリングして、Wi-Fi でつなぎました（{target}）。\n次からは、同じ Wi-Fi ならケーブルなしで使えます。", $"Paired and connected over Wi-Fi ({target}).\nFrom now on, you can use it without a cable on the same Wi-Fi.", $"已配对并通过 Wi-Fi 连接（{target}）。\n以后在同一 Wi-Fi 下无需数据线即可使用。") + Trust(c, target));
             }
         }
         return new(false, L.T("ペアリングできましたが、まだ Wi-Fi でつながっていません。少し待ってから、もう一度「Wi-Fi でつなぐ…」を押してください。", "Paired, but not connected over Wi-Fi yet. Wait a moment, then press “Connect over Wi-Fi…” again.", "已配对，但尚未通过 Wi-Fi 连接。请稍候，再点击一次“通过 Wi-Fi 连接…”。"));
@@ -93,6 +102,7 @@ internal static partial class Pairing
     public static WifiResult ConnectOverUsb(Config c, string serial)
     {
         string Sh(params string[] a) => Tools.Run(Tools.Adb(c), ["-s", serial, "shell", .. a], 15000).output.Trim();
+        Phones.Unpause(Phones.HardwareOf(c, serial)); // Wi-Fi でつなぐと押したスマホは、切っていても、また使う
         var ipm = Inet().Match(Sh("ip", "-f", "inet", "addr", "show", "wlan0"));
         if (!ipm.Success)
             return new(false, false, L.T("スマホが Wi-Fi につながっていません。スマホを PC と同じ Wi-Fi につないでから、もう一度押してください。", "The phone isn’t on Wi-Fi. Connect it to the same Wi-Fi as the PC, then press again.", "手机未连接 Wi-Fi。请将手机连接到与电脑相同的 Wi-Fi 后再点击一次。"));
@@ -160,8 +170,8 @@ internal static partial class Pairing
     {
         var ssid = Helper.TrustWifi(c, serial);
         return ssid == null ? "" // ヘルパーが入っていない・古い
-            : ssid == "" ? L.T("\nWi-Fi の名前が読めなかったので、次からも自動でつながるよう、スマホのヘルパーでこの Wi-Fi を「信頼する」にしてください。", "\nThe Wi-Fi name couldn’t be read. To connect automatically next time, mark this Wi-Fi as trusted in the helper app.", "\n无法读取 Wi-Fi 名称。若希望下次自动连接，请在手机助手应用中将此 Wi-Fi 设为“信任”。")
-            : L.T($"\n「{ssid}」を信頼する Wi-Fi にしました（スマホのヘルパーで外せます）。次からはこの Wi-Fi なら自動でつながります。", $"\n“{ssid}” is now a trusted Wi-Fi (you can remove it in the helper app). Next time it connects automatically on this Wi-Fi.", $"\n已将“{ssid}”设为信任的 Wi-Fi（可在手机助手应用中移除）。以后在此 Wi-Fi 下会自动连接。");
+            : ssid == "" ? L.T("\nこの Wi-Fi のネットワークを読めなかったので、次からも自動でつながるよう、スマホのヘルパーでこの Wi-Fi を「信頼する」にしてください。", "\nThis Wi-Fi network couldn’t be read. To connect automatically next time, mark this Wi-Fi as trusted in the helper app.", "\n无法读取此 Wi-Fi 网络。若希望下次自动连接，请在手机助手应用中将此 Wi-Fi 设为“信任”。")
+            : L.T($"\nこの Wi-Fi（{ssid}）を信頼する Wi-Fi にしました（スマホのヘルパーで外せます）。次からはこの Wi-Fi なら自動でつながります。", $"\nThis Wi-Fi ({ssid}) is now trusted (you can remove it in the helper app). Next time it connects automatically on this Wi-Fi.", $"\n已将此 Wi-Fi（{ssid}）设为信任的 Wi-Fi（可在手机助手应用中移除）。以后在此 Wi-Fi 下会自动连接。");
     }
 
     /// QR コードでペアリングするときの名前と合言葉を作る（QR に入れる文と、待つときに使う）

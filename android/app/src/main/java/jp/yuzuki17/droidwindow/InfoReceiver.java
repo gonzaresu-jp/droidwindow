@@ -16,8 +16,9 @@ import java.io.ByteArrayOutputStream;
  *   STATUS          → 結果データに "version=..;a11y=..;trusted=a|b;grant=true|false"（grant は 0.9.1 以降）
  *   CHANNEL extra notify → 通知の転送のオン・オフを覚え、結果データに PC への通り道の合言葉 "token=<hex>"（Channel）
  *           extra ntfid（0.9.3 以降の PC）→ 通知に番号を付けて送ってよい（NotifyService）
- *   OPEN_NOTICE extra id → その番号の通知を押したときの画面を scrcpy の仮想ディスプレイで開く。結果データは "ok" か "error=..."
- *   TRUST           → 今の Wi-Fi を信頼する Wi-Fi に入れ、"ssid=<名前>"（読めなければ空）を返す（0.9.9 以降）
+ *   OPEN_NOTICE extra id（extra display: 開く仮想ディスプレイ。0.9.17 以降の PC）→ その番号の通知を押したときの画面を scrcpy の仮想ディスプレイで開く。結果データは "ok" か "error=..."
+ *   BYE extra sock  → PC のトレイが終わる。その PC を忘れる（0.9.17 以降）
+ *   TRUST           → 今の Wi-Fi のネットワークを信頼し、"ssid=<ネットワーク>"（読めなければ空）を返す（0.9.9 以降。0.9.15 から Wi-Fi 名ではなくネットワークの範囲とルーター）
  *   PING extra via（usb|wifi）→ 0.9.4〜0.9.5 の PC のトレイが 15 秒ごとに送るつながっている印。時刻と経路を覚える（MainActivity の表示に使う。いまの PC は送らず、ヘルパーの画面から HELLO で聞く）
  * Manifest で android.permission.DUMP を要求しているので adb（shell）からしか呼べない。
  */
@@ -41,24 +42,29 @@ public final class InfoReceiver extends BroadcastReceiver {
                         + ";grant=" + (c.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS)
                                 == android.content.pm.PackageManager.PERMISSION_GRANTED), null);
             } else if (action.endsWith(".CHANNEL")) {
-                Restorer.prefs(c).edit().putBoolean("notify", intent.getBooleanExtra("notify", false))
-                        .putBoolean("ntfid", intent.getBooleanExtra("ntfid", false)).apply();
-                setResult(0, "token=" + Channel.token(c), null);
+                String sock = intent.getStringExtra("sock");
+                Channel.register(c, sock, intent.getBooleanExtra("notify", false), intent.getBooleanExtra("ntfid", false), intent.getBooleanExtra("dropLegacy", false));
+                // sock: 覚えた入口の名前（PC はこれが自分の名前と同じなら、PC ごとの入口を使う）。anyNotify: どれかの PC が通知を受けるか
+                setResult(0, "token=" + Channel.token(c) + (sock != null ? ";sock=" + sock : "")
+                        + ";anyNotify=" + Channel.anyNotify(c), null);
+            } else if (action.endsWith(".BYE")) {
+                Channel.forget(c, intent.getStringExtra("sock"));
+                setResult(0, "ok", null);
             } else if (action.endsWith(".PING")) {
                 Restorer.prefs(c).edit().putLong("pc_seen", System.currentTimeMillis())
                         .putString("pc_via", "wifi".equals(intent.getStringExtra("via")) ? "wifi" : "usb").apply();
                 setResult(0, "ok", null);
             } else if (action.endsWith(".TRUST")) {
                 // PC の「Wi-Fi でつなぐ」から: 今の Wi-Fi を信頼する Wi-Fi に入れる（次からワイヤレス デバッグを自動でオンにするため）。
-                // 名前が読めない（位置情報がオフなど）ときは空で返し、PC がヘルパーの画面で信頼するよう案内する
-                String ssid = Restorer.currentSsid(c);
+                // ネットワークが読めない（IPv4 がないなど）ときは空で返し、PC がヘルパーの画面で信頼するよう案内する
+                String ssid = Restorer.currentNetwork(c);
                 if (ssid != null) Restorer.setTrusted(c, ssid, true);
                 // PC から入れたばかりでヘルパーの画面を一度も開いていないと、Wi-Fi の見張りがまだ無い（再起動か更新で張られる）。
                 // 信頼する Wi-Fi を決めたこのときに張っておく
                 Restorer.registerNetworkTrigger(c);
                 setResult(0, "ssid=" + (ssid == null ? "" : ssid), null);
             } else if (action.endsWith(".OPEN_NOTICE")) {
-                setResult(0, NotifyService.open(c, intent.getIntExtra("id", 0)), null);
+                setResult(0, NotifyService.open(c, intent.getIntExtra("id", 0), intent.getIntExtra("display", -1)), null);
             }
         } catch (Exception e) {
             setResult(1, "error=" + e.getClass().getSimpleName(), null);

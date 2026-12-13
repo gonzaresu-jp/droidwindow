@@ -47,7 +47,7 @@ internal static partial class Shortcut
             Delete(PathFor(gone.Name));
         // アプリと同じアイコンにする（スマホのヘルパーから取得。繋がっていなければ DroidWindow のアイコンのまま）
         var cfg = Config.Load();
-        var serial = Connector.Resolve(cfg);
+        var serial = Connector.Resolve(cfg, useFallback: cfg.AutoConnectWifi, discover: cfg.AutoConnectWifi); // 画面を見ただけではつなぎに行かない（自動でつなぐ設定がオフのとき）
         // 他の言語の固定名を先に消す（アプリを作った後だと、同じ名前のアプリのショートカットを消してしまうため）。
         // 存在の確認はしない（MSIX 版ではアプリ本体から本物の場所が見えないことがある。Delete は無ければ何もしない）
         var appNames = after.Select(a => PathFor(a.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);

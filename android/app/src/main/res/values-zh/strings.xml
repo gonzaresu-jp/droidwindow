@@ -18,23 +18,23 @@
     <string name="main_toggle">根据 Wi-Fi 自动开关无线调试</string>
     <string name="main_trusted_head">\n信任的 Wi-Fi（仅在这些 Wi-Fi 下开启无线调试，其他 Wi-Fi 下关闭）</string>
     <string name="main_guide">\n本应用需配合电脑上的 DroidWindow（Windows）使用。\n电脑版下载：%1$s\n在电脑上 DroidWindow 的“主页”（左键单击托盘图标）中可查看本应用的状态。</string>
-    <string name="main_ssid_unknown">无法读取当前 Wi-Fi 名称（请开启位置信息）</string>
-    <string name="main_untrust">不再信任“%1$s”</string>
-    <string name="main_trust">信任当前 Wi-Fi“%1$s”</string>
+    <string name="main_ssid_unknown">无法读取当前 Wi-Fi 网络</string>
+    <string name="main_untrust">不再信任此 Wi-Fi（%1$s）</string>
+    <string name="main_trust">信任当前 Wi-Fi（%1$s）</string>
     <string name="main_trusted_none">（无。在任何 Wi-Fi 下都不会开启无线调试）</string>
     <string name="main_trusted_unset">（未设置。设置前不会自动切换）</string>
     <string name="main_remove">%1$s　✕ 移除</string>
     <string name="main_current_wifi">当前 Wi-Fi：%1$s</string>
     <string name="main_last_switch">上次自动切换：%1$s</string>
     <string name="main_grant">未授予 WRITE_SECURE_SETTINGS 权限。请用 USB 将手机连接到电脑，然后在电脑上 DroidWindow 的主页点击“授予权限”（安装或更新助手应用时也会自动授予）。</string>
-    <string name="main_note">仅在重启后和连接 Wi-Fi 时运行，不会常驻后台。\n无法读取 Wi-Fi 名称时（如位置信息已关闭），为安全起见会关闭无线调试。</string>
+    <string name="main_note">仅在重启后和连接 Wi-Fi 时运行，不会常驻后台。\n通过网络范围和路由器 IP（而非 Wi-Fi 名称）识别 Wi-Fi，因此无需位置信息权限。无法读取时，为安全起见会关闭无线调试。\n使用默认设置的路由器可能与其他地方的 Wi-Fi 看起来相同，在那里也可能开启（只有已配对的电脑才能连接）。</string>
     <string name="on">开</string>
     <string name="off">关</string>
     <string name="none">无</string>
-    <string name="ssid_unreadable">无法读取名称</string>
+    <string name="ssid_unreadable">无法读取网络</string>
 
     <string name="last_action">%1$s（%2$s）</string>
-    <string name="ssid_unknown_short">Wi-Fi 名称未知</string>
+    <string name="ssid_unknown_short">未知网络</string>
 
     <string name="app_name">DroidWindow</string>
     <string name="status_in_use">正在电脑上使用</string>

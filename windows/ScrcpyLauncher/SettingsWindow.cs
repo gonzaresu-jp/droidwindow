@@ -9,12 +9,12 @@ namespace ScrcpyLauncher;
 internal static unsafe class SettingsWindow
 {
     const int ID_STARTUP = 10, ID_KEEPOFF = 11, ID_NAVBAR = 12, ID_REMEMBER = 20, ID_KEYBOARD = 13, ID_TIMEOUT = 14,
-        ID_DIR = 15, ID_HOSTS = 16, ID_ARGS = 17, ID_APPARGS = 18, ID_OPENFILE = 19, ID_LICENSES = 24, ID_RECONNECT = 21, ID_NOTIFY = 22, ID_LANG = 23, ID_SAVE = 1, ID_CANCEL = 2;
+        ID_DIR = 15, ID_HOSTS = 16, ID_ARGS = 17, ID_APPARGS = 18, ID_OPENFILE = 19, ID_LICENSES = 24, ID_RECONNECT = 21, ID_NOTIFY = 22, ID_LANG = 23, ID_AUTOWIFI = 25, ID_SAVE = 1, ID_CANCEL = 2;
     const uint BS_AUTOCHECKBOX = 0x3, BS_PUSHBUTTON = 0x0, BM_GETCHECK = 0xF0, BM_SETCHECK = 0xF1, CBS_DROPDOWNLIST = 0x3,
         CB_ADDSTRING = 0x143, CB_GETCURSEL = 0x147, CB_SETCURSEL = 0x14E,
         ES_NUMBER = 0x2000, ES_MULTILINE = 0x4, ES_AUTOVSCROLL = 0x40, ES_WANTRETURN = 0x1000;
 
-    static nint _hwnd, _startup, _keepOff, _navbar, _remember, _reconnect, _notify, _keyboard, _lang, _timeout, _dir, _hosts, _args, _appArgs, _saved;
+    static nint _hwnd, _startup, _keepOff, _navbar, _remember, _reconnect, _autoWifi, _notify, _keyboard, _lang, _timeout, _dir, _hosts, _args, _appArgs, _saved;
     static bool _registered;
 
     /// 保存したら呼ぶ（scrcpy の場所を聞くために設定画面だけを出したとき、保存したら閉じるため）
@@ -44,17 +44,20 @@ internal static unsafe class SettingsWindow
         _reconnect = Child(_hwnd, "BUTTON", L.T("スマホとの接続が切れたら、つなぎ直して開き直す", "If the connection to the phone drops, reconnect and reopen", "与手机的连接断开时，自动重新连接并重新打开"),
             WS_TABSTOP | BS_AUTOCHECKBOX, 16, y, 608, 28, ID_RECONNECT);
         y += 28;
-        _notify = Child(_hwnd, "BUTTON", L.T("スマホの通知を PC にも出す（通知の内容が PC に表示されます。ヘルパー 0.8.0 以降）", "Show phone notifications on the PC (content is shown; helper app 0.8.0+)", "在电脑上显示手机通知（会显示通知内容；需助手应用 0.8.0 及以上）"),
+        _autoWifi = Child(_hwnd, "BUTTON", L.T("同じ Wi-Fi のスマホに自動でつなぐ（オフでも、アプリを開くときはつなぐ）", "Auto-connect to the phone on the same Wi-Fi (opening an app still connects)", "自动连接同一 Wi-Fi 的手机（关闭后，打开应用时仍会连接）"),
+            WS_TABSTOP | BS_AUTOCHECKBOX, 16, y, 608, 28, ID_AUTOWIFI);
+        y += 28;
+        _notify = Child(_hwnd, "BUTTON", L.T("スマホの通知を PC にも出す（内容が表示されます。ヘルパー 0.8.0 以降）", "Show phone notifications on the PC (content is shown; helper app 0.8.0+)", "在电脑上显示手机通知（会显示通知内容；需助手应用 0.8.0 及以上）"),
             WS_TABSTOP | BS_AUTOCHECKBOX, 16, y, 608, 28, ID_NOTIFY);
 
-        y += 36;
+        y += 32;
         // 違う言語になってしまっても見つけられるよう、見出しは 3 つの言語を並べる。選択肢の言語名もその言語で書く
         Child(_hwnd, "STATIC", "言語 / Language / 语言", 0, 16, y + 5, 200, 22, 0);
         _lang = Child(_hwnd, "COMBOBOX", null, WS_TABSTOP | CBS_DROPDOWNLIST | WS_VSCROLL, 224, y, 400, 200, ID_LANG);
         SendMessageStr(_lang, CB_ADDSTRING, 0, L.T("自動（Windows に合わせる）", "Automatic (follow Windows)", "自动（跟随 Windows）"));
         foreach (var name in LangNames) SendMessageStr(_lang, CB_ADDSTRING, 0, name);
 
-        y += 40;
+        y += 36;
         // 仕組み（scrcpy --keyboard=uhid でスマホの入力アプリが変換する）はどの言語でも同じなので、日本語に限った書き方はしない
         Child(_hwnd, "STATIC", L.T("文字の入力", "Text input", "文字输入"), 0, 16, y, 608, 22, 0);
         y += 24;
@@ -67,10 +70,10 @@ internal static unsafe class SettingsWindow
             "切换输入：Ctrl+Space 切换手机键盘的语言；拼音输入时按 Shift 切换中/英"), 0, 16, y, 608, 22, 0));
 
         y += 30;
-        Child(_hwnd, "STATIC", L.T("使っている間の画面のタイムアウト（分。ヘルパーが無いときだけ使います）", "Screen timeout while in use (minutes; only used without the helper app)", "使用期间的屏幕超时（分钟；仅在没有助手应用时使用）"), 0, 16, y + 5, 480, 22, 0);
-        _timeout = Child(_hwnd, "EDIT", "", WS_TABSTOP | WS_BORDER | ES_NUMBER, 504, y, 120, 32, ID_TIMEOUT);
+        Child(_hwnd, "STATIC", L.T("使っている間の画面のタイムアウト（分。ヘルパーが無いときだけ使います）", "Screen timeout while in use (minutes; only used without the helper app)", "使用期间的屏幕超时（分钟；仅在没有助手应用时使用）"), 0, 16, y + 5, 512, 22, 0);
+        _timeout = Child(_hwnd, "EDIT", "", WS_TABSTOP | WS_BORDER | ES_NUMBER, 536, y, 88, 32, ID_TIMEOUT);
 
-        y += 42;
+        y += 38;
         Child(_hwnd, "STATIC", L.T("scrcpy のフォルダー（scrcpy.exe と adb.exe があるところ。空欄なら同梱のものを使う）", "scrcpy folder (containing scrcpy.exe and adb.exe; leave empty to use the bundled one)", "scrcpy 文件夹（包含 scrcpy.exe 和 adb.exe；留空则使用随附的版本）"), 0, 16, y, 608, 22, 0);
         y += 24;
         _dir = Child(_hwnd, "EDIT", "", WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, 16, y, 608, 32, ID_DIR);
@@ -78,9 +81,9 @@ internal static unsafe class SettingsWindow
         y += 44;
         Child(_hwnd, "STATIC", L.T("見つからないときに試す接続先（Tailscale など。1 行に 1 つ、例 100.64.0.1:5555）", "Fallback addresses (e.g. Tailscale; one per line, like 100.64.0.1:5555)", "找不到手机时尝试的地址（如 Tailscale；每行一个，例 100.64.0.1:5555）"), 0, 16, y, 608, 22, 0);
         y += 24;
-        _hosts = Child(_hwnd, "EDIT", "", WS_TABSTOP | WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL, 16, y, 608, 56, ID_HOSTS);
+        _hosts = Child(_hwnd, "EDIT", "", WS_TABSTOP | WS_BORDER | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL, 16, y, 608, 44, ID_HOSTS);
 
-        y += 66;
+        y += 52;
         Child(_hwnd, "STATIC", L.T("scrcpy に渡す追加のオプション（上級者向け。空白で区切る）", "Extra scrcpy options (advanced; separated by spaces)", "传给 scrcpy 的额外选项（高级；用空格分隔）"), 0, 16, y, 608, 22, 0);
         y += 24;
         Child(_hwnd, "STATIC", L.T("いつも", "Always", "始终"), 0, 16, y + 5, 140, 22, 0);
@@ -114,6 +117,7 @@ internal static unsafe class SettingsWindow
         Check(_navbar, c.ShowNavigationBar);
         Check(_remember, c.RememberWindow);
         Check(_reconnect, c.AutoReconnect);
+        Check(_autoWifi, c.AutoConnectWifi);
         Check(_notify, c.ForwardNotifications);
         SendMessageW(_keyboard, CB_SETCURSEL, c.Keyboard == "sdk" ? 1 : 0, 0);
         SendMessageW(_lang, CB_SETCURSEL, Array.IndexOf(LangCodes, c.Language.Trim().ToLowerInvariant()) + 1, 0);
@@ -157,6 +161,7 @@ internal static unsafe class SettingsWindow
         c.ShowNavigationBar = Checked(_navbar);
         c.RememberWindow = Checked(_remember);
         c.AutoReconnect = Checked(_reconnect);
+        c.AutoConnectWifi = Checked(_autoWifi);
         c.ForwardNotifications = Checked(_notify);
         c.Keyboard = SendMessageW(_keyboard, CB_GETCURSEL, 0, 0) == 1 ? "sdk" : "";
         var langWas = c.Language.Trim().ToLowerInvariant();

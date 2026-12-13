@@ -15,7 +15,29 @@ public sealed class Config
     public List<string> ScrcpyArgs { get; set; } = new();
     /// アプリ起動時（--new-display）にだけ付ける追加引数
     public List<string> AppArgs { get; set; } = new();
+    /// PC で開くアプリ。使うスマホを選んでいれば、そのスマホの一覧（Phones から読み替える。Load・Save を見る）
     public List<PinnedApp> PinnedApps { get; set; } = new();
+    /// 使うスマホ（製造番号 ro.serialno）。"" なら見つかったスマホ（USB を優先）。選ぶと、ほかのスマホにはつながず、アプリの一覧もそのスマホのもの
+    public string CurrentPhone { get; set; } = "";
+    /// つないだことのあるスマホ（製造番号 → 名前と、そのスマホのアプリの一覧）。2 台以上あれば、ホームで使うスマホを選べる
+    public Dictionary<string, PhoneInfo> Phones { get; set; } = new();
+    /// 自動でつながないスマホ（製造番号）。「切る」「一覧から外す」で入り、USB でつなぐ・「つなぐ」・使うスマホに選ぶ・ペアリングで外れる
+    public List<string> PausedPhones { get; set; } = new();
+
+    // PinnedApps に今入っている一覧がどのスマホのものか（"" なら共通の一覧）と、共通の一覧（ファイルの pinnedApps）
+    string _listFor = "";
+    List<PinnedApp>? _shared;
+
+    /// 使うスマホを選んでいれば、PinnedApps をそのスマホの一覧にする。まだ無ければ、共通の一覧を写して始める
+    void SelectPhone()
+    {
+        if (CurrentPhone == "") return;
+        _shared = PinnedApps;
+        _listFor = CurrentPhone;
+        PinnedApps = Phones.TryGetValue(CurrentPhone, out var p) && p.PinnedApps != null
+            ? p.PinnedApps
+            : _shared.Select(a => new PinnedApp { Name = a.Name, Package = a.Package, Size = a.Size, Window = a.Window }).ToList();
+    }
     /// スマホの画面が消えていたら、アプリを開いても本体の画面は消えたままにする
     public bool KeepPhoneScreenOff { get; set; } = true;
     /// scrcpy 使用中に延長する画面タイムアウト（秒）。終了時に元の値へ戻る
@@ -31,6 +53,8 @@ public sealed class Config
     public bool RememberWindow { get; set; } = true;
     /// スマホとの接続が切れて PC のウィンドウが閉じたら、つなぎ直して開き直す（トレイ常駐中）
     public bool AutoReconnect { get; set; } = true;
+    /// トレイが Wi-Fi（mDNS）でスマホを見つけたら自分でつなぐか。オフでも、アプリを開くときはつなぐ
+    public bool AutoConnectWifi { get; set; } = true;
     /// スマホの通知を PC の通知にも出す（ヘルパー 0.8.0 以降。通知の内容が PC に表示されるので既定はオフ）
     public bool ForwardNotifications { get; set; } = false;
     /// 画面の言語。"" = Windows の表示言語に合わせる（既定）、"ja" / "en" / "zh"。変えたら DroidWindow の再起動で反映（L.cs）
@@ -53,7 +77,12 @@ public sealed class Config
             try { text = File.ReadAllText(FilePath); break; }
             catch (Exception e) when (i < 5 && e is IOException or UnauthorizedAccessException) { Thread.Sleep(100); }
         }
-        try { return JsonSerializer.Deserialize(text, ConfigJson.Default.Config) ?? new Config(); }
+        try
+        {
+            var c = JsonSerializer.Deserialize(text, ConfigJson.Default.Config) ?? new Config();
+            c.SelectPhone();
+            return c;
+        }
         catch (JsonException e)
         {
             // 手で書き換えて壊れたなど。壊れたファイルは config.json.broken として残し、既定の設定で動く
@@ -72,7 +101,19 @@ public sealed class Config
         var tmp = FilePath + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         try
         {
-            File.WriteAllText(tmp, JsonSerializer.Serialize(this, ConfigJson.Default.Config));
+            // 読み替えたスマホの一覧はそのスマホへ戻し、ファイルの pinnedApps は共通の一覧のままにする
+            // （使うスマホを変えてから保存しても、前のスマホの一覧を新しいスマホに書かない）
+            var mine = PinnedApps;
+            if (_listFor != "")
+            {
+                if (!Phones.TryGetValue(_listFor, out var p)) Phones[_listFor] = p = new PhoneInfo();
+                p.PinnedApps = mine;
+                PinnedApps = _shared ?? new();
+            }
+            string json;
+            try { json = JsonSerializer.Serialize(this, ConfigJson.Default.Config); }
+            finally { PinnedApps = mine; }
+            File.WriteAllText(tmp, json);
             // ほかのプロセスが読んでいる最中だと置き換えられないことがあるので、少し待って試し直す
             for (int i = 0; ; i++)
             {
@@ -82,6 +123,14 @@ public sealed class Config
         }
         finally { try { File.Delete(tmp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     }
+}
+
+public sealed class PhoneInfo
+{
+    /// 機種名（ro.product.model）。選ぶときに出す
+    public string Name { get; set; } = "";
+    /// このスマホで PC で開くアプリ。null なら共通の一覧（まだこのスマホを選んだことがない）
+    public List<PinnedApp>? PinnedApps { get; set; }
 }
 
 public sealed class PinnedApp

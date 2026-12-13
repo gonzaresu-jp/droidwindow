@@ -263,8 +263,8 @@ public final class InputService extends AccessibilityService {
     @Override public void onInterrupt() {}
 
     /** 入力フォーカスのある欄のカーソル位置に text を挿入する。PC の仮想ディスプレイ側を優先 */
-    boolean insert(String text) {
-        AccessibilityNodeInfo node = focusedInput();
+    boolean insert(String text, int display) {
+        AccessibilityNodeInfo node = focusedInput(display);
         if (node == null) { Log.w(Restorer.TAG, "paste: no focused input"); return false; }
         CharSequence cur = node.isShowingHintText() || node.getText() == null ? "" : node.getText();
         int s = node.getTextSelectionStart(), e = node.getTextSelectionEnd();
@@ -290,8 +290,8 @@ public final class InputService extends AccessibilityService {
      * 画像を貼る。入力欄に「画像」は書き込めないので、画像の URI をクリップボードに入れてから
      * 入力欄に貼り付け（ACTION_PASTE）をさせる。画像を受け付けるかどうかは貼り付け先のアプリしだい
      */
-    boolean pasteImage(Uri uri) {
-        AccessibilityNodeInfo node = focusedInput();
+    boolean pasteImage(Uri uri, int display) {
+        AccessibilityNodeInfo node = focusedInput(display);
         if (node == null) { Log.w(Restorer.TAG, "paste image: no focused input"); return false; }
         getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newUri(getContentResolver(), "image", uri));
         boolean ok = node.performAction(AccessibilityNodeInfo.ACTION_PASTE);
@@ -299,7 +299,21 @@ public final class InputService extends AccessibilityService {
         return ok;
     }
 
-    private AccessibilityNodeInfo focusedInput() {
+    /**
+     * 入力欄を探す。display（PC が今使っているウィンドウの仮想ディスプレイ。0.9.17 以降の PC が渡す）があればそこを優先する。
+     * 渡されなければ（古い PC）仮想ディスプレイのどれか、無ければ本体の画面
+     */
+    private AccessibilityNodeInfo focusedInput(int display) {
+        if (display > 0) {
+            List<AccessibilityWindowInfo> ws = getWindowsOnAllDisplays().get(display);
+            if (ws != null) for (AccessibilityWindowInfo w : ws) {
+                AccessibilityNodeInfo root = w.getRoot();
+                AccessibilityNodeInfo f = root == null ? null : root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+                if (f != null && f.isEditable()) return f;
+            }
+            // 指定した画面に入力欄が無ければ、ほかの PC・ほかのウィンドウに貼らない
+            return null;
+        }
         AccessibilityNodeInfo fallback = null;
         SparseArray<List<AccessibilityWindowInfo>> all = getWindowsOnAllDisplays();
         for (int i = 0; i < all.size(); i++) {

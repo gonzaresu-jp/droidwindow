@@ -14,8 +14,8 @@ internal static unsafe class WelcomeWindow
     const nuint PollTimer = 1;
     const uint PollMs = 2000;
     const int Steps = 5;
-    /// 1 手順の高さ。説明は英語だと 3 行になるので 3 行分とる
-    const int Row = 116;
+    /// 1 手順の高さ。見出し＋説明（2 行）＋状態（2 行まで）が重ならず収まる大きさ
+    const int Row = 117;
 
     static nint _hwnd, _install, _pick, _refresh;
     static readonly nint[] _state = new nint[Steps];
@@ -37,8 +37,8 @@ internal static unsafe class WelcomeWindow
         if (!_registered) { RegisterClass("ScrcpyLauncherWelcome", &WndProc); _registered = true; }
         _hwnd = Panel(parent, "ScrcpyLauncherWelcome", x, top, MainWindow.ContentWidth, MainWindow.ContentHeight);
 
-        Child(_hwnd, "STATIC", L.T("スマホのアプリを PC で使えるようにします。上から順に進めてください（はじめの 1 回だけです）。", "Set up your PC to use your phone’s apps. Follow the steps in order (one-time setup).", "让你在电脑上使用手机应用。请按顺序完成以下步骤（只需设置一次）。"),
-            0, 16, 16, 608, 22, 0);
+        Child(_hwnd, "STATIC", L.T("スマホのアプリを PC で使えるようにします。上から順に進めてください（初回のみ）。", "Set up your PC to use your phone’s apps. Follow the steps in order (one-time setup).", "让你在电脑上使用手机应用。请按顺序完成以下步骤（只需设置一次）。"),
+            0, 16, 14, 608, 22, 0);
         string[] titles =
         [
             L.T("1. スマホで「USB デバッグ」をオンにする", "1. Turn on “USB debugging” on the phone", "1. 在手机上开启“USB 调试”"),
@@ -53,28 +53,29 @@ internal static unsafe class WelcomeWindow
             L.T("スマホに「USB デバッグを許可しますか？」と出たら、「このパソコンからのアクセスを常に許可する」にチェックして「許可」", "When the phone asks “Allow USB debugging?”, check “Always allow from this computer” and tap “Allow”", "手机上出现“允许 USB 调试吗？”时，勾选“一律允许使用这台计算机进行调试”，然后点击“允许”"),
             L.T("貼り付け・画面のオン/オフなどを助ける小さなアプリです。この PC からスマホに入れます", "A small app that helps with pasting, turning the screen on/off and more. It is installed from this PC", "一个协助粘贴、开关屏幕等功能的小应用。将从此电脑安装到手机"),
             L.T("選んだアプリは、スタートメニューの「DroidWindow」フォルダーとタスクトレイのメニューから開けます", "Chosen apps can be opened from the “DroidWindow” folder in the Start menu and from the tray menu", "选好的应用可以从开始菜单的“DroidWindow”文件夹和托盘菜单中打开"),
-            L.T("USB でつないだまま「Wi-Fi でつなぐ…」を押すと、ケーブルなしでも使えるようにします。だめなときは QR コードを読み取ります", "With USB still connected, press “Connect over Wi-Fi…” to use it without a cable. If that fails, scan a QR code", "保持 USB 连接并点击“通过 Wi-Fi 连接…”，即可无需数据线使用。如果不行，请扫描二维码"),
+            L.T("USB でつないだまま「Wi-Fi でつなぐ…」を押すと無線で使えます。だめなときは QR コードを読み取ります", "With USB still connected, press “Connect over Wi-Fi…” to use it without a cable. If that fails, scan a QR code", "保持 USB 连接并点击“通过 Wi-Fi 连接…”，即可无需数据线使用。如果不行，请扫描二维码"),
         ];
-        // 手順ごとにカードにする（見出し・やりかた・いまの状態）。ボタンはカードの右
-        const int Top = 48;
+        // 手順ごとにカードにする（見出し・やりかた・いまの状態）。ボタンはカードの右（手順 3〜5 のみ）
+        const int Top = 44;
         int y = Top;
         for (int i = 0; i < Steps; i++)
         {
-            Theme.Card(_hwnd, 16, y, 608, Row - 8);
-            Theme.Title(Child(_hwnd, "STATIC", titles[i], 0, 32, y + 10, 420, 24, 0));
-            Theme.Dim(Child(_hwnd, "STATIC", how[i], 0, 32, y + 36, 420, 50, 0));
-            _state[i] = Theme.StatusText(Child(_hwnd, "STATIC", "", 0, 32, y + 84, 576, 20, 0));
+            int textW = i < 2 ? 576 : 416;
+            Theme.Card(_hwnd, 16, y, 608, Row - 6);
+            Theme.Title(Child(_hwnd, "STATIC", titles[i], 0, 32, y + 6, textW, 22, 0));
+            Theme.Dim(Child(_hwnd, "STATIC", how[i], 0, 32, y + 28, textW, 44, 0));
+            _state[i] = Theme.StatusText(Child(_hwnd, "STATIC", "", 0, 32, y + 72, 576, 36, 0));
             y += Row;
         }
-        _install = Child(_hwnd, "BUTTON", L.T("ヘルパーを入れる", "Install helper app", "安装助手应用"), WS_TABSTOP, 464, Top + Row * 2 + 36, 144, 36, ID_INSTALL);
-        _pick = Child(_hwnd, "BUTTON", L.T("アプリを選ぶ…", "Choose apps…", "选择应用…"), WS_TABSTOP, 464, Top + Row * 3 + 36, 144, 36, ID_PICK);
-        Child(_hwnd, "BUTTON", L.T("Wi-Fi でつなぐ…", "Connect over Wi-Fi…", "通过 Wi-Fi 连接…"), WS_TABSTOP, 464, Top + Row * 4 + 36, 144, 36, ID_PAIR);
+        _install = Child(_hwnd, "BUTTON", L.T("ヘルパーを入れる", "Install helper app", "安装助手应用"), WS_TABSTOP, 456, Top + Row * 2 + 28, 152, 36, ID_INSTALL);
+        _pick = Child(_hwnd, "BUTTON", L.T("アプリを選ぶ…", "Choose apps…", "选择应用…"), WS_TABSTOP, 456, Top + Row * 3 + 28, 152, 36, ID_PICK);
+        Child(_hwnd, "BUTTON", L.T("Wi-Fi でつなぐ…", "Connect over Wi-Fi…", "通过 Wi-Fi 连接…"), WS_TABSTOP, 456, Top + Row * 4 + 28, 152, 36, ID_PAIR);
         _refresh = Child(_hwnd, "BUTTON", L.T("状態を調べ直す", "Check again", "重新检查"), WS_TABSTOP, 16, Top + Row * Steps + 4, 160, 36, ID_REFRESH);
         // 写真の送りかた。共有画面の上にある Android の「コピー」はスマホの中だけなので、取り違えやすい
         Theme.Dim(Child(_hwnd, "STATIC", L.T("写真を PC へ送るには、フォトなどの「共有」→「PC にコピー」を選びます（上の「コピー」ボタンはスマホの中だけ）",
             "To send a photo to the PC, tap “Share” → “Copy to PC” (the “Copy” button at the top copies only on the phone)",
             "要把照片发到电脑，请点“分享”→“复制到电脑”（上方的“复制”按钮只复制到手机）"),
-            0, 192, Top + Row * Steps + 2, 432, 44, 0));
+            0, 192, Top + Row * Steps + 2, 432, 42, 0));
         Work(null);
         SetTimer(_hwnd, PollTimer, PollMs, 0);
         return _hwnd;
@@ -122,7 +123,9 @@ internal static unsafe class WelcomeWindow
         var r = new string[Steps];
         var (_, devices) = Tools.Run(Tools.Adb(cfg), ["devices"]);
         bool unauthorized = devices.Contains("\tunauthorized");
-        var serial = Connector.Online(cfg).Select(d => d.Serial).FirstOrDefault();
+        // USB のスマホを先に（Wi-Fi でつながっているスマホがあっても、いま USB でつないだスマホを準備する。使うスマホを選んでいても、新しいスマホを準備できるよう全部から）
+        var online = Connector.Online(cfg);
+        var serial = (online.FirstOrDefault(d => !d.Tcp && !d.Emulator) ?? online.FirstOrDefault(d => d.Tcp) ?? online.FirstOrDefault())?.Serial;
         _actionMessage = serial != null && action != null ? action(cfg, serial) : "";
 
         if (serial == null)
@@ -148,7 +151,8 @@ internal static unsafe class WelcomeWindow
                 : L.T($"✓ 入っています（{st.Version}）", $"✓ Installed ({st.Version})", $"✓ 已安装（{st.Version}）");
             _canInstall = true;
             _canPick = true;
-            r[4] = Connector.Online(cfg).Any(d => d.Tcp) ? L.T("✓ Wi-Fi でもつながっています", "✓ Also connected over Wi-Fi", "✓ 也已通过 Wi-Fi 连接") : L.T("（あとからでもできます）", "(You can do this later)", "（也可以稍后再做）");
+            var hw = Phones.HardwareOf(cfg, serial);
+            r[4] = Connector.Online(cfg).Any(d => d.Tcp && (d.Serial == serial || (hw != null && Phones.HardwareOf(cfg, d.Serial) == hw))) ? L.T("✓ Wi-Fi でもつながっています", "✓ Also connected over Wi-Fi", "✓ 也已通过 Wi-Fi 连接") : L.T("（あとからでもできます）", "(You can do this later)", "（也可以稍后再做）");
         }
         r[3] = cfg.PinnedApps.Count > 0 ? L.T($"✓ {cfg.PinnedApps.Count} 個のアプリを選んでいます", (cfg.PinnedApps.Count == 1 ? "✓ 1 app chosen" : $"✓ {cfg.PinnedApps.Count} apps chosen"), $"✓ 已选择 {cfg.PinnedApps.Count} 个应用") : serial == null ? "" : L.T("→「アプリを選ぶ…」を押してください", "→ Press “Choose apps…”", "→ 请点击“选择应用…”");
         _result = r;

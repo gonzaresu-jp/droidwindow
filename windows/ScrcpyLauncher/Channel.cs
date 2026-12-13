@@ -12,7 +12,7 @@ namespace ScrcpyLauncher;
 ///  - NTF: スマホの通知を PC の通知に出す（設定でオンにしたときだけ）。アプリのアイコン付き。押すとそのアプリを PC で開き、
 ///         通知の番号があればヘルパーに通知の開く画面（LINE ならそのトーク）を PC のウィンドウで開いてもらう（Tray.OpenNotice）
 /// しくみ: トレイが 127.0.0.1 の空いているポートで待ち、アプリを開くたびに
-/// adb reverse localabstract:scrcpyhelper_pc tcp:<ポート> でスマホ側の入口を作る（adb がつながっている間残る）。
+/// adb reverse localabstract:<この PC 用の名前（PcSocket）> tcp:<ポート> でスマホ側の入口を作る（adb がつながっている間残る。PC ごとに名前を変えるので、複数の PC がそれぞれ受け取れる）。
 /// ヘルパーは用があるときだけそこへつなぐ（常時接続・ポーリングなし）。
 /// スマホの他のアプリも同じ入口につなげ、入口の名前を先に取って PC のふりもできるので、互いに合言葉を知っていることを確かめてから受け取る:
 ///   ヘルパー → "SH2 <ヘルパーの乱数> <合言葉の ID>"
@@ -23,19 +23,29 @@ namespace ScrcpyLauncher;
 internal static class Channel
 {
     public const string SocketName = "scrcpyhelper_pc";
+    /// この PC 用のスマホ側の入口の名前。複数の PC につないでいても、それぞれの PC へ通知などを送れるよう、PC ごとに変える
+    /// （同じ名前だと、あとからつないだ PC は入口を作れない）。PC の名前とユーザー名から作り、変わらないようにする
+    public static readonly string PcSocket = "droidwindow_pc_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Environment.MachineName + "\\" + Environment.UserName)))[..12].ToLowerInvariant();
     const int MaxSide = 4096, MaxLine = 8192, MaxPng = 64 << 20, MaxConnections = 4;
     static TcpListener? _listener;
     static readonly object _gate = new();
     static readonly Dictionary<string, (byte[] Token, string Serial)> _tokens = new(); // 合言葉の ID → 合言葉と端末（つないだ端末ごと）
     static int _active;
     static int _warned;
+    static readonly Dictionary<string, string> _hardware = new(); // 通り道を作ろうとした端末 → スマホ本体の製造番号（つなぎ直したあと同じスマホを探すため）
     static readonly Dictionary<string, string> _reversed = new(); // 通り道を作れた端末 → スマホ本体の製造番号（USB と Wi-Fi の両方でつながっているとき、同じスマホと分かるように）
 
-    /// 端末とのあいだに通り道を作る（アプリを開くたびに呼ぶ。トレイのプロセスだけ）。ヘルパーが古いなどで使えなければ false
-    public static bool Connect(Config cfg, string serial)
+    /// Ok: この接続に通り道を作れた。Shared: 同じスマホのもう一方の接続（USB と Wi-Fi）に通り道があるので、こちらには作れなかった
+    /// （そちらが切れたら作り直す必要がある）。Failed: 作れない（ヘルパーが古いなど）
+    public enum LinkResult { Ok, Shared, Failed }
+
+    /// 端末とのあいだに通り道を作る（アプリを開くたびに呼ぶ。トレイのプロセスだけ）
+    public static LinkResult Connect(Config cfg, string serial)
     {
-        var hex = Helper.ChannelToken(cfg, serial, cfg.ForwardNotifications);
-        if (hex is not { Length: 64 } || !hex.All(Uri.IsHexDigit)) return false;
+        var r = Helper.ChannelToken(cfg, serial, cfg.ForwardNotifications, PcSocket);
+        if (r is not { } got) return LinkResult.Failed;
+        var (hex, sock) = got;
+        if (hex is not { Length: 64 } || !hex.All(Uri.IsHexDigit)) return LinkResult.Failed;
         var token = Convert.FromHexString(hex);
         int port;
         lock (_gate)
@@ -49,15 +59,26 @@ internal static class Channel
             }
             port = ((IPEndPoint)_listener.LocalEndpoint).Port;
             // 同じ端末の古い合言葉は捨てる（作り直すたびに増えないように）
-            foreach (var k in _tokens.Where(kv => kv.Value.Serial == serial).Select(kv => kv.Key).ToList()) _tokens.Remove(k);
-            _tokens[Id(token)] = (token, serial);
+            foreach (var k in _tokens.Where(kv => kv.Value.Serial == serial && kv.Key != Id(token)).Select(kv => kv.Key).ToList()) _tokens.Remove(k);
+            // 合言葉はスマホごとに同じ（USB と Wi-Fi で同じスマホなら同じ）。端末の名前は、通り道を作れたときに決める（下）。
+            // まだ無ければ仮にこの端末にしておく（作っている途中に届いた分を受け取れるように）
+            _tokens.TryAdd(Id(token), (token, serial));
         }
-        var (code, _) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "reverse", "localabstract:" + SocketName, "tcp:" + port]);
+        var (code, _) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "reverse", "localabstract:" + sock, "tcp:" + port]);
+        // 古いヘルパーのときに作った共通の名前の入口が残っていると、ヘルパーを更新したあと同じ PC へ二重に届くので消す
+        // （この接続で作ったものだけが消える。ほかの PC の入口には触れない）
+        if (sock != SocketName) Tools.Run(Tools.Adb(cfg), ["-s", serial, "reverse", "--remove", "localabstract:" + SocketName]);
         var hw = HardwareSerial(cfg, serial);
+        if (hw != null) lock (_gate) _hardware[serial] = hw;
         if (code == 0)
         {
-            if (hw != null) lock (_gate) _reversed[serial] = hw;
-            return true;
+            lock (_gate)
+            {
+                if (hw != null) _reversed[serial] = hw;
+                // 届いた通知を開く先は、通り道を作れたこの端末（USB と Wi-Fi の両方なら、入口がある方）
+                _tokens[Id(token)] = (token, serial);
+            }
+            return LinkResult.Ok;
         }
         // 同じスマホが USB と Wi-Fi の両方でつながっていると、スマホ側の入口はもう一方の接続で作ってあるので、こちらでは作れない。
         // そのときは通り道はあるので、知らせない
@@ -65,7 +86,7 @@ internal static class Channel
         {
             List<string> others;
             lock (_gate) others = _reversed.Where(kv => kv.Key != serial && kv.Value == hw).Select(kv => kv.Key).ToList();
-            if (others.Any(o => Connector.Online(cfg).Any(d => d.Serial == o))) return true;
+            if (others.Any(o => Connector.Online(cfg).Any(d => d.Serial == o))) return LinkResult.Shared;
         }
         if (Interlocked.Exchange(ref _warned, 1) == 0)
         {
@@ -73,7 +94,40 @@ internal static class Channel
             Tray.Balloon(L.T("スマホとの通り道を作れませんでした", "Couldn’t connect to the phone’s helper app", "无法与手机建立通道"),
                 L.T("スマホの画像のコピーと通知の転送は使えません。スマホを再起動すると直ることがあります。", "Copying images from the phone and notification forwarding won’t work. Restarting the phone may fix this.", "无法复制手机图片和转发通知。重启手机可能会解决此问题。"), null);
         }
-        return code == 0;
+        return LinkResult.Failed;
+    }
+
+    /// serial と同じスマホで、今つながっている端末（USB を抜いて Wi-Fi だけになった・Wi-Fi のポートが変わったときなど）。
+    /// 見つからなければ null。どのスマホか分からない（製造番号を覚えていない）ときは、つながっているのが 1 台だけならそれ
+    /// loneFallback: 製造番号を覚えていないとき、1 台だけつながっていればそれを返すか（通知の番号はスマホごとなので、通知を開くときは使わない）
+    public static string? OnlineSerialOf(Config cfg, string serial, bool loneFallback = true)
+    {
+        var online = Connector.Online(cfg);
+        if (online.Any(d => d.Serial == serial)) return serial;
+        string? hw;
+        lock (_gate) hw = _hardware.GetValueOrDefault(serial);
+        if (hw == null) return loneFallback && online.Count == 1 ? online[0].Serial : null;
+        foreach (var d in online) if (HardwareSerial(cfg, d.Serial) == hw) return d.Serial;
+        return null;
+    }
+
+    /// トレイを終えるとき: つながっているスマホから、この PC の入口を外し、ヘルパーにこの PC を忘れてもらう
+    /// （終わった PC へ通知を送って待たされたり、通知を読み続けたりしないように）
+    public static void Goodbye(Config cfg)
+    {
+        foreach (var d in Connector.Online(cfg))
+        {
+            try { Unlink(cfg, d.Serial); }
+            catch (Exception) { /* 終わるところなので、できなくても構わない（ヘルパーは 15 分で忘れる） */ }
+        }
+    }
+
+    /// そのスマホから、この PC の入口を外し、ヘルパーにこの PC を忘れてもらう（トレイを終えるとき・スマホを「切る」とき）
+    public static void Unlink(Config cfg, string serial)
+    {
+        Tools.Run(Tools.Adb(cfg), ["-s", serial, "reverse", "--remove", "localabstract:" + PcSocket], 3000);
+        Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "am", "broadcast", "-n", Helper.Package + "/.InfoReceiver",
+            "-a", Helper.Package + ".BYE", "--es", "sock", PcSocket], 3000);
     }
 
     /// 設定画面で通知の転送を切り替えたとき、つながっているスマホにすぐ伝える（次に開くのを待たない）
@@ -81,12 +135,12 @@ internal static class Channel
     {
         foreach (var d in Connector.Online(cfg))
         {
-            try { Helper.ChannelToken(cfg, d.Serial, cfg.ForwardNotifications); }
+            try { Helper.ChannelToken(cfg, d.Serial, cfg.ForwardNotifications, PcSocket); }
             catch (Exception) { /* 伝えられなくても、PC 側で表示しない */ }
         }
     }
 
-    static string? HardwareSerial(Config cfg, string serial)
+    internal static string? HardwareSerial(Config cfg, string serial)
     {
         var (code, output) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "getprop", "ro.serialno"]);
         var s = output.Trim();

@@ -70,7 +70,7 @@ try
             Console.WriteLine(L.T("使い方: DroidWindow [コマンド]", "Usage: DroidWindow [command]", "用法：DroidWindow [命令]"));
             Console.WriteLine(L.T("  (なし)          画面をミラーリング", "  (none)          Mirror the screen", "  (无)            镜像手机屏幕"));
             Console.WriteLine(L.T("  app <package>   アプリを独立ウィンドウで開く（--new-display --start-app）", "  app <package>   Open an app in its own window (--new-display --start-app)", "  app <package>   在独立窗口中打开应用（--new-display --start-app）"));
-            Console.WriteLine(L.T("  record [package] 録画しながら開く（「ビデオ」の scrcpy-launcher フォルダーに保存）", "  record [package] Open while recording (saved to the scrcpy-launcher folder in Videos)", "  record [package] 打开并录屏（保存到“视频”中的 scrcpy-launcher 文件夹）"));
+            Console.WriteLine(L.T("  record [package] 録画しながら開く（「ビデオ」の DroidWindow フォルダーに保存）", "  record [package] Open while recording (saved to the DroidWindow folder in Videos)", "  record [package] 打开并录屏（保存到“视频”中的 DroidWindow 文件夹）"));
             Console.WriteLine(L.T("  tray            タスクトレイに常駐（メニューからアプリを開く・選ぶ・スタートアップ登録）", "  tray            Stay in the system tray (open/choose apps, run at startup from the menu)", "  tray            常驻系统托盘（可从菜单打开/选择应用、设置开机启动）"));
             Console.WriteLine(L.T("  setup           アプリを選ぶ画面を開く", "  setup           Open the app chooser", "  setup           打开应用选择窗口"));
             Console.WriteLine(L.T("  info            接続状態とヘルパーの状態を表示（ヘルパーの導入もここから）", "  info            Show connection and helper app status (and install the helper app)", "  info            显示连接和助手应用状态（也可在此安装助手应用）"));
