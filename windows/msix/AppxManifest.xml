@@ -26,7 +26,9 @@
   </Dependencies>
   <Resources><Resource Language="ja-JP" /><Resource Language="en-US" /><Resource Language="zh-CN" /></Resources>
   <Applications>
-    <Application Id="DroidWindow" Executable="DroidWindow.exe" EntryPoint="Windows.FullTrustApplication">
+    <!-- スタートメニューの「DroidWindow」は、個人版のショートカットと同じく open で起動する（常駐してホームを開く。初回は「はじめに」）。
+         引数なしだと「スマホの画面をそのまま表示」になり、スマホが無いとエラーしか出ない -->
+    <Application Id="DroidWindow" Executable="DroidWindow.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="open">
       <uap:VisualElements DisplayName="DroidWindow" Description="スマホのアプリを PC で開く"
         BackgroundColor="transparent" Square150x150Logo="Assets\Square150.png" Square44x44Logo="Assets\Square44.png" />
       <Extensions>
