@@ -324,6 +324,7 @@ table.compare col.c-feat { width: 25%; }
 table.compare col.c-dw   { width: 26%; }
 table.compare col.c-pl   { width: 25%; }
 table.compare col.c-sc   { width: 24%; }
+table.compare col.c-mem  { width: 15%; }
 
 table.compare th,
 table.compare td {

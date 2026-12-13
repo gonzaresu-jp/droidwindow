@@ -412,6 +412,17 @@
       </ul>
     </div>
 
+
+    <h2 id="performance">Lightweight, measured</h2>
+    <div class="compare-wrap">
+      <table class="compare">
+        <colgroup><col class="c-feat"><col class="c-dw"><col class="c-pl"><col class="c-sc"><col class="c-mem"></colgroup>
+        <thead><tr><th scope="col"><span class="th-title">Scene</span></th><th scope="col" class="col-dw"><span class="th-title">PC CPU</span><span class="th-sub">100% = one core</span></th><th scope="col"><span class="th-title">PC memory</span></th><th scope="col"><span class="th-title">Phone CPU</span><span class="th-sub">DroidWindow only, 100% = one core</span></th><th scope="col"><span class="th-title">Phone memory</span></th></tr></thead>
+        <tbody><tr><th scope="row">Idle (tray only)</th><td class="col-dw">0.1%</td><td>52 MB</td><td>0.1%</td><td>38 MB</td></tr><tr><th scope="row">One app window, static</th><td class="col-dw">2.6%</td><td>+77 MB</td><td>3.0%</td><td>+101 MB</td></tr><tr><th scope="row">Scrolling that window continuously</th><td class="col-dw">14.7%</td><td>+90 MB</td><td>25%</td><td>+99 MB</td></tr><tr><th scope="row">Two windows, static</th><td class="col-dw">1.1% total</td><td>+156 MB</td><td>5.6% total</td><td>+152 MB</td></tr><tr><th scope="row">Full phone screen mirroring</th><td class="col-dw">0.7%</td><td>+77 MB</td><td>2.8%</td><td>+73 MB</td></tr><tr><th scope="row">After closing everything</th><td class="col-dw">0.3%</td><td>52 MB</td><td>0.2%</td><td>28 MB</td></tr></tbody>
+      </table>
+    </div>
+    <p class="tablenote">Measured on an XQ-FE44 (Android 17, Wi-Fi), 30 seconds per scene. PC has 24 cores, phone has 8. “+” is the amount on top of idle. After closing everything, no process remains on the phone.</p>
+
     <div class="info-grid">
       <section class="info-card">
         <h2>What you need</h2>
