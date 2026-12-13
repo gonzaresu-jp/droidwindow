@@ -34,147 +34,379 @@
 <link rel="icon" type="image/svg+xml" href="../favicon.svg">
 <link rel="stylesheet" href="../style.css">
 </head>
-<body>
+<body class="home">
 <header class="site"><div class="wrap">
   <a class="brand" href="./"><img src="../favicon.svg" alt="" width="28" height="28">DroidWindow</a>
-  <nav>
+  <nav class="nav-main" aria-label="Main navigation">
     <a href="./" aria-current="page">Home</a>
     <a href="guide.html">Setup guide</a>
     <a href="faq.html">FAQ</a>
     <a href="privacy.html">Privacy</a>
+  </nav>
+  <nav class="lang" aria-label="Language">
     <a href="../">日本語</a>
-    <a href="./" aria-current="page">English</a>
+    <a href="./" aria-current="true">EN</a>
     <a href="../zh/">中文</a>
   </nav>
 </div></header>
 
-<main><div class="wrap">
-  <h1>Your phone's apps, in windows on your PC.</h1>
-  <p class="lead">Open the apps on your Android phone in one click from the Windows Start menu. Each app gets its own window, and you can type Japanese with your keyboard, too.</p>
-
-  <div class="buttons">
-    <a class="button primary" href="guide.html">Read the setup guide</a>
-    <a class="button" href="guide.html#download">Download</a>
-  </div>
-
-  <div class="mock" role="img" aria-label="Illustration of the DroidWindow window">
-    <div class="bar"><img src="../favicon.svg" alt="">DroidWindow<span class="dots">– □ ×</span></div>
-    <div class="body">
-      <div class="side">
-        <div class="logo"><img src="../favicon.svg" alt="">DroidWindow</div>
-        <div class="tab on">Home</div><div class="tab">Choose apps</div><div class="tab">Settings</div><div class="tab">Getting started</div>
+<main>
+  <section class="hero">
+    <div class="hero-inner">
+      <div class="hero-eyebrow">Windows 10 / 11 · Android 11+ · 7-day free trial</div>
+      <h1>Your phone's apps, in windows on your PC.</h1>
+      <p class="lead">Open the apps on your Android phone in one click from the Windows Start menu. Each app gets its own window, and you can type Japanese with your keyboard, too.</p>
+      <div class="buttons">
+        <a class="button primary" href="guide.html">Read the setup guide</a>
+        <a class="button" href="guide.html#download">Download</a>
       </div>
-      <div class="content">
-        <div class="status"><i></i><div><b>Connected to your phone (Wi-Fi)</b><span>Click an app to open it in a window on your PC</span></div></div>
-        <div class="tiles">
-          <div class="tile"><i style="background:#06c755">L</i>LINE</div>
-          <div class="tile"><i style="background:#ff0033">▶</i>YouTube</div>
-          <div class="tile"><i style="background:#4285f4">C</i>Chrome</div>
-          <div class="tile"><i style="background:#3a3b40">▢</i>Phone screen</div>
+    </div>
+    <div class="hero-visual">
+      <div class="mock" role="img" aria-label="Illustration of the DroidWindow window">
+        <div class="bar"><img src="../favicon.svg" alt="">DroidWindow<span class="dots">– □ ×</span></div>
+        <div class="body">
+          <div class="side">
+            <div class="logo"><img src="../favicon.svg" alt="">DroidWindow</div>
+            <div class="tab on">Home</div><div class="tab">Choose apps</div><div class="tab">Settings</div><div class="tab">Getting started</div>
+          </div>
+          <div class="content">
+            <div class="status"><i></i><div><b>Connected to your phone (Wi-Fi)</b><span>Click an app to open it in a window on your PC</span></div></div>
+            <div class="tiles">
+              <div class="tile"><i style="background:#06c755">L</i>LINE</div>
+              <div class="tile"><i style="background:#ff0033">▶</i>YouTube</div>
+              <div class="tile"><i style="background:#4285f4">C</i>Chrome</div>
+              <div class="tile"><i style="background:#3a3b40">▢</i>Phone screen</div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
+  </section>
+
+  <div class="wrap">
+    <div class="cards">
+      <div class="card">
+        <h3>A window for each app</h3>
+        <p>Use LINE, YouTube, and your other apps side by side with your PC apps — this is not a mirror of your phone's whole screen.</p>
+      </div>
+      <div class="card">
+        <h3>Launch from the Start menu</h3>
+        <p>The apps you pick appear in the Start menu with their original icons.</p>
+      </div>
+      <div class="card">
+        <h3>Japanese input and paste</h3>
+        <p>Text input uses your phone's Japanese keyboard. Switch with the <kbd>Hankaku/Zenkaku</kbd> key, and paste text or images from your PC with <kbd>Ctrl</kbd>+<kbd>V</kbd>.</p>
+      </div>
+      <div class="card">
+        <h3>Your phone stays usable</h3>
+        <p>While an app is open on your PC, you can still turn your phone's screen on and off with its power button as usual — the PC window doesn't stop.</p>
+      </div>
+    </div>
+
+    <div class="section-head">
+      <h2 id="compare">What it can and cannot do (comparison)</h2>
+      <p>How DroidWindow compares with Microsoft Phone Link and raw scrcpy.</p>
+    </div>
+
+    <div class="compare-legend" aria-label="Legend">
+      <span><span class="st st-yes">Yes</span> Supported</span>
+      <span><span class="st st-part">Partial</span> Limited / conditional</span>
+      <span><span class="st st-no">No</span> Not supported</span>
+      <span><span class="st st-na">–</span> Not applicable</span>
+    </div>
+    <p class="compare-hint">Scroll horizontally to compare →</p>
+
+    <div class="compare-wrap">
+      <table class="compare">
+        <colgroup>
+          <col class="c-feat">
+          <col class="c-dw">
+          <col class="c-pl">
+          <col class="c-sc">
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col"><span class="th-title">Feature</span></th>
+            <th scope="col" class="col-dw">
+              <span class="th-title">DroidWindow <span class="th-badge">This app</span></span>
+              <span class="th-sub">Windows + Android launcher</span>
+            </th>
+            <th scope="col">
+              <span class="th-title">Phone Link</span>
+              <span class="th-sub">as of Dec 2026</span>
+            </th>
+            <th scope="col">
+              <span class="th-title">scrcpy v5.0.1</span>
+              <span class="th-sub">raw (CLI)</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="cat"><th colspan="4" scope="colgroup">Basics</th></tr>
+          <tr>
+            <th scope="row">Supported phones</th>
+            <td class="col-dw"><span class="cell-text">Android 11+, any maker</span></td>
+            <td><span class="cell-muted">App streaming: Samsung &amp; select models</span></td>
+            <td><span class="cell-muted">Most Android</span></td>
+          </tr>
+          <tr>
+            <th scope="row">Supported PC</th>
+            <td class="col-dw"><span class="cell-text">Windows</span></td>
+            <td><span class="cell-muted">Windows</span></td>
+            <td><span class="cell-muted">Windows / Mac / Linux</span></td>
+          </tr>
+          <tr>
+            <th scope="row">iPhone</th>
+            <td class="col-dw"><div class="cell"><span class="st st-no">No</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">notifications, photos</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Account</th>
+            <td class="col-dw"><span class="cell-text">None</span></td>
+            <td><span class="cell-muted">Microsoft account required</span></td>
+            <td><span class="cell-muted">None</span></td>
+          </tr>
+          <tr>
+            <th scope="row">Data collection</th>
+            <td class="col-dw"><span class="cell-text">None (no servers)</span></td>
+            <td><span class="cell-muted">Per Microsoft terms</span></td>
+            <td><span class="cell-muted">None</span></td>
+          </tr>
+          <tr>
+            <th scope="row">Open source</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">MIT</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+            <td><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">Apache 2.0</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Price</th>
+            <td class="col-dw"><span class="cell-text">¥817 one-time, 7-day trial</span></td>
+            <td><span class="cell-muted">Free</span></td>
+            <td><span class="cell-muted">Free</span></td>
+          </tr>
+
+          <tr class="cat"><th colspan="4" scope="colgroup">Connection</th></tr>
+          <tr>
+            <th scope="row">USB</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Setup only</span></div></td>
+            <td><div class="cell"><span class="st st-yes">Yes</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Wi-Fi</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">wireless debugging</span></div></td>
+            <td><div class="cell"><span class="st st-yes">Yes</span></div></td>
+            <td><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">manual setup</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Pairing</th>
+            <td class="col-dw"><span class="cell-text">QR code / 6-digit code, guided</span></td>
+            <td><span class="cell-muted">QR code</span></td>
+            <td><span class="cell-muted">Manual (adb commands)</span></td>
+          </tr>
+          <tr>
+            <th scope="row">Auto-discovery &amp; reconnect</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">mDNS</span></div></td>
+            <td><div class="cell"><span class="st st-yes">Yes</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Away from home (VPN)</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">Tailscale etc.</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span><span class="st-note">same network</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Manual setup</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Multiple phones</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">switchable</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Limited</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Manual</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Trusted Wi-Fi auto on/off</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+          </tr>
+
+          <tr class="cat"><th colspan="4" scope="colgroup">Display &amp; control</th></tr>
+          <tr>
+            <th scope="row">Per-app windows</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Select models only</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">With CLI flags</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Full screen mirroring</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Select models only</span></div></td>
+            <td><div class="cell"><span class="st st-yes">Yes</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Launch from Start menu</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">auto shortcuts</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Window position memory</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">per app</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Hide phone screen (black cover)</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Screen-off flag</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Use while phone locked</th>
+            <td class="col-dw"><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Android 13+</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Limited</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Android 13+</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Keyboard input (IME)</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">phone-side IME</span></div></td>
+            <td><div class="cell"><span class="st st-yes">Yes</span></div></td>
+            <td><div class="cell"><span class="st st-yes">Yes</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Recording with audio</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+            <td><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">With CLI flags</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Screenshot shortcut</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">saved + clipboard</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+          </tr>
+
+          <tr class="cat"><th colspan="4" scope="colgroup">Copying text, photos, files</th></tr>
+          <tr>
+            <th scope="row">PC → phone text paste</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">direct typing, even locked</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Select models (clipboard share)</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Clipboard sync</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">PC → phone image paste</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">Ctrl+V</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Phone → PC image copy</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">share menu &quot;Copy to PC&quot;</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Browse &amp; save photos</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Phone → PC text copy</th>
+            <td class="col-dw"><div class="cell"><span class="st st-no">No</span><span class="st-note">share is image only</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Select models only</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Clipboard sync</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Photo gallery browsing</th>
+            <td class="col-dw"><div class="cell"><span class="st st-no">No</span></div></td>
+            <td><div class="cell"><span class="st st-yes">Yes</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Arbitrary file transfer</th>
+            <td class="col-dw"><div class="cell"><span class="st st-no">No</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Select models (drag &amp; drop)</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Drag &amp; drop push</span></div></td>
+          </tr>
+
+          <tr class="cat"><th colspan="4" scope="colgroup">Notifications &amp; more</th></tr>
+          <tr>
+            <th scope="row">Notification forwarding</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">with app icon</span></div></td>
+            <td><div class="cell"><span class="st st-yes">Yes</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Click notification to open app</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Limited</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Hide sensitive notification text</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">app name only</span></div></td>
+            <td><div class="cell"><span class="st st-part">Partial</span><span class="st-note">Limited</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Phone calls from PC</th>
+            <td class="col-dw"><div class="cell"><span class="st st-no">No</span></div></td>
+            <td><div class="cell"><span class="st st-yes">Yes</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">SMS (dedicated UI)</th>
+            <td class="col-dw"><div class="cell"><span class="st st-no">No</span><span class="st-note">via app window</span></div></td>
+            <td><div class="cell"><span class="st st-yes">Yes</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Accessibility auto on/off</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">session only</span></div></td>
+            <td><div class="cell"><span class="st st-na">–</span><span class="st-note">Not used</span></div></td>
+            <td><div class="cell"><span class="st st-no">No</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Helper auto-update</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">from PC</span></div></td>
+            <td><div class="cell"><span class="st st-yes">Yes</span><span class="st-note">Via Store</span></div></td>
+            <td><div class="cell"><span class="st st-na">–</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Languages</th>
+            <td class="col-dw"><span class="cell-text">Japanese / English / 简体中文</span></td>
+            <td><span class="cell-muted">Many</span></td>
+            <td><span class="cell-muted">Mostly English</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="tablenote">Comparison based on each product as of December 2026. scrcpy is v5.0.1 (the version bundled with DroidWindow); later versions may add features. Phone Link supported models and features may also change.</p>
+
+    <div class="limits-box">
+      <h3>What DroidWindow cannot do</h3>
+      <ul>
+        <li>No iPhone, no Mac (Windows + Android only)</li>
+        <li>Android 10 and older not supported (wireless debugging needs 11+)</li>
+        <li>On Android 12 and older, apps cannot be shown while the phone is locked</li>
+        <li>No dedicated calls/SMS features (open the app window instead)</li>
+        <li>No photo gallery browsing or arbitrary file transfer (image copy/paste only)</li>
+        <li>Text copied on the phone cannot be sent to the PC</li>
+      </ul>
+    </div>
+
+    <div class="info-grid">
+      <section class="info-card">
+        <h2>What you need</h2>
+        <ul>
+          <li>A PC running Windows 10 / 11</li>
+          <li>A phone running Android 11 or later</li>
+          <li>A USB cable to connect your phone and PC, for the first time only</li>
+        </ul>
+      </section>
+      <section class="info-card">
+        <h2>How it works</h2>
+        <p>The PC app displays your phone's screen using the open-source <a href="https://github.com/Genymobile/scrcpy">scrcpy</a>. A small "helper" app goes on your phone; it assists with details such as pasting and turning the screen on and off.</p>
+        <p>All communication happens only between your phone and your PC. Nothing is sent over the internet (<a href="privacy.html">privacy policy</a>).</p>
+      </section>
+    </div>
   </div>
-
-  <div class="cards">
-    <div class="card">
-      <h3>A window for each app</h3>
-      <p>Use LINE, YouTube, and your other apps side by side with your PC apps — this is not a mirror of your phone's whole screen.</p>
-    </div>
-    <div class="card">
-      <h3>Launch from the Start menu</h3>
-      <p>The apps you pick appear in the Start menu with their original icons.</p>
-    </div>
-    <div class="card">
-      <h3>Japanese input and paste</h3>
-      <p>Text input uses your phone's Japanese keyboard. Switch with the <kbd>Hankaku/Zenkaku</kbd> key, and paste text or images from your PC with <kbd>Ctrl</kbd>+<kbd>V</kbd>.</p>
-    </div>
-    <div class="card">
-      <h3>Your phone stays usable</h3>
-      <p>While an app is open on your PC, you can still turn your phone's screen on and off with its power button as usual — the PC window doesn't stop.</p>
-    </div>
-  </div>
-
-  <h2>What it can and cannot do (comparison)</h2>
-  <h3>Basics</h3>
-  <div class="tablewrap"><table>
-    <tr><th></th><th>DroidWindow</th><th>Phone Link (as of Dec 2026)</th><th>scrcpy v5.0.1 (raw)</th></tr>
-    <tr><td>Supported phones</td><td>Android 11+, any maker</td><td>App streaming: Samsung &amp; select models</td><td>Most Android</td></tr>
-    <tr><td>Supported PC</td><td>Windows</td><td>Windows</td><td>Windows / Mac / Linux</td></tr>
-    <tr><td>iPhone</td><td>No</td><td>Partial (notifications, photos)</td><td>No</td></tr>
-    <tr><td>Account</td><td>None</td><td>Microsoft account required</td><td>None</td></tr>
-    <tr><td>Data collection</td><td>None (no servers)</td><td>Per Microsoft terms</td><td>None</td></tr>
-    <tr><td>Open source</td><td>Yes (MIT)</td><td>No</td><td>Yes (Apache 2.0)</td></tr>
-    <tr><td>Price</td><td>¥817 one-time, 7-day trial</td><td>Free</td><td>Free</td></tr>
-  </table></div>
-  <h3>Connection</h3>
-  <div class="tablewrap"><table>
-    <tr><th></th><th>DroidWindow</th><th>Phone Link (as of Dec 2026)</th><th>scrcpy v5.0.1 (raw)</th></tr>
-    <tr><td>USB</td><td>Yes</td><td>Setup only</td><td>Yes</td></tr>
-    <tr><td>Wi-Fi</td><td>Yes (wireless debugging)</td><td>Yes</td><td>Yes (manual setup)</td></tr>
-    <tr><td>Pairing</td><td>QR code / 6-digit code, guided</td><td>QR code</td><td>Manual (adb commands)</td></tr>
-    <tr><td>Auto-discovery &amp; reconnect</td><td>Yes (mDNS)</td><td>Yes</td><td>No</td></tr>
-    <tr><td>Away from home (VPN)</td><td>Yes (Tailscale etc.)</td><td>No (same network)</td><td>Manual setup</td></tr>
-    <tr><td>Multiple phones</td><td>Yes (switchable)</td><td>Limited</td><td>Manual</td></tr>
-    <tr><td>Trusted Wi-Fi auto on/off</td><td>Yes</td><td>No</td><td>No</td></tr>
-  </table></div>
-  <h3>Display &amp; control</h3>
-  <div class="tablewrap"><table>
-    <tr><th></th><th>DroidWindow</th><th>Phone Link (as of Dec 2026)</th><th>scrcpy v5.0.1 (raw)</th></tr>
-    <tr><td>Per-app windows</td><td>Yes</td><td>Select models only</td><td>With CLI flags</td></tr>
-    <tr><td>Full screen mirroring</td><td>Yes</td><td>Select models only</td><td>Yes</td></tr>
-    <tr><td>Launch from Start menu</td><td>Yes (auto shortcuts)</td><td>No</td><td>No</td></tr>
-    <tr><td>Window position memory</td><td>Yes (per app)</td><td>No</td><td>No</td></tr>
-    <tr><td>Hide phone screen (black cover)</td><td>Yes</td><td>No</td><td>Screen-off flag</td></tr>
-    <tr><td>Use while phone locked</td><td>Android 13+</td><td>Limited</td><td>Android 13+</td></tr>
-    <tr><td>Keyboard input (IME)</td><td>Yes (phone-side IME)</td><td>Yes</td><td>Yes</td></tr>
-    <tr><td>Recording with audio</td><td>Yes</td><td>No</td><td>With CLI flags</td></tr>
-    <tr><td>Screenshot shortcut</td><td>Yes (saved + clipboard)</td><td>No</td><td>No</td></tr>
-  </table></div>
-  <h3>Copying text, photos, files</h3>
-  <div class="tablewrap"><table>
-    <tr><th></th><th>DroidWindow</th><th>Phone Link (as of Dec 2026)</th><th>scrcpy v5.0.1 (raw)</th></tr>
-    <tr><td>PC → phone text paste</td><td>Yes (direct typing, even locked)</td><td>Select models (clipboard share)</td><td>Clipboard sync</td></tr>
-    <tr><td>PC → phone image paste</td><td>Yes (Ctrl+V)</td><td>No</td><td>No</td></tr>
-    <tr><td>Phone → PC image copy</td><td>Yes (share menu &quot;Copy to PC&quot;)</td><td>Browse &amp; save photos</td><td>No</td></tr>
-    <tr><td>Phone → PC text copy</td><td>No (share is image only)</td><td>Select models only</td><td>Clipboard sync</td></tr>
-    <tr><td>Photo gallery browsing</td><td>No</td><td>Yes</td><td>No</td></tr>
-    <tr><td>Arbitrary file transfer</td><td>No</td><td>Select models (drag &amp; drop)</td><td>Drag &amp; drop push</td></tr>
-  </table></div>
-  <h3>Notifications &amp; more</h3>
-  <div class="tablewrap"><table>
-    <tr><th></th><th>DroidWindow</th><th>Phone Link (as of Dec 2026)</th><th>scrcpy v5.0.1 (raw)</th></tr>
-    <tr><td>Notification forwarding</td><td>Yes (with app icon)</td><td>Yes</td><td>No</td></tr>
-    <tr><td>Click notification to open app</td><td>Yes</td><td>Limited</td><td>No</td></tr>
-    <tr><td>Hide sensitive notification text</td><td>Yes (app name only)</td><td>Limited</td><td>No</td></tr>
-    <tr><td>Phone calls from PC</td><td>No</td><td>Yes</td><td>No</td></tr>
-    <tr><td>SMS (dedicated UI)</td><td>No (via app window)</td><td>Yes</td><td>No</td></tr>
-    <tr><td>Accessibility auto on/off</td><td>Yes (session only)</td><td>Not used</td><td>No</td></tr>
-    <tr><td>Helper auto-update</td><td>Yes (from PC)</td><td>Via Store</td><td>–</td></tr>
-    <tr><td>Languages</td><td>Japanese / English / 简体中文</td><td>Many</td><td>Mostly English</td></tr>
-  </table></div>
-  <p class="tablenote">Comparison based on each product as of December 2026. scrcpy is v5.0.1 (the version bundled with DroidWindow); later versions may add features. Phone Link supported models and features may also change.</p>
-  <h3>What DroidWindow cannot do</h3>
-  <ul>
-    <li>No iPhone, no Mac (Windows + Android only)</li>
-    <li>Android 10 and older not supported (wireless debugging needs 11+)</li>
-    <li>On Android 12 and older, apps cannot be shown while the phone is locked</li>
-    <li>No dedicated calls/SMS features (open the app window instead)</li>
-    <li>No photo gallery browsing or arbitrary file transfer (image copy/paste only)</li>
-    <li>Text copied on the phone cannot be sent to the PC</li>
-  </ul>
-
-  <h2>What you need</h2>
-  <ul>
-    <li>A PC running Windows 10 / 11</li>
-    <li>A phone running Android 11 or later</li>
-    <li>A USB cable to connect your phone and PC, for the first time only</li>
-  </ul>
-
-  <h2>How it works</h2>
-  <p>The PC app displays your phone's screen using the open-source <a href="https://github.com/Genymobile/scrcpy">scrcpy</a>. A small "helper" app goes on your phone; it assists with details such as pasting and turning the screen on and off.</p>
-  <p>All communication happens only between your phone and your PC. Nothing is sent over the internet (<a href="privacy.html">privacy policy</a>).</p>
-</div></main>
+</main>
 
 <footer class="site"><div class="wrap">
   <a href="privacy.html">Privacy policy</a> ・ <a href="licenses.html">Licenses</a><br>
