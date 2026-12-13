@@ -403,6 +403,17 @@
       </ul>
     </div>
 
+
+    <h2 id="performance">軽さ（実測）</h2>
+    <div class="compare-wrap">
+      <table class="compare">
+        <colgroup><col class="c-feat"><col class="c-dw"><col class="c-pl"><col class="c-sc"><col class="c-mem"></colgroup>
+        <thead><tr><th scope="col"><span class="th-title">場面</span></th><th scope="col" class="col-dw"><span class="th-title">PC の CPU</span><span class="th-sub">1 コアを 100%</span></th><th scope="col"><span class="th-title">PC のメモリ</span></th><th scope="col"><span class="th-title">スマホの CPU</span><span class="th-sub">DroidWindow の分、1 コアを 100%</span></th><th scope="col"><span class="th-title">スマホのメモリ</span></th></tr></thead>
+        <tbody><tr><th scope="row">待機（トレイだけ）</th><td class="col-dw">0.1%</td><td>52 MB</td><td>0.1%</td><td>38 MB</td></tr><tr><th scope="row">アプリのウィンドウ 1 つ（動きなし）</th><td class="col-dw">2.6%</td><td>+77 MB</td><td>3.0%</td><td>+101 MB</td></tr><tr><th scope="row">同じウィンドウをスクロールし続ける</th><td class="col-dw">14.7%</td><td>+90 MB</td><td>25%</td><td>+99 MB</td></tr><tr><th scope="row">ウィンドウ 2 つ（動きなし）</th><td class="col-dw">合計 1.1%</td><td>+156 MB</td><td>合計 5.6%</td><td>+152 MB</td></tr><tr><th scope="row">スマホの画面をそのまま表示</th><td class="col-dw">0.7%</td><td>+77 MB</td><td>2.8%</td><td>+73 MB</td></tr><tr><th scope="row">全部閉じたあと</th><td class="col-dw">0.3%</td><td>52 MB</td><td>0.2%</td><td>28 MB</td></tr></tbody>
+      </table>
+    </div>
+    <p class="tablenote">XQ-FE44（Android 17、Wi-Fi 接続）で各場面 30 秒ずつ計測。PC は 24 コア、スマホは 8 コア。「+」は待機中の分に上乗せされる量。全部閉じたあとは、スマホ側に残った処理はありません。</p>
+
     <div class="info-grid">
       <section class="info-card">
         <h2>必要なもの</h2>

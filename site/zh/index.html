@@ -412,6 +412,17 @@
       </ul>
     </div>
 
+
+    <h2 id="performance">轻量，实测数据</h2>
+    <div class="compare-wrap">
+      <table class="compare">
+        <colgroup><col class="c-feat"><col class="c-dw"><col class="c-pl"><col class="c-sc"><col class="c-mem"></colgroup>
+        <thead><tr><th scope="col"><span class="th-title">场景</span></th><th scope="col" class="col-dw"><span class="th-title">电脑 CPU</span><span class="th-sub">1 个核心为 100%</span></th><th scope="col"><span class="th-title">电脑内存</span></th><th scope="col"><span class="th-title">手机 CPU</span><span class="th-sub">仅 DroidWindow 部分，1 个核心为 100%</span></th><th scope="col"><span class="th-title">手机内存</span></th></tr></thead>
+        <tbody><tr><th scope="row">待机（仅托盘）</th><td class="col-dw">0.1%</td><td>52 MB</td><td>0.1%</td><td>38 MB</td></tr><tr><th scope="row">1 个应用窗口（静止）</th><td class="col-dw">2.6%</td><td>+77 MB</td><td>3.0%</td><td>+101 MB</td></tr><tr><th scope="row">持续滚动同一窗口</th><td class="col-dw">14.7%</td><td>+90 MB</td><td>25%</td><td>+99 MB</td></tr><tr><th scope="row">2 个窗口（静止）</th><td class="col-dw">合计 1.1%</td><td>+156 MB</td><td>合计 5.6%</td><td>+152 MB</td></tr><tr><th scope="row">整屏镜像手机画面</th><td class="col-dw">0.7%</td><td>+77 MB</td><td>2.8%</td><td>+73 MB</td></tr><tr><th scope="row">全部关闭后</th><td class="col-dw">0.3%</td><td>52 MB</td><td>0.2%</td><td>28 MB</td></tr></tbody>
+      </table>
+    </div>
+    <p class="tablenote">在 XQ-FE44（Android 17、Wi-Fi 连接）上每个场景测量 30 秒。电脑为 24 核，手机为 8 核。“+”为在待机基础上的增加量。全部关闭后，手机端没有残留进程。</p>
+
     <div class="info-grid">
       <section class="info-card">
         <h2>需要的设备</h2>
