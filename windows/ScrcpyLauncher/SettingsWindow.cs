@@ -253,7 +253,7 @@ internal static unsafe class SettingsWindow
             if (!Shortcut.Packaged && Directory.Exists(dir))
                 Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { dir }, UseShellExecute = false });
             else
-                Process.Start(new ProcessStartInfo(L.T("https://droidwindow.honna-yuzuki.com/licenses.html", "https://droidwindow.honna-yuzuki.com/en/licenses.html", "https://droidwindow.honna-yuzuki.com/zh/licenses.html")) { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(L.T("https://droidwindow.app/licenses.html", "https://droidwindow.app/en/licenses.html", "https://droidwindow.app/zh/licenses.html")) { UseShellExecute = true });
         }
         catch (Exception e) { Tools.Error(e.Message); }
     }

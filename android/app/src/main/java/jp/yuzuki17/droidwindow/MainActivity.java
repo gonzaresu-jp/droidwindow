@@ -223,7 +223,7 @@ public final class MainActivity extends Activity {
         TextView guide = body();
         // リンクは文を入れたあとで付ける（先に setText すると setAutoLinkMask が効かない）。
         // 文字の選択はできるようにしない（setTextIsSelectable がリンクを押す動きを上書きして、押しても開かなくなるため）
-        guide.setText(getString(R.string.main_guide, "https://droidwindow.honna-yuzuki.com/").trim());
+        guide.setText(getString(R.string.main_guide, "https://droidwindow.app/").trim());
         guide.setLinkTextColor(getColor(R.color.secondary));
         android.text.util.Linkify.addLinks(guide, android.text.util.Linkify.WEB_URLS);
         guide.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());

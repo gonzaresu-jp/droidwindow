@@ -1,6 +1,6 @@
 import os
 import sys
-# DroidWindow のアイコン（https://droidwindow.honna-yuzuki.com/favicon.svg と同じ図柄）から app.ico と MSIX の Assets を作る。
+# DroidWindow のアイコン（https://droidwindow.app/favicon.svg と同じ図柄）から app.ico と MSIX の Assets を作る。
 # 使い方: python scripts/ops/make-icons.py <リポジトリのルート>（Pillow が要る）
 from PIL import Image, ImageDraw
 if len(sys.argv) != 2:

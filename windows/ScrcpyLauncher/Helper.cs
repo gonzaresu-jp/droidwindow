@@ -9,7 +9,7 @@ internal static partial class Helper
     /// 2026-12-11 より前のヘルパーのパッケージ名。入っていれば、新しい名前のヘルパーを入れたあとに消す（別のアプリとして残るため）
     public const string OldPackage = "jp.gonzaresu.scrcpyhelper";
     /// PC 版・ヘルパーの配布場所（両方の案内画面に出す）
-    public const string DownloadUrl = "https://droidwindow.honna-yuzuki.com/";
+    public const string DownloadUrl = "https://droidwindow.app/";
     /// DroidWindow.exe と同じフォルダに置く同梱 APK
     public static string BundledApk => Path.Combine(AppContext.BaseDirectory, "droidwindow-helper.apk");
 
