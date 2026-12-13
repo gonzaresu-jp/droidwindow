@@ -2,6 +2,8 @@
 
 **Your Android apps, in Windows windows.**
 
+![A phone next to a laptop running DroidWindow, with the phone screen in its own window](site/img/hero-devices-1200.webp)
+
 DroidWindow is a launcher for Windows that opens individual apps from your Android
 phone in their own windows on your PC. It is built on [scrcpy](https://github.com/Genymobile/scrcpy),
 but removes the connect-and-type ritual around it:
@@ -39,6 +41,19 @@ automatic updates.
 - First-time setup asks you to enable Wireless debugging on the phone (guided, one-time).
 - Apps that protect their content (FLAG_SECURE — many banking and DRM video apps)
   show a black window. This is an Android restriction no tool can bypass.
+
+## Building it yourself
+
+You need the .NET SDK (for the Windows app, published as a single NativeAOT
+binary) and JDK 21 + the Android SDK (for the phone helper). The exact
+commands, including how the bundled scrcpy/adb are assembled, are in the
+build section of [docs/USAGE.md](docs/USAGE.md) (Japanese).
+
+## Support
+
+Bug reports and questions: [GitHub Issues](https://github.com/gonzaresu-jp/droidwindow/issues).
+Please include your phone model, Android version, and how the phone is
+connected (USB or Wi-Fi). For security issues, see [SECURITY.md](SECURITY.md).
 
 ## Documentation
 

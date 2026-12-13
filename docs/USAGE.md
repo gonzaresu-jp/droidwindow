@@ -9,7 +9,7 @@ dotnet publish windows\ScrcpyLauncher -c Release -o windows\dist
 ```
 → `windows\dist\DroidWindow.exe`（単一ネイティブバイナリ、約 2.8MB）。初回起動で `%APPDATA%\scrcpy-launcher\config.json` を作る。
 
-scrcpy を同梱するとき（Store 版など）は `-p:ScrcpyBundleDir=<scrcpy の Windows 版を展開したフォルダー> -p:AdbBundleDir=<自前ビルドの adb のフォルダー>` を付ける。`windows\dist\scrcpy\` に入り、設定の `scrcpyDir` が空（既定）ならそれを使う。adb は scrcpy に入っている Google のものを使わず、GitHub Actions の `build-adb`（`scripts/build/build-adb.sh`）で AOSP のソースからビルドしたものに差し替える（[STORE.md](STORE.md) §4）。`AdbBundleDir` が無いとビルドが止まる。同梱する scrcpy が、ライセンスを調べた版（`windows\scrcpy-bundle\scrcpy-files.sha256`）と違うときも止まる（scrcpy の版を上げたら [STORE.md](STORE.md) §4-2 の手順で更新する）。ヘルパーの APK が無いとき、正式な鍵で署名されていないときも止まる（先に android で `assembleRelease` を実行しておく。署名の確認は、手元で試すだけなら `-p:AllowDebugHelper=true` で外せる。[STORE.md](STORE.md) §5）。
+scrcpy を同梱するとき（Store 版など）は `-p:ScrcpyBundleDir=<scrcpy の Windows 版を展開したフォルダー> -p:AdbBundleDir=<自前ビルドの adb のフォルダー>` を付ける。`windows\dist\scrcpy\` に入り、設定の `scrcpyDir` が空（既定）ならそれを使う。adb は scrcpy に入っている Google のものを使わず、GitHub Actions の `build-adb`（`scripts/build/build-adb.sh`）で AOSP のソースからビルドしたものに差し替える（STORE.md（非公開の内部文書） §4）。`AdbBundleDir` が無いとビルドが止まる。同梱する scrcpy が、ライセンスを調べた版（`windows\scrcpy-bundle\scrcpy-files.sha256`）と違うときも止まる（scrcpy の版を上げたら STORE.md（非公開の内部文書） §4-2 の手順で更新する）。ヘルパーの APK が無いとき、正式な鍵で署名されていないときも止まる（先に android で `assembleRelease` を実行しておく。署名の確認は、手元で試すだけなら `-p:AllowDebugHelper=true` で外せる。STORE.md（非公開の内部文書） §5）。
 
 #### インストーラー（Store を通さない版を配るとき）
 ```bash
@@ -22,7 +22,7 @@ SCRCPY_BUNDLE_DIR=<scrcpy を展開したフォルダー> ADB_BUNDLE_DIR=<adb-se
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 cd android; .\gradlew.bat assembleRelease
 ```
-→ `android\app\build\outputs\apk\release\app-release.apk`（約 13KB）。`android\keystore.properties` があればその鍵で、無ければ debug 鍵で署名する。配るものは `.\gradlew.bat assembleRelease -PrequireReleaseKey` でビルドする（鍵が無ければ止まる。[STORE.md](STORE.md) §5）。
+→ `android\app\build\outputs\apk\release\app-release.apk`（約 13KB）。`android\keystore.properties` があればその鍵で、無ければ debug 鍵で署名する。配るものは `.\gradlew.bat assembleRelease -PrequireReleaseKey` でビルドする（鍵が無ければ止まる。STORE.md（非公開の内部文書） §5）。
 Gradle は JDK 21 で動かす（`android/gradle/gradle-daemon-jvm.properties`）。PATH の java が 25 以降だと、lint（`lintVitalAnalyzeRelease`）が JDK の版の文字列を読めずに落ちるため。版はちょうど 21 が要る（17 や 25 しか無いと「条件に合う JDK が無い」と止まる）。Gradle は、すでに入っている JDK 21（Android Studio の jbr・`~/.gradle/jdks`・Eclipse Adoptium など）を探して使い、自分でダウンロードはしない。Android Studio では、設定の「Gradle JDK」よりこの指定が優先される。
 
 ## 初回設定（一度だけ）
