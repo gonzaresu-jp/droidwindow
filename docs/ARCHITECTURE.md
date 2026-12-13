@@ -1,6 +1,6 @@
 # アーキテクチャ早見表（DroidWindow）
 
-> 「どこに何があるか」を 1 枚で把握するための文書。**構成を変えたら同じ PR で更新する**（AGENTS.md §12）。
+> 「どこに何があるか」を 1 枚で把握するための文書。**構成を変えたら同じ PR で更新する**。
 > 詳細な設計判断は各 § の該当ファイルに書き、ここには地図だけを置く。
 > ※ ローカルツール・デスクトップアプリ等で DB やサーバープロセスが無い場合は、該当セクションを削除してよい。
 
@@ -54,7 +54,6 @@ PC 版（Windows のトレイ常駐アプリ）が adb でスマホとつなが�
 | `scripts/ci/` | CI とフックが共通で呼ぶ検査 |
 | `scripts/build/` | Store 版に同梱する adb を AOSP のソースからビルドする（`build-adbwinapi.sh`・`build-adb.sh`・`patches/`（足すパッチ）・`licenses/`（パッケージに無いライセンス文）。GitHub Actions の `.github/workflows/build-adb.yml` が呼ぶ。`docs/STORE.md` §4） |
 | `scripts/guard/` | エージェント用ガードの核・ルール・アダプタ（詳細は `docs/GUARD.md`） |
-| `docs/agents/` | AGENTS.md の領域別の詳細 |
 
 ## 5. データ / 永続化（DB スキーマ・設定ファイル）
 
