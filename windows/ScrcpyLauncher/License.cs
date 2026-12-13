@@ -8,8 +8,8 @@ namespace ScrcpyLauncher;
 /// 期限が来たら、アプリのウィンドウ・スマホの画面・録画を開かず、通知の転送と「PC にコピー」も受け取らない（ホーム・設定・トレイは使える）。
 /// Store を通さない版（個人版のインストーラー・ソースからのビルド）は、いつも制限なし。
 ///
-/// 試すとき: 環境変数 DROIDWINDOW_LICENSE_SIM に「trial:3」（体験版・残り 3 日）か「expired」（体験期間が終わった）を入れる。
-/// 制限を強める向きにしか効かないので、Store 版でも外せる制限はない。
+/// 試すとき: 環境変数 DROIDWINDOW_LICENSE_SIM に「trial:3」（体験版・残り 3 日。1〜30）か「expired」（体験期間が終わった）を入れる。
+/// Store 版では「expired」だけが効く（制限を外す向きには使えない）。
 static class License
 {
     public enum Kind { Full, Trial, Expired }
@@ -32,6 +32,7 @@ static class License
     {
         if (Simulated() is { } sim) return sim;
         if (!Shortcut.Packaged) return Full;
+        if (!fresh) { var c0 = Cached(); if (c0.Kind == Kind.Trial && DateTimeOffset.Now >= c0.Expires) fresh = true; } // 覚えている期限を過ぎた
         lock (_gate)
             if (!fresh && _cache is { } c && DateTime.UtcNow - _cachedAt < CacheFor) return c;
         var info = Query();
@@ -39,12 +40,15 @@ static class License
         return info;
     }
 
-    /// Store に聞かずに分かる分だけ（まだ聞いていなければ「制限なし」として扱う。トレイが起動時に聞きに行く）
+    /// Store に聞かずに分かる分だけ（まだ聞いていなければ「制限なし」として扱う。トレイが起動時に聞きに行く）。
+    /// 覚えている体験版の期限を過ぎていたら、聞き直すまでもなく「終わった」
     public static Info Cached()
     {
         if (Simulated() is { } sim) return sim;
         if (!Shortcut.Packaged) return Full;
-        lock (_gate) return _cache ?? Full;
+        Info i;
+        lock (_gate) i = _cache ?? Full;
+        return i.Kind == Kind.Trial && DateTimeOffset.Now >= i.Expires ? i with { Kind = Kind.Expired } : i;
     }
 
     public static bool Expired => Current().Kind == Kind.Expired;
@@ -89,7 +93,8 @@ static class License
         var v = Environment.GetEnvironmentVariable("DROIDWINDOW_LICENSE_SIM");
         if (string.IsNullOrEmpty(v)) return null;
         if (v == "expired") return new Info(Kind.Expired, DateTimeOffset.Now.AddDays(-1));
-        if (v.StartsWith("trial:") && int.TryParse(v[6..], out var days) && days > 0)
+        // Store 版では体験中のふりはさせない（期限が過ぎた人が制限を外せてしまう）
+        if (!Shortcut.Packaged && v.StartsWith("trial:") && int.TryParse(v[6..], out var days) && days is > 0 and <= 30)
             return new Info(Kind.Trial, DateTimeOffset.Now.AddDays(days).AddMinutes(-1));
         return null;
     }

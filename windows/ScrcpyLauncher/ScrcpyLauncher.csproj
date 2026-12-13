@@ -30,6 +30,8 @@
     <!-- DroidWindow.exe に組み込まれる .NET の実行環境（NativeAOT）のライセンスと第三者の表示（MIT。ILCompiler 9.0.23 のパッケージに入っているもの）。
          ILCompiler の版を上げたら差し替える -->
     <None Include="..\licenses\dotnet\*" Link="licenses\dotnet\%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Store のライセンスを読むのに組み込まれる C#/WinRT（MIT）と Windows SDK の投影の表示（License.cs） -->
+    <None Include="..\licenses\cswinrt\*" Link="licenses\cswinrt\%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
     <!-- 通知の差出人のアイコン（Tray.RegisterAppId が HKCU に登録する） -->
     <None Include="app.ico" Link="droidwindow.ico" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

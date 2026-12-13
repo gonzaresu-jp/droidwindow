@@ -72,6 +72,8 @@ internal static unsafe class Tray
         AddIcon();
         var hwnd = _hwnd;
         TrayStatus.Start((was, now) => PostMessageW(hwnd, WM_STATUS, (nint)was, (nint)now), channel: true);
+        // Store 版: ライセンスを裏で読んでおく（トレイのメニューの「購入…」、ホームの表示のため）
+        License.RefreshInBackground(MainWindow.PostPhoneChanged);
         KeyHook.Install();
         WindowMemory.Install();
         // 名前を変える前のスタートメニューのフォルダー「Phone」が残っていれば移す（ショートカットを作るのと同じロックの中で）

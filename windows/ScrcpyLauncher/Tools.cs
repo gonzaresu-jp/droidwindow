@@ -33,9 +33,11 @@ internal static partial class Tools
     [LibraryImport("user32.dll", EntryPoint = "MessageBoxW", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int MessageBox(nint hwnd, string text, string caption, uint type);
 
+    /// 種類（ボタン・アイコン）を指定してメッセージを出す。押したボタンを返す
+    public static int Box(string msg, uint type) => MessageBox(0, msg, "DroidWindow", type);
+
     /// エラーを表示する。トレイのキー処理（Ctrl+V など）からも出るので、前面の scrcpy の裏に隠れないよう
     /// 最前面（MB_TOPMOST）・前面に出す（MB_SETFOREGROUND）
-    public static int Box(string msg, uint type) => MessageBox(0, msg, "DroidWindow", type);
     public static void Error(string msg) => MessageBox(0, msg, "DroidWindow", 0x10 | 0x10000 | 0x40000);
 
     /// はい・いいえで聞く（MB_YESNO | MB_ICONQUESTION）。owner の上に出す。「はい」なら true
