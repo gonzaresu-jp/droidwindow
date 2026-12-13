@@ -16,6 +16,110 @@
 <link rel="alternate" hreflang="x-default" href="https://droidwindow.app/en/faq.html">
 <link rel="icon" type="image/svg+xml" href="../favicon.svg">
 <link rel="stylesheet" href="../style.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "显示“找不到手机”",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "使用 USB 时：请确认数据线支持数据传输。只能充电的数据线无法连接。 请确认手机 开发者选项 中的 USB 调试 已开启。 如果手机屏幕上出现“允许 USB 调试吗？”，请点击 允许 。 使用 Wi-Fi 时：请确认手机和 PC 连接的是同一个 Wi-Fi，且无线调试已开启。"
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "在外面的 Wi-Fi 下连不上",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "出于安全考虑，助手只会在“受信任的 Wi-Fi”下开启无线调试。在其他 Wi-Fi 下会自动关闭。请在家里等常用的 Wi-Fi 下打开助手，点击 信任当前 Wi-Fi 。"
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "没有声音",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "声音受手机音量的影响。请确认手机的媒体音量没有调低。也请确认 PC 的音量和输出扬声器。 将声音传输到 PC 需要 Android 11 或更高版本。"
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "手机屏幕一直是黑的",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "在 PC 上使用应用期间，手机用黑屏来表示“屏幕已关闭”的状态（因为真正关掉屏幕的话，PC 的窗口也会停下来）。按一下手机的电源键，就可以像平时一样使用。再按一下，又会变黑。 关闭 PC 的窗口后，就会恢复原状。"
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "无法输入日语",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "文字的转换由手机的日语输入法（键盘应用）完成。用 半角/全角 键可以切换手机端的日语和英文/数字。不使用 PC 的日语输入法（IME）。"
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "按 Ctrl+V 无法粘贴",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "粘贴需要助手的“无障碍”功能。从通知区域的菜单打开 连接状态・助手… ，确认“粘贴用无障碍功能：已开启”。如果未开启，请点击 授予权限 。 图片也可以粘贴（需要助手 0.7.0 或更高版本）。不过，仅限能接收图片的应用（如 LINE）的输入框。另外，手机锁屏时，由于 Android 的限制，图片无法粘贴（文字可以）。请解锁后再按一次。 粘贴图片后，手机剪贴板中的内容会被替换为该图片。"
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "没有返回键和主屏幕键",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "为了让窗口空间更大，没有显示 Android 的导航栏。右键点击或 Alt + B 返回， Alt + H 回到主屏幕。"
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "试用期结束后会怎样？",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Microsoft Store 版本提供 7 天免费试用。试用期间，主页和托盘菜单中会显示“购买…（试用版，剩余 N 天）”。 试用期结束后，按钮会变为“购买…（试用已结束）”，并将无法打开应用窗口、手机屏幕和录屏，通知转发和“复制到电脑”也会停止。主页、设置和托盘菜单仍可使用。通过“购买…”购买后，即可立即再次打开应用（通知和“复制到电脑”最多 10 分钟内恢复）。"
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "开启 USB 调试安全吗？",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "USB 调试是一项允许已授权的 PC 操作手机的设置。从一台新 PC 首次连接时，必须在手机端允许才能使用。如果连接到不认识的 PC 时出现“是否允许”，请不要允许。 如果不再使用本应用，可以在开发者选项中将其关闭。"
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "助手为什么要使用“无障碍”功能？",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "是为了两个功能。 把来自 PC 的文字直接写入输入框（因为锁屏时 Android 会阻止读取剪贴板） 在 PC 上使用期间，在手机屏幕上显示一层黑色遮罩 它不会保存屏幕内容，也不会向外部发送。助手没有连接互联网的权限。详情请查看 隐私政策 。"
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "支付应用（如 PayPay）提示\"请关闭无障碍功能\"而无法使用",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "出于安全原因，一些支付和银行应用会限制开启了无障碍（辅助功能）服务的设备使用。使用这类应用时，请进入 设置 → 无障碍 → 已安装的应用，关闭\"DroidWindow helper\"（旧版本显示为\"phonelaunch helper\"），然后重新打开支付应用，限制会自动解除。 关闭期间，无法使用电脑粘贴（直接输入）和手机屏幕的\"黑色遮罩\"，但将应用在窗口中打开的功能不受影响。仅在需要粘贴时再重新开启即可。"
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "助手会使用位置信息吗？",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "不会，也不会请求位置权限。受信任的 Wi-Fi 通过网络范围和路由器 IP 地址识别，而不是 Wi-Fi 名称（读取名称需要位置权限，因此不使用这种方式）。"
+   }
+  }
+ ]
+}
+</script>
 </head>
 <body>
 <header class="site"><div class="wrap">

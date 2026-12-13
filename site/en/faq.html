@@ -16,6 +16,110 @@
 <link rel="alternate" hreflang="x-default" href="https://droidwindow.app/en/faq.html">
 <link rel="icon" type="image/svg+xml" href="../favicon.svg">
 <link rel="stylesheet" href="../style.css">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "FAQPage",
+ "mainEntity": [
+  {
+   "@type": "Question",
+   "name": "It says \"Phone not found\"",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Over USB: check that your cable supports data transfer. A charge-only cable won't connect. Check that USB debugging is on in your phone's Developer options . If \"Allow USB debugging?\" is shown on your phone's screen, tap Allow . Over Wi-Fi: check that your phone and PC are connected to the same Wi-Fi, and that wireless debugging is on."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "It won't connect on Wi-Fi away from home",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "For safety, the helper turns wireless debugging on only on \"trusted Wi-Fi\" networks. On other Wi-Fi networks it turns off automatically. Open the helper on a Wi-Fi network you use regularly, such as at home, and press Trust this Wi-Fi ."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "There's no sound",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "The sound is affected by your phone's volume. Check that your phone's media volume isn't turned down. Also check your PC's volume and which speakers the sound is going to. Sending audio to your PC requires Android 11 or later."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "My phone's screen stays black",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "While you're using an app on your PC, your phone shows its \"screen off\" state as a black screen (because if the screen really turned off, the PC window would stop too). Press the phone's power button once and you can use it as usual. Press it once more and it goes black again. Closing the PC window puts things back to normal."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "I can't type Japanese",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Character conversion is done by your phone's Japanese input (keyboard app). The Hankaku/Zenkaku key switches the phone between Japanese and alphanumeric input. Your PC's Japanese input (IME) is not used."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Pasting with Ctrl+V doesn't work",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "Pasting needs the helper's \"Accessibility\". From the notification area menu, open Connection status / Helper… and check that \"Accessibility for paste\" is On. If it's off, press Grant permission . Images can be pasted too (helper 0.7.0 or later) — but only into input fields of apps that accept images, such as LINE. Also, while your phone is locked, images can't be pasted due to an Android limitation (text can be pasted). Unlock the phone and press it again. When you paste an image, the contents of your phone's clipboard are replaced with that image."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "There are no Back or Home buttons",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "To keep the window roomy, Android's navigation bar isn't shown. Right-click or press Alt + B to go back, and Alt + H to go home."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "What happens when the free trial ends?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "The Microsoft Store version comes with a 7-day free trial. During the trial, the Home tab and the tray menu show “Buy… (trial, N days left)”. When the trial ends, the button changes to “Buy… (trial ended)”, and app windows, the phone screen and recording no longer open, and notification forwarding and “Copy to PC” stop. Home, Settings and the tray menu still work. After you buy it from “Buy…”, apps open again right away (notifications and “Copy to PC” come back within 10 minutes)."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Is it safe to turn on USB debugging?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "USB debugging is a setting that lets an allowed PC control your phone. A connection from a new PC can't be used until you allow it on the phone. If \"Allow?\" appears when you connect to a PC you don't know, don't allow it. If you stop using this app, you can turn it back off in Developer options."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Why does the helper use \"Accessibility\"?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "For two features: To type text from your PC directly into input fields (because Android stops clipboard reading while the phone is locked) To show a black cover over your phone's screen while you're using it on your PC It never saves the contents of your screen or sends them anywhere outside. The helper has no permission to connect to the internet. See the privacy policy for details."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "A payment app (such as PayPay) says \"please turn off Accessibility\" and won't work",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "For security, some payment and banking apps restrict use on devices where an app that uses Accessibility is turned on. To use such an app, go to Settings → Accessibility → Installed apps, turn off \"DroidWindow helper\" (shown as \"phonelaunch helper\" in older versions), then reopen the payment app. The restriction is lifted automatically. While it's off, PC paste (direct typing) and the black cover over the phone screen are unavailable, but opening apps in windows works as usual. Turn it back on only when you need paste."
+   }
+  },
+  {
+   "@type": "Question",
+   "name": "Does the helper use location?",
+   "acceptedAnswer": {
+    "@type": "Answer",
+    "text": "No. It doesn't ask for the location permission either. Trusted Wi-Fi is identified by its network range and router IP address, not its name (reading the name would require the location permission, so it isn't used)."
+   }
+  }
+ ]
+}
+</script>
 </head>
 <body>
 <header class="site"><div class="wrap">
