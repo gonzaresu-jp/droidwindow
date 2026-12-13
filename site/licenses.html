@@ -54,8 +54,12 @@
   <p>LGPL のライブラリ（FFmpeg・libusb）は DLL として同梱しています。差し替えて使いたいときは、DLL を差し替えた scrcpy のフォルダー（adb.exe も入っているもの。scrcpy の公式の Windows 版をそのまま使えます）を、設定の「scrcpy のフォルダー」に指定してください。同梱のものの代わりにそれを使います。</p>
 
   <h2>.NET</h2>
-  <p>本アプリ（phonelaunch.exe）には .NET の実行環境が組み込まれています。</p>
+  <p>本アプリ（DroidWindow.exe）には .NET の実行環境が組み込まれています。</p>
   <p>Copyright (c) .NET Foundation and Contributors. Licensed under the MIT License. ライセンス文と第三者の表示は、アプリのフォルダーの <code>licenses\dotnet</code> にあります。ソース：<a href="https://github.com/dotnet/runtime">https://github.com/dotnet/runtime</a></p>
+
+  <h2>C#/WinRT・Windows SDK</h2>
+  <p>本アプリ（DroidWindow.exe）には、Microsoft Store の体験版のライセンスを読むために、C#/WinRT の実行時ライブラリと Windows SDK の .NET 向け投影が組み込まれています。</p>
+  <p>C#/WinRT：Copyright (c) Microsoft Corporation. Licensed under the MIT License。Windows SDK の投影：Microsoft Windows SDK のライセンス条項（<a href="https://aka.ms/WinSDKLicenseURL">https://aka.ms/WinSDKLicenseURL</a>）。ライセンス文は、アプリのフォルダーの <code>licenses\cswinrt</code> にあります。ソース：<a href="https://github.com/microsoft/CsWinRT">https://github.com/microsoft/CsWinRT</a></p>
 
   <h2>Android Debug Bridge（adb）</h2>
   <p>本アプリに同梱の adb は、Android Open Source Project のソースから、<a href="https://github.com/nmeum/android-tools">android-tools</a> と <a href="https://github.com/msys2/MINGW-packages">MSYS2</a> の手順でビルドしたものです。USB の接続に使う AdbWinApi.dll / AdbWinUsbApi.dll も、AOSP のソース（platform/development）からビルドしたものです（どちらも Google が配布する SDK Platform-Tools のバイナリではありません）。</p>

@@ -31,6 +31,16 @@ internal static partial class Launcher
     public static int Launch(Config cfg, string? package, bool record = false, string? title = null, bool waitReconnect = true, string? target = null, Opened? opened = null)
     {
         // target は、Wi-Fi のポートが変わって別の名前でつなぎ直していても、同じスマホを探す（Channel.OnlineSerialOf）
+        // Store 版の体験期間が終わっていたら開かない（買ったばかりかもしれないので、Store に聞き直してから）。
+        // Session の開き直し（waitReconnect: false）では案内を出さない（つなぎ直すたびに出ないように）
+        if (License.Current().Kind == License.Kind.Expired && License.Current(fresh: true).Kind == License.Kind.Expired)
+        {
+            if (waitReconnect) License.ShowExpired();
+            // Session の開き直しでは、「つなぎ直しています」のあと何も出ないと分からないので、トレイの通知で知らせる
+            else if (Tray.InTray) Tray.Balloon(L.T("体験期間が終わりました", "Your trial has ended", "试用期已结束"),
+                L.T("購入すると、また開けます。", "Buy DroidWindow to open it again.", "购买后即可再次打开。"), License.OpenStore);
+            return 1;
+        }
         string? Find() => target != null ? Channel.OnlineSerialOf(cfg, target, loneFallback: false) : Connector.Resolve(cfg);
         var serial = Find();
         // トレイが「つなぎ直しています」「探しています」の途中（スマホ側の adb が再起動してポートが変わった直後・起動直後）なら、

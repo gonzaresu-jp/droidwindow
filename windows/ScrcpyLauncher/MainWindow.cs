@@ -15,12 +15,12 @@ internal static unsafe partial class MainWindow
     public const int ContentWidth = 640, ContentHeight = 680;
     /// 左の帯（ロゴとタブ）の幅と、ロゴの部分の高さ
     const int NavWidth = 200, HeaderHeight = 72, ContentX = NavWidth + 4, ContentY = 0;
-    const int ID_NAV = 100, ID_MIRROR = 101, ID_PICK = 102, ID_PHONE = 103, ID_APP = 200, MaxAppButtons = 12;
+    const int ID_NAV = 100, ID_MIRROR = 101, ID_PICK = 102, ID_PHONE = 103, ID_BUY = 104, ID_APP = 200, MaxAppButtons = 12;
     const int IDOK = 1, IDCANCEL = 2;
     const uint WM_STATUS = WM_APP + 10, WM_PHONECHANGED = WM_APP + 11, WM_ACTIVATE = 0x0006, LB_SETCURSEL = 0x186, LB_GETCURSEL = 0x188;
     const int SW_RESTORE = 9;
 
-    static nint _hwnd, _nav, _home, _conn, _appsLabel, _mirror, _pick, _phone;
+    static nint _hwnd, _nav, _home, _conn, _appsLabel, _mirror, _pick, _phone, _buy;
     static readonly nint[] _panels = new nint[4];
     static readonly List<nint> _appButtons = new();
     static List<PinnedApp> _apps = new();
@@ -211,13 +211,17 @@ internal static unsafe partial class MainWindow
         // 右に「スマホ…」（使うスマホを選ぶ・切る・つなぐ・新しいスマホをつなぐ・一覧から外す）
         _conn = Theme.Title(Child(_home, "STATIC", "", 0x200 /* SS_ENDELLIPSIS */, 58, 31, 380, 26, 0));
         _phone = Child(_home, "BUTTON", L.T("スマホ…", "Phones…", "手机…"), WS_TABSTOP, 448, 26, 164, 36, ID_PHONE);
-        _appsLabel = Theme.Title(Child(_home, "STATIC", L.T("PC で開くアプリ", "Apps to open on the PC", "在电脑上打开的应用"), 0, 16, 92, 608, 26, 0));
+        _appsLabel = Theme.Title(Child(_home, "STATIC", L.T("PC で開くアプリ", "Apps to open on the PC", "在电脑上打开的应用"), 0x4000 /* SS_ENDELLIPSIS */, 16, 92, 608, 26, 0));
+        // Store 版の体験中・体験期間が終わったときだけ、右に「購入…」（UpdateBuy）
+        _buy = Child(_home, "BUTTON", "", WS_TABSTOP, 404, 87, 220, 34, ID_BUY);
         _mirror = Child(_home, "BUTTON", L.T("スマホの画面をそのまま表示", "Mirror the phone screen", "镜像手机屏幕"), WS_TABSTOP | BS_DEFPUSHBUTTON, 16, 290, 300, 36, ID_MIRROR);
         _pick = Child(_home, "BUTTON", L.T("アプリを選ぶ…", "Choose apps…", "选择应用…"), WS_TABSTOP, 324, 290, 160, 36, ID_PICK);
         Theme.Title(Child(_home, "STATIC", L.T("スマホとヘルパーの状態", "Phone and helper app status", "手机与助手应用状态"), 0, 16, 346, 608, 26, 0));
         StatusWindow.Create(_home, 0, 380, ContentHeight - 380);
         UpdateConnection();
         FillApps();
+        UpdateBuy();
+        License.RefreshInBackground(PostPhoneChanged); // Store に聞いて分かったら、表示を合わせる
         return _home;
     }
 
@@ -241,6 +245,17 @@ internal static unsafe partial class MainWindow
             : _apps.Count > MaxAppButtons
                 ? L.T($"PC で開くアプリ（ほかの {_apps.Count - MaxAppButtons} 個はタスクトレイのメニューから）", $"Apps to open on the PC ({_apps.Count - MaxAppButtons} more in the tray menu)", $"在电脑上打开的应用（另外 {_apps.Count - MaxAppButtons} 个在托盘菜单中）")
                 : L.T("PC で開くアプリ", "Apps to open on the PC", "在电脑上打开的应用"));
+    }
+
+    /// 「購入…」を、体験中・体験期間が終わったときだけ出す（そのぶん「PC で開くアプリ」の見出しを短くする）
+    static void UpdateBuy()
+    {
+        if (_buy == 0) return;
+        var lic = License.Cached();
+        bool show = lic.Kind != License.Kind.Full;
+        if (show) SetWindowTextW(_buy, License.BuyLabel(lic));
+        ShowWindow(_buy, show ? 5 /* SW_SHOW */ : 0 /* SW_HIDE */);
+        SetWindowPos(_appsLabel, 0, 0, 0, Scale(show ? 380 : 608), Scale(26), 0x0002 /* SWP_NOMOVE */ | 0x0004 /* SWP_NOZORDER */ | 0x0010 /* SWP_NOACTIVATE */);
     }
 
     static void UpdateConnection()
@@ -272,6 +287,7 @@ internal static unsafe partial class MainWindow
     {
         if (_hwnd == 0) return;
         FillApps();
+        UpdateBuy();
         StatusChanged();
     }
 
@@ -301,10 +317,11 @@ internal static unsafe partial class MainWindow
                 if (id == ID_MIRROR) Launch(null);
                 else if (id == ID_PICK) Select(Tab.Apps);
                 else if (id == ID_PHONE) Tray.ChoosePhone(_hwnd);
+                else if (id == ID_BUY) License.OpenStore();
                 else if (id >= ID_APP && id - ID_APP < _apps.Count) Launch(_apps[id - ID_APP].Package);
                 return 0;
             case WM_DESTROY:
-                _home = _conn = _appsLabel = _mirror = _pick = _phone = 0;
+                _home = _conn = _appsLabel = _mirror = _pick = _phone = _buy = 0;
                 _appButtons.Clear();
                 return 0;
         }

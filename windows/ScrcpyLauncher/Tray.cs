@@ -8,7 +8,7 @@ namespace ScrcpyLauncher;
 internal static unsafe class Tray
 {
     const uint WM_TRAY = WM_APP + 1, WM_STATUS = WM_APP + 2, WM_AUTOUPDATED = WM_APP + 3;
-    const int ID_MIRROR = 1, ID_PICK = 2, ID_EXIT = 4, ID_WINDOW = 5, ID_RECORD_MIRROR = 8, ID_CONN = 9, ID_APP = 1000, ID_RECORD = 3000, ID_SIZE = 10000;
+    const int ID_MIRROR = 1, ID_PICK = 2, ID_EXIT = 4, ID_WINDOW = 5, ID_BUY = 6, ID_RECORD_MIRROR = 8, ID_CONN = 9, ID_APP = 1000, ID_RECORD = 3000, ID_SIZE = 10000;
     /// 画面の形の選択肢（表示名, 大きさ/密度）。--new-display に渡す。
     /// 横長・正方形は密度を下げて（240dpi）、スマホ用の拡大表示ではなくタブレット／PC 向けの表示にする
     static readonly (string Label, string Size)[] Sizes =
@@ -72,6 +72,8 @@ internal static unsafe class Tray
         AddIcon();
         var hwnd = _hwnd;
         TrayStatus.Start((was, now) => PostMessageW(hwnd, WM_STATUS, (nint)was, (nint)now), channel: true);
+        // Store 版: ライセンスを裏で読んでおく（トレイのメニューの「購入…」、ホームの表示のため）
+        License.RefreshInBackground(MainWindow.PostPhoneChanged);
         KeyHook.Install();
         WindowMemory.Install();
         // 名前を変える前のスタートメニューのフォルダー「Phone」が残っていれば移す（ショートカットを作るのと同じロックの中で）
@@ -305,6 +307,8 @@ internal static unsafe class Tray
         var m = CreatePopupMenu();
         // 先頭に今の接続状態（押すとメイン画面のホーム）
         AppendMenuW(m, MF_STRING, ID_CONN, (TrayStatus.Connected ? "● " : "○ ") + TrayStatus.Text);
+        // Store 版の体験中・体験期間が終わったとき
+        if (License.Cached() is { Kind: not License.Kind.Full } lic) AppendMenuW(m, MF_STRING, ID_BUY, License.BuyLabel(lic));
         AppendMenuW(m, MF_SEPARATOR, 0, null);
         foreach (var (app, i) in _menuApps.Select((a, i) => (a, i)))
             AppendMenuW(m, MF_STRING, ID_APP + i, app.Name.Replace("&", "&&")); // 「H&M」などの & がアクセスキーにならないように
@@ -439,6 +443,7 @@ internal static unsafe class Tray
             case ID_PICK: MainWindow.Open(MainWindow.Tab.Apps); break;
             case ID_WINDOW or ID_CONN: OpenHome(); break;
             case ID_EXIT: DestroyWindow(_hwnd); break;
+            case ID_BUY: License.OpenStore(); break;
             case >= ID_SIZE when (cmd - ID_SIZE) / 10 < _menuApps.Count && (cmd - ID_SIZE) % 10 < Sizes.Length:
                 SetSize(_menuApps[(cmd - ID_SIZE) / 10].Package, Sizes[(cmd - ID_SIZE) % 10].Size);
                 break;
