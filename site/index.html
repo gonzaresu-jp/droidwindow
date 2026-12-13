@@ -25,16 +25,18 @@
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="home">
 <header class="site"><div class="wrap">
   <a class="brand" href="./"><img src="favicon.svg" alt="" width="28" height="28">DroidWindow</a>
-  <nav>
+  <nav class="nav-main" aria-label="メインメニュー">
     <a href="./" aria-current="page">トップ</a>
     <a href="guide.html">導入ガイド</a>
     <a href="faq.html">よくある質問</a>
     <a href="privacy.html">プライバシー</a>
-    <a href="./" aria-current="page">日本語</a>
-    <a href="en/">English</a>
+  </nav>
+  <nav class="lang" aria-label="言語">
+    <a href="./" aria-current="true">日本語</a>
+    <a href="en/">EN</a>
     <a href="zh/">中文</a>
   </nav>
 </div></header>
@@ -42,147 +44,382 @@
 <main>
   <section class="hero">
     <div class="hero-inner">
-      <h1>スマホのアプリを、PC のウィンドウで。</h1>
+      <div class="hero-eyebrow">Windows 10 / 11 ・ Android 11 以降 ・ 7 日間無料体験</div>
+      <h1>スマホのアプリを、<wbr>PC のウィンドウで。</h1>
       <p class="lead">Android スマホのアプリを、Windows のスタートメニューから 1 クリックで開けます。アプリごとに独立したウィンドウになり、キーボードで日本語入力もできます。</p>
       <div class="buttons">
         <a class="button primary" href="guide.html">導入ガイドを見る</a>
         <a class="button" href="guide.html#download">ダウンロード</a>
       </div>
     </div>
-    <img class="hero-img" src="img/hero-devices-1200.webp" srcset="img/hero-devices-700.webp 700w, img/hero-devices-1200.webp 1200w" sizes="(max-width: 1248px) 100vw, 1200px" width="1200" height="675" alt="スマホとノート PC。PC の画面では DroidWindow のホームと、スマホの画面を映したウィンドウが並んでいる">
+    <div class="hero-visual">
+      <img class="hero-img" src="img/hero-devices-1200.webp" srcset="img/hero-devices-700.webp 700w, img/hero-devices-1200.webp 1200w" sizes="(max-width: 1080px) 100vw, 1040px" width="1200" height="675" alt="スマホとノート PC。PC の画面では DroidWindow のホームと、スマホの画面を映したウィンドウが並んでいる">
+    </div>
   </section>
+
   <div class="wrap">
+    <div class="cards">
+      <div class="card">
+        <h3>アプリごとのウィンドウ</h3>
+        <p>LINE や YouTube を、PC のほかのアプリと同じように並べて使えます。スマホの画面全体を映すのではありません。</p>
+      </div>
+      <div class="card">
+        <h3>スタートメニューから起動</h3>
+        <p>選んだアプリが、元のアイコンのままスタートメニューに並びます。</p>
+      </div>
+      <div class="card">
+        <h3>日本語入力と貼り付け</h3>
+        <p>入力はスマホの日本語入力を使います。<kbd>半角/全角</kbd> で切り替えでき、<kbd>Ctrl</kbd>+<kbd>V</kbd> で PC の文字や画像を貼り付けられます。</p>
+      </div>
+      <div class="card">
+        <h3>スマホはそのまま使える</h3>
+        <p>PC で開いている間も、スマホは電源ボタンでいつもどおり点けたり消したりできます。PC のウィンドウは止まりません。</p>
+      </div>
+    </div>
 
-  <div class="cards">
-    <div class="card">
-      <h3>アプリごとのウィンドウ</h3>
-      <p>LINE や YouTube を、PC のほかのアプリと同じように並べて使えます。スマホの画面全体を映すのではありません。</p>
+    <div class="section-head">
+      <h2 id="video">紹介動画（1 分）</h2>
+      <p>起動からアプリの表示、Wi-Fi 接続までの流れを 1 分でまとめています。</p>
     </div>
-    <div class="card">
-      <h3>スタートメニューから起動</h3>
-      <p>選んだアプリが、元のアイコンのままスタートメニューに並びます。</p>
+    <div class="video-frame">
+      <video class="trailer" controls preload="none" playsinline poster="img/home-and-phone-820.webp" width="1280" height="720" aria-label="DroidWindow の紹介動画">
+        <source src="img/trailer-ja.mp4" type="video/mp4">
+        <a href="img/trailer-ja.mp4">紹介動画を開く（MP4）</a>
+      </video>
     </div>
-    <div class="card">
-      <h3>日本語入力と貼り付け</h3>
-      <p>入力はスマホの日本語入力を使います。<kbd>半角/全角</kbd> で切り替えでき、<kbd>Ctrl</kbd>+<kbd>V</kbd> で PC の文字や画像を貼り付けられます。</p>
+    <p class="credit">音が出ます。BGM: Sub_Clair「Commercial Instrumental」（Pixabay）</p>
+
+    <div class="section-head">
+      <h2 id="screens">画面</h2>
+      <p>画像をクリックすると拡大して見られます。</p>
     </div>
-    <div class="card">
-      <h3>スマホはそのまま使える</h3>
-      <p>PC で開いている間も、スマホは電源ボタンでいつもどおり点けたり消したりできます。PC のウィンドウは止まりません。</p>
+    <div class="gallery">
+      <figure>
+        <img src="img/start-menu-1366.webp" srcset="img/start-menu-683.webp 683w, img/start-menu-1366.webp 1366w" sizes="(max-width: 720px) 100vw, 490px" width="1366" height="768" loading="lazy" alt="スタートメニューの DroidWindow フォルダーに、スマホのアプリが元のアイコンで並んでいる">
+        <figcaption><b>スタートメニューから開く</b>選んだアプリは、元のアイコンのままスタートメニューの「DroidWindow」に並びます。</figcaption>
+      </figure>
+      <figure>
+        <img src="img/choose-apps-1366.webp" srcset="img/choose-apps-683.webp 683w, img/choose-apps-1366.webp 1366w" sizes="(max-width: 720px) 100vw, 490px" width="1366" height="768" loading="lazy" alt="「アプリを選ぶ」の画面。左にスマホのアプリ、右に PC で開くアプリの一覧">
+        <figcaption><b>PC で開くアプリを選ぶ</b>左の一覧からダブルクリックで追加し、「保存」で決まります。</figcaption>
+      </figure>
+      <figure>
+        <img src="img/tray-shape-1366.webp" srcset="img/tray-shape-683.webp 683w, img/tray-shape-1366.webp 1366w" sizes="(max-width: 720px) 100vw, 330px" width="1366" height="768" loading="lazy" alt="タスクトレイのメニューから、アプリの画面の形（縦長・横長・正方形）を選んでいる">
+        <figcaption><b>トレイからすぐ開く</b>タスクトレイのメニューからもアプリを開けます。アプリごとに、縦長・横長・正方形の窓の形を選べます。</figcaption>
+      </figure>
+      <figure>
+        <img src="img/wifi-pair-1366.webp" srcset="img/wifi-pair-683.webp 683w, img/wifi-pair-1366.webp 1366w" sizes="(max-width: 720px) 100vw, 330px" width="1366" height="768" loading="lazy" alt="「Wi-Fi でつなぐ」の画面。QR コードと、6 桁のコードを入れる欄">
+        <figcaption><b>ケーブルなしでつなぐ</b>はじめの 1 回だけ、QR コードか 6 桁のコードでペア設定します。以後は同じ Wi-Fi で自動でつながります。</figcaption>
+      </figure>
+      <figure>
+        <img src="img/settings-1366.webp" srcset="img/settings-683.webp 683w, img/settings-1366.webp 1366w" sizes="(max-width: 720px) 100vw, 330px" width="1366" height="768" loading="lazy" alt="設定の画面。常駐、ウィンドウの位置と大きさを覚える、通知を PC に出す、文字の入力などの項目">
+        <figcaption><b>設定</b>Windows の起動時の常駐、窓の位置の記憶、スマホの通知を PC に出す、などを切り替えられます。</figcaption>
+      </figure>
+    </div>
+
+    <div class="section-head">
+      <h2 id="compare">できること・できないこと（比較表）</h2>
+      <p>Windows 標準の「スマホ連携」や、土台となっている素の scrcpy との違いです。</p>
+    </div>
+
+    <div class="compare-legend" aria-label="記号の意味">
+      <span><span class="st st-yes">○</span> 対応</span>
+      <span><span class="st st-part">△</span> 一部対応・条件あり</span>
+      <span><span class="st st-no">×</span> 非対応</span>
+      <span><span class="st st-na">－</span> 対象外</span>
+    </div>
+    <p class="compare-hint">横にスクロールして他の製品と比較できます →</p>
+
+    <div class="compare-wrap">
+      <table class="compare">
+        <colgroup>
+          <col class="c-feat">
+          <col class="c-dw">
+          <col class="c-pl">
+          <col class="c-sc">
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col"><span class="th-title">機能・項目</span></th>
+            <th scope="col" class="col-dw">
+              <span class="th-title">DroidWindow <span class="th-badge">本アプリ</span></span>
+              <span class="th-sub">Windows + Android 向けランチャー</span>
+            </th>
+            <th scope="col">
+              <span class="th-title">スマホ連携</span>
+              <span class="th-sub">Phone Link（2026年12月時点）</span>
+            </th>
+            <th scope="col">
+              <span class="th-title">scrcpy v5.0.1</span>
+              <span class="th-sub">素の状態（CLI）</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="cat"><th colspan="4" scope="colgroup">基本</th></tr>
+          <tr>
+            <th scope="row">対応スマホ</th>
+            <td class="col-dw"><span class="cell-text">Android 11 以降、メーカー問わず</span></td>
+            <td><span class="cell-muted">アプリ表示は Samsung など一部機種のみ</span></td>
+            <td><span class="cell-muted">Android 全般</span></td>
+          </tr>
+          <tr>
+            <th scope="row">対応 PC</th>
+            <td class="col-dw"><span class="cell-text">Windows</span></td>
+            <td><span class="cell-muted">Windows</span></td>
+            <td><span class="cell-muted">Windows / Mac / Linux</span></td>
+          </tr>
+          <tr>
+            <th scope="row">iPhone</th>
+            <td class="col-dw"><div class="cell"><span class="st st-no">×</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span><span class="st-note">通知・写真など一部のみ</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">アカウント</th>
+            <td class="col-dw"><span class="cell-text">不要</span></td>
+            <td><span class="cell-muted">Microsoft アカウント必要</span></td>
+            <td><span class="cell-muted">不要</span></td>
+          </tr>
+          <tr>
+            <th scope="row">データ収集</th>
+            <td class="col-dw"><span class="cell-text">なし（サーバーなし）</span></td>
+            <td><span class="cell-muted">Microsoft の規約による</span></td>
+            <td><span class="cell-muted">なし</span></td>
+          </tr>
+          <tr>
+            <th scope="row">ソース公開</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span><span class="st-note">MIT</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+            <td><div class="cell"><span class="st st-yes">○</span><span class="st-note">Apache 2.0</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">価格</th>
+            <td class="col-dw"><span class="cell-text">817円買い切り・7日体験</span></td>
+            <td><span class="cell-muted">無料</span></td>
+            <td><span class="cell-muted">無料</span></td>
+          </tr>
+
+          <tr class="cat"><th colspan="4" scope="colgroup">接続方式</th></tr>
+          <tr>
+            <th scope="row">USB 接続</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span><span class="st-note">初期設定のみ</span></div></td>
+            <td><div class="cell"><span class="st st-yes">○</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">Wi-Fi 接続</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span><span class="st-note">ワイヤレスデバッグ</span></div></td>
+            <td><div class="cell"><span class="st st-yes">○</span></div></td>
+            <td><div class="cell"><span class="st st-yes">○</span><span class="st-note">手動設定</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">ペアリング</th>
+            <td class="col-dw"><span class="cell-text">QR コード／6桁コード、ガイド付き</span></td>
+            <td><span class="cell-muted">QR コード</span></td>
+            <td><span class="cell-muted">手動（adb コマンド）</span></td>
+          </tr>
+          <tr>
+            <th scope="row">自動発見・再接続</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span><span class="st-note">mDNS、自動つなぎ直し</span></div></td>
+            <td><div class="cell"><span class="st st-yes">○</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">外出先から（VPN 経由）</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span><span class="st-note">Tailscale 等</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span><span class="st-note">同一ネットワーク</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span><span class="st-note">手動設定</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">複数スマホの切り替え</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span><span class="st-note">手動指定</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">信頼する Wi-Fi で自動 ON/OFF</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+          </tr>
+
+          <tr class="cat"><th colspan="4" scope="colgroup">画面・操作</th></tr>
+          <tr>
+            <th scope="row">アプリごとのウィンドウ</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span><span class="st-note">対応機種のみ</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span><span class="st-note">コマンド指定</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">スマホ画面そのまま表示</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span><span class="st-note">対応機種のみ</span></div></td>
+            <td><div class="cell"><span class="st st-yes">○</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">スタートメニューから起動</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span><span class="st-note">ショートカット自動作成</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">ウィンドウ位置・大きさの記憶</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span><span class="st-note">アプリごと</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">スマホ画面を隠す（黒カバー）</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span><span class="st-note">画面オフ指定</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">ロック中の表示</th>
+            <td class="col-dw"><div class="cell"><span class="st st-part">△</span><span class="st-note">Android 13 以降</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span><span class="st-note">Android 13 以降</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">キーボード入力（日本語 IME）</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span><span class="st-note">スマホ側 IME で変換</span></div></td>
+            <td><div class="cell"><span class="st st-yes">○</span></div></td>
+            <td><div class="cell"><span class="st st-yes">○</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">録画（音声つき）</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+            <td><div class="cell"><span class="st st-yes">○</span><span class="st-note">コマンド指定</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">スクリーンショット保存</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span><span class="st-note">キー一発、クリップボードにも</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+          </tr>
+
+          <tr class="cat"><th colspan="4" scope="colgroup">文字・写真・ファイルのコピー</th></tr>
+          <tr>
+            <th scope="row">PC→スマホ 文字貼り付け</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span><span class="st-note">直接入力、ロック中も可</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span><span class="st-note">対応機種のクリップボード共有</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span><span class="st-note">クリップボード同期</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">PC→スマホ 画像貼り付け</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span><span class="st-note">Ctrl+V</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">スマホ→PC 画像コピー</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span><span class="st-note">共有メニュー「PC にコピー」</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span><span class="st-note">写真の閲覧・保存</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">スマホ→PC 文字コピー</th>
+            <td class="col-dw"><div class="cell"><span class="st st-no">×</span><span class="st-note">共有経由は画像のみ</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span><span class="st-note">対応機種のみ</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span><span class="st-note">クリップボード同期</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">写真ギャラリーの閲覧</th>
+            <td class="col-dw"><div class="cell"><span class="st st-no">×</span></div></td>
+            <td><div class="cell"><span class="st st-yes">○</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">任意ファイルの転送</th>
+            <td class="col-dw"><div class="cell"><span class="st st-no">×</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span><span class="st-note">対応機種のドラッグ＆ドロップ</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span><span class="st-note">ドラッグ＆ドロップで push</span></div></td>
+          </tr>
+
+          <tr class="cat"><th colspan="4" scope="colgroup">通知・その他</th></tr>
+          <tr>
+            <th scope="row">通知の転送</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span><span class="st-note">アプリのアイコンつき</span></div></td>
+            <td><div class="cell"><span class="st st-yes">○</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">通知クリックでアプリを開く</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">機密通知の内容を隠す</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span><span class="st-note">アプリ名のみ転送</span></div></td>
+            <td><div class="cell"><span class="st st-part">△</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">電話の発着信（PC から）</th>
+            <td class="col-dw"><div class="cell"><span class="st st-no">×</span></div></td>
+            <td><div class="cell"><span class="st st-yes">○</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">SMS の送受信（専用画面）</th>
+            <td class="col-dw"><div class="cell"><span class="st st-no">×</span><span class="st-note">アプリの窓では可</span></div></td>
+            <td><div class="cell"><span class="st st-yes">○</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">ユーザー補助の自動 ON/OFF</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span><span class="st-note">セッション中だけ</span></div></td>
+            <td><div class="cell"><span class="st st-na">－</span><span class="st-note">使わない</span></div></td>
+            <td><div class="cell"><span class="st st-no">×</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">ヘルパーの自動更新</th>
+            <td class="col-dw"><div class="cell"><span class="st st-yes">○</span><span class="st-note">PC から</span></div></td>
+            <td><div class="cell"><span class="st st-yes">○</span><span class="st-note">Store 経由</span></div></td>
+            <td><div class="cell"><span class="st st-na">－</span></div></td>
+          </tr>
+          <tr>
+            <th scope="row">表示言語</th>
+            <td class="col-dw"><span class="cell-text">日本語／English／简体中文</span></td>
+            <td><span class="cell-muted">多言語</span></td>
+            <td><span class="cell-muted">英語中心</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="tablenote">比較は2026年12月時点の各製品の仕様に基づきます。scrcpy は v5.0.1（DroidWindow 同梱版と同じ）で、将来の版で機能が追加されることがあります。Phone Link の対応機種・機能も変わることがあります。</p>
+
+    <div class="limits-box">
+      <h3>DroidWindow でできないこと</h3>
+      <ul>
+        <li>iPhone、Mac には対応していない（Windows + Android 専用）</li>
+        <li>Android 10 以前は使えない（ワイヤレスデバッグが 11 以降のため）</li>
+        <li>Android 12 以前は、スマホのロック中はアプリを表示できない</li>
+        <li>電話・SMS の専用機能はない（アプリのウィンドウを開けば使える）</li>
+        <li>写真ギャラリーの閲覧、任意ファイルの転送はない（画像のコピー＆ペーストのみ）</li>
+        <li>スマホでコピーした文字を PC へ送る機能はない</li>
+      </ul>
+    </div>
+
+    <div class="info-grid">
+      <section class="info-card">
+        <h2>必要なもの</h2>
+        <ul>
+          <li>Windows 10 / 11 の PC</li>
+          <li>Android 11 以降のスマホ</li>
+          <li>はじめの 1 回だけ、スマホと PC をつなぐ USB ケーブル</li>
+        </ul>
+      </section>
+      <section class="info-card">
+        <h2>しくみ</h2>
+        <p>PC 側のアプリが、オープンソースの <a href="https://github.com/Genymobile/scrcpy">scrcpy</a> を使ってスマホの画面を表示します。スマホ側には小さな「ヘルパー」アプリを入れます。ヘルパーは、貼り付けや画面のオン・オフといった細かい動きを助けます。</p>
+        <p>通信はスマホと PC の間だけで行います。インターネットに情報を送ることはありません（<a href="privacy.html">プライバシーポリシー</a>）。</p>
+      </section>
     </div>
   </div>
-
-  <h2 id="video">紹介動画（1 分）</h2>
-  <video class="trailer" controls preload="none" playsinline poster="img/home-and-phone-820.webp" width="1280" height="720" aria-label="DroidWindow の紹介動画">
-    <source src="img/trailer-ja.mp4" type="video/mp4">
-    <a href="img/trailer-ja.mp4">紹介動画を開く（MP4）</a>
-  </video>
-  <p class="credit">音が出ます。BGM: Sub_Clair「Commercial Instrumental」（Pixabay）</p>
-
-  <h2 id="screens">画面</h2>
-  <div class="gallery">
-    <figure>
-      <img src="img/start-menu-1366.webp" srcset="img/start-menu-683.webp 683w, img/start-menu-1366.webp 1366w" sizes="(max-width: 600px) 100vw, 390px" width="1366" height="768" loading="lazy" alt="スタートメニューの DroidWindow フォルダーに、スマホのアプリが元のアイコンで並んでいる">
-      <figcaption><b>スタートメニューから開く</b>選んだアプリは、元のアイコンのままスタートメニューの「DroidWindow」に並びます。</figcaption>
-    </figure>
-    <figure>
-      <img src="img/choose-apps-1366.webp" srcset="img/choose-apps-683.webp 683w, img/choose-apps-1366.webp 1366w" sizes="(max-width: 600px) 100vw, 390px" width="1366" height="768" loading="lazy" alt="「アプリを選ぶ」の画面。左にスマホのアプリ、右に PC で開くアプリの一覧">
-      <figcaption><b>PC で開くアプリを選ぶ</b>左の一覧からダブルクリックで追加し、「保存」で決まります。</figcaption>
-    </figure>
-    <figure>
-      <img src="img/tray-shape-1366.webp" srcset="img/tray-shape-683.webp 683w, img/tray-shape-1366.webp 1366w" sizes="(max-width: 600px) 100vw, 390px" width="1366" height="768" loading="lazy" alt="タスクトレイのメニューから、アプリの画面の形（縦長・横長・正方形）を選んでいる">
-      <figcaption><b>トレイからすぐ開く</b>タスクトレイのメニューからもアプリを開けます。アプリごとに、縦長・横長・正方形の窓の形を選べます。</figcaption>
-    </figure>
-    <figure>
-      <img src="img/wifi-pair-1366.webp" srcset="img/wifi-pair-683.webp 683w, img/wifi-pair-1366.webp 1366w" sizes="(max-width: 600px) 100vw, 390px" width="1366" height="768" loading="lazy" alt="「Wi-Fi でつなぐ」の画面。QR コードと、6 桁のコードを入れる欄">
-      <figcaption><b>ケーブルなしでつなぐ</b>はじめの 1 回だけ、QR コードか 6 桁のコードでペア設定します。以後は同じ Wi-Fi で自動でつながります。</figcaption>
-    </figure>
-    <figure>
-      <img src="img/settings-1366.webp" srcset="img/settings-683.webp 683w, img/settings-1366.webp 1366w" sizes="(max-width: 600px) 100vw, 390px" width="1366" height="768" loading="lazy" alt="設定の画面。常駐、ウィンドウの位置と大きさを覚える、通知を PC に出す、文字の入力などの項目">
-      <figcaption><b>設定</b>Windows の起動時の常駐、窓の位置の記憶、スマホの通知を PC に出す、などを切り替えられます。</figcaption>
-    </figure>
-  </div>
-
-  <h2>できること・できないこと（比較表）</h2>
-  <h3>基本</h3>
-  <div class="tablewrap"><table>
-    <tr><th></th><th>DroidWindow</th><th>スマホ連携（Phone Link、2026年12月時点）</th><th>scrcpy v5.0.1（素）</th></tr>
-    <tr><td>対応スマホ</td><td>Android 11 以降、メーカー問わず</td><td>アプリ表示は Samsung など一部機種のみ</td><td>Android 全般</td></tr>
-    <tr><td>対応 PC</td><td>Windows</td><td>Windows</td><td>Windows / Mac / Linux</td></tr>
-    <tr><td>iPhone</td><td>×</td><td>×（通知・写真など一部のみ）</td><td>×</td></tr>
-    <tr><td>アカウント</td><td>不要</td><td>Microsoft アカウント必要</td><td>不要</td></tr>
-    <tr><td>データ収集</td><td>なし（サーバーなし）</td><td>Microsoft の規約による</td><td>なし</td></tr>
-    <tr><td>ソース公開</td><td>○（MIT）</td><td>×</td><td>○（Apache 2.0）</td></tr>
-    <tr><td>価格</td><td>817円買い切り・7日体験</td><td>無料</td><td>無料</td></tr>
-  </table></div>
-  <h3>接続方式</h3>
-  <div class="tablewrap"><table>
-    <tr><th></th><th>DroidWindow</th><th>スマホ連携（Phone Link、2026年12月時点）</th><th>scrcpy v5.0.1（素）</th></tr>
-    <tr><td>USB 接続</td><td>○</td><td>△（初期設定のみ）</td><td>○</td></tr>
-    <tr><td>Wi-Fi 接続</td><td>○（ワイヤレスデバッグ）</td><td>○</td><td>○（手動設定）</td></tr>
-    <tr><td>ペアリング</td><td>QR コード／6桁コード、ガイド付き</td><td>QR コード</td><td>手動（adb コマンド）</td></tr>
-    <tr><td>自動発見・再接続</td><td>○（mDNS、自動つなぎ直し）</td><td>○</td><td>×</td></tr>
-    <tr><td>外出先から（VPN 経由）</td><td>○（Tailscale 等）</td><td>×（同一ネットワーク）</td><td>△（手動設定）</td></tr>
-    <tr><td>複数スマホの切り替え</td><td>○</td><td>△</td><td>△（手動指定）</td></tr>
-    <tr><td>信頼する Wi-Fi で自動 ON/OFF</td><td>○</td><td>×</td><td>×</td></tr>
-  </table></div>
-  <h3>画面・操作</h3>
-  <div class="tablewrap"><table>
-    <tr><th></th><th>DroidWindow</th><th>スマホ連携（Phone Link、2026年12月時点）</th><th>scrcpy v5.0.1（素）</th></tr>
-    <tr><td>アプリごとのウィンドウ</td><td>○</td><td>△（対応機種のみ）</td><td>△（コマンド指定）</td></tr>
-    <tr><td>スマホ画面そのまま表示</td><td>○</td><td>△（対応機種のみ）</td><td>○</td></tr>
-    <tr><td>スタートメニューから起動</td><td>○（ショートカット自動作成）</td><td>×</td><td>×</td></tr>
-    <tr><td>ウィンドウ位置・大きさの記憶</td><td>○（アプリごと）</td><td>×</td><td>×</td></tr>
-    <tr><td>スマホ画面を隠す（黒カバー）</td><td>○</td><td>×</td><td>△（画面オフ指定）</td></tr>
-    <tr><td>ロック中の表示</td><td>△（Android 13 以降）</td><td>△</td><td>△（Android 13 以降）</td></tr>
-    <tr><td>キーボード入力（日本語 IME）</td><td>○（スマホ側 IME で変換）</td><td>○</td><td>○</td></tr>
-    <tr><td>録画（音声つき）</td><td>○</td><td>×</td><td>○（コマンド指定）</td></tr>
-    <tr><td>スクリーンショット保存</td><td>○（キー一発、クリップボードにも）</td><td>×</td><td>×</td></tr>
-  </table></div>
-  <h3>文字・写真・ファイルのコピー</h3>
-  <div class="tablewrap"><table>
-    <tr><th></th><th>DroidWindow</th><th>スマホ連携（Phone Link、2026年12月時点）</th><th>scrcpy v5.0.1（素）</th></tr>
-    <tr><td>PC→スマホ 文字貼り付け</td><td>○（直接入力、ロック中も可）</td><td>△（対応機種のクリップボード共有）</td><td>△（クリップボード同期）</td></tr>
-    <tr><td>PC→スマホ 画像貼り付け</td><td>○（Ctrl+V）</td><td>×</td><td>×</td></tr>
-    <tr><td>スマホ→PC 画像コピー</td><td>○（共有メニュー「PC にコピー」）</td><td>△（写真の閲覧・保存）</td><td>×</td></tr>
-    <tr><td>スマホ→PC 文字コピー</td><td>×（共有経由は画像のみ）</td><td>△（対応機種のみ）</td><td>△（クリップボード同期）</td></tr>
-    <tr><td>写真ギャラリーの閲覧</td><td>×</td><td>○</td><td>×</td></tr>
-    <tr><td>任意ファイルの転送</td><td>×</td><td>△（対応機種のドラッグ＆ドロップ）</td><td>△（ドラッグ＆ドロップで push）</td></tr>
-  </table></div>
-  <h3>通知・その他</h3>
-  <div class="tablewrap"><table>
-    <tr><th></th><th>DroidWindow</th><th>スマホ連携（Phone Link、2026年12月時点）</th><th>scrcpy v5.0.1（素）</th></tr>
-    <tr><td>通知の転送</td><td>○（アプリのアイコンつき）</td><td>○</td><td>×</td></tr>
-    <tr><td>通知クリックでアプリを開く</td><td>○</td><td>△</td><td>×</td></tr>
-    <tr><td>機密通知の内容を隠す</td><td>○（アプリ名のみ転送）</td><td>△</td><td>×</td></tr>
-    <tr><td>電話の発着信（PC から）</td><td>×</td><td>○</td><td>×</td></tr>
-    <tr><td>SMS の送受信（専用画面）</td><td>×（アプリの窓では可）</td><td>○</td><td>×</td></tr>
-    <tr><td>ユーザー補助の自動 ON/OFF</td><td>○（セッション中だけ）</td><td>－（使わない）</td><td>×</td></tr>
-    <tr><td>ヘルパーの自動更新</td><td>○（PC から）</td><td>○（Store 経由）</td><td>－</td></tr>
-    <tr><td>表示言語</td><td>日本語／English／简体中文</td><td>多言語</td><td>英語中心</td></tr>
-  </table></div>
-  <p class="tablenote">比較は2026年12月時点の各製品の仕様に基づきます。scrcpy は v5.0.1（DroidWindow 同梱版と同じ）で、将来の版で機能が追加されることがあります。Phone Link の対応機種・機能も変わることがあります。</p>
-  <h3>DroidWindow でできないこと</h3>
-  <ul>
-    <li>iPhone、Mac には対応していない（Windows + Android 専用）</li>
-    <li>Android 10 以前は使えない（ワイヤレスデバッグが 11 以降のため）</li>
-    <li>Android 12 以前は、スマホのロック中はアプリを表示できない</li>
-    <li>電話・SMS の専用機能はない（アプリのウィンドウを開けば使える）</li>
-    <li>写真ギャラリーの閲覧、任意ファイルの転送はない（画像のコピー＆ペーストのみ）</li>
-    <li>スマホでコピーした文字を PC へ送る機能はない</li>
-  </ul>
-
-  <h2>必要なもの</h2>
-  <ul>
-    <li>Windows 10 / 11 の PC</li>
-    <li>Android 11 以降のスマホ</li>
-    <li>はじめの 1 回だけ、スマホと PC をつなぐ USB ケーブル</li>
-  </ul>
-
-  <h2>しくみ</h2>
-  <p>PC 側のアプリが、オープンソースの <a href="https://github.com/Genymobile/scrcpy">scrcpy</a> を使ってスマホの画面を表示します。スマホ側には小さな「ヘルパー」アプリを入れます。ヘルパーは、貼り付けや画面のオン・オフといった細かい動きを助けます。</p>
-  <p>通信はスマホと PC の間だけで行います。インターネットに情報を送ることはありません（<a href="privacy.html">プライバシーポリシー</a>）。</p>
-</div></main>
+</main>
 
 <footer class="site"><div class="wrap">
   <a href="privacy.html">プライバシーポリシー</a> ・ <a href="licenses.html">ライセンス</a><br>
