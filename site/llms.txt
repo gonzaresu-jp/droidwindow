@@ -1,0 +1,26 @@
+# DroidWindow
+
+> DroidWindow は、Android スマホのアプリを Windows PC 上でそれぞれ独立したウィンドウとして開くランチャーです。scrcpy を基盤とし、Phone Link に対応していない機種でも使えます。Microsoft Store で 820 円、7 日間無料体験版があります。対応は Windows 10 version 2004 以降と Android 11 以降です。
+
+- 通知の転送、クリップボード共有（テキスト直接入力・画像貼り付け）、スクリーンショットと録画に対応
+- USB 接続と Wi-Fi ワイヤレスデバッグ接続に対応
+- ヘルパーアプリは PC 版に同梱され、ペアリング時に同意のうえでインストールされます
+- ソースコードは MIT ライセンスで公開されています
+
+## ページ
+
+- [トップ](https://droidwindow.app/): 機能紹介、Phone Link / 素の scrcpy との比較表、軽さの実測値
+- [使い方ガイド](https://droidwindow.app/guide.html): 接続手順と各機能の使い方
+- [よくある質問](https://droidwindow.app/faq.html): 購入・体験版、接続トラブル、制限事項
+- [プライバシーポリシー](https://droidwindow.app/privacy.html): 収集する情報と権限の用途
+- [ライセンス](https://droidwindow.app/licenses.html): 同梱ソフトウェアのライセンス表記
+
+## English
+
+- [Home](https://droidwindow.app/en/): Features, comparison table, measured performance
+- [Guide](https://droidwindow.app/en/guide.html): Setup and usage
+- [FAQ](https://droidwindow.app/en/faq.html): Purchase, trial, troubleshooting, limitations
+
+## 開発
+
+- [GitHub リポジトリ](https://github.com/gonzaresu-jp/droidwindow): ソースコード、Issue 報告、セキュリティ報告
