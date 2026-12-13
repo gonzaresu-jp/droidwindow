@@ -21,16 +21,16 @@ public final class PasteReceiver extends BroadcastReceiver {
         if ("jp.yuzuki17.droidwindow.PASTE_IMAGE".equals(intent.getAction())) {
             // 画像は先に PC が ImageProvider の incoming.png に書いてある
             // 貼れないときは届いた画像を残さない（次の貼り付けで古い画像を貼らないため）
-            if (s == null) { Log.w(Restorer.TAG, "paste image: accessibility service is off"); ImageProvider.discardIncoming(c); setResultCode(2); return; }
+            if (s == null) { Log.w(Restorer.TAG, "paste image: accessibility service is off"); ImageProvider.discardIncoming(c, intent.getStringExtra("name")); setResultCode(2); return; }
             // ロック中は Android がどのアプリにもクリップボードを読ませないので、画像は貼れない（実測）。PC に理由を出してもらう
             if (c.getSystemService(android.app.KeyguardManager.class).isDeviceLocked()) {
                 Log.w(Restorer.TAG, "paste image: device is locked");
-                ImageProvider.discardIncoming(c);
+                ImageProvider.discardIncoming(c, intent.getStringExtra("name"));
                 setResultCode(3);
                 return;
             }
-            android.net.Uri uri = ImageProvider.takeIncoming(c);
-            setResultCode(uri != null && s.pasteImage(uri) ? 0 : 1);
+            android.net.Uri uri = ImageProvider.takeIncoming(c, intent.getStringExtra("name"));
+            setResultCode(uri != null && s.pasteImage(uri, intent.getIntExtra("display", -1)) ? 0 : 1);
             return;
         }
         String b64 = intent.getStringExtra("b64");
@@ -42,6 +42,6 @@ public final class PasteReceiver extends BroadcastReceiver {
         String text;
         try { text = new String(Base64.decode(b64, Base64.DEFAULT), StandardCharsets.UTF_8); }
         catch (IllegalArgumentException e) { Log.w(Restorer.TAG, "paste: bad base64"); setResultCode(1); return; }
-        setResultCode(s.insert(text) ? 0 : 1);
+        setResultCode(s.insert(text, intent.getIntExtra("display", -1)) ? 0 : 1);
     }
 }

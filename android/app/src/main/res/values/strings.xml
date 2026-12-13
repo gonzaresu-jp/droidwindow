@@ -23,24 +23,24 @@
     <string name="main_toggle">Turn wireless debugging on/off automatically based on Wi-Fi</string>
     <string name="main_trusted_head">\nTrusted Wi-Fi (wireless debugging is on only here, off on other Wi-Fi)</string>
     <string name="main_guide">\nThis app works together with DroidWindow on your PC (Windows).\nDownload for PC: %1$s\nOn your PC, check this app\'s status on the Home tab of DroidWindow (left-click the tray icon).</string>
-    <string name="main_ssid_unknown">Can\'t read the current Wi-Fi name (turn on Location)</string>
-    <string name="main_untrust">Stop trusting \"%1$s\"</string>
-    <string name="main_trust">Trust current Wi-Fi \"%1$s\"</string>
+    <string name="main_ssid_unknown">Can\'t read the current Wi-Fi network</string>
+    <string name="main_untrust">Stop trusting this Wi-Fi (%1$s)</string>
+    <string name="main_trust">Trust current Wi-Fi (%1$s)</string>
     <string name="main_trusted_none">(None. Wireless debugging won\'t turn on for any Wi-Fi.)</string>
     <string name="main_trusted_unset">(Not set. Nothing switches automatically until you set it.)</string>
     <string name="main_remove">%1$s　✕ Remove</string>
     <string name="main_current_wifi">Connected Wi-Fi: %1$s</string>
     <string name="main_last_switch">Last automatic switch: %1$s</string>
     <string name="main_grant">WRITE_SECURE_SETTINGS isn\'t granted. Connect the phone to your PC by USB and press “Grant permissions” on the Home tab of DroidWindow (PC). It\'s also granted automatically when the helper app is installed or updated.</string>
-    <string name="main_note">Runs only after a restart and when connecting to Wi-Fi. It doesn\'t stay running in the background.\nIf the Wi-Fi name can\'t be read (e.g. Location is off), it turns wireless debugging off to be safe.</string>
+    <string name="main_note">Runs only after a restart and when connecting to Wi-Fi. It doesn\'t stay running in the background.\nWi-Fi is identified by its network range and router IP, not its name (so no Location permission is needed). If it can\'t be read, wireless debugging is turned off to be safe.\nA Wi-Fi router left at its default settings can look the same as Wi-Fi elsewhere, and debugging may turn on there too (only paired PCs can connect).</string>
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="none">None</string>
-    <string name="ssid_unreadable">Can\'t read name</string>
+    <string name="ssid_unreadable">Can\'t read network</string>
 
     <!-- Restorer: last action, stored and shown in MainActivity -->
     <string name="last_action">%1$s (%2$s)</string>
-    <string name="ssid_unknown_short">unknown Wi-Fi</string>
+    <string name="ssid_unknown_short">unknown network</string>
 
     <!-- MainActivity: status card / checklist / steps -->
     <string name="app_name">DroidWindow</string>

@@ -32,20 +32,33 @@ public final class ImageProvider extends ContentProvider {
 
     static Uri uri(String name) { return Uri.parse("content://" + AUTHORITY + "/" + name); }
 
-    /** 届いた画像を貼らずに捨てる */
-    static void discardIncoming(android.content.Context c) {
-        //noinspection ResultOfMethodCallIgnored
-        new File(dir(c), INCOMING).delete();
+    /**
+     * PC が書く名前。0.9.17 以降の PC は incoming-<乱数>.png に書いて、その名前を PASTE_IMAGE の extra name で渡す
+     * （複数の PC が同時に貼っても取り違えないように）。古い PC は incoming.png
+     */
+    static String incomingName(String name) {
+        return name != null && name.matches("incoming-[0-9a-f]{8,32}\\.png") ? name : INCOMING;
     }
 
-    /** incoming.png を新しい名前に移し、その URI を返す（無ければ null）。前に貼った画像は消す */
-    static Uri takeIncoming(android.content.Context c) {
-        File d = dir(c), in = new File(d, INCOMING);
+    /** 届いた画像を貼らずに捨てる */
+    static void discardIncoming(android.content.Context c, String name) {
+        //noinspection ResultOfMethodCallIgnored
+        new File(dir(c), incomingName(name)).delete();
+    }
+
+    /** 届いた画像を新しい名前に移し、その URI を返す（無ければ null）。前に貼った画像は、1 分たったものだけ消す（別の PC から今貼った画像を消さないように） */
+    static Uri takeIncoming(android.content.Context c, String name) {
+        File d = dir(c), in = new File(d, incomingName(name));
         if (!in.isFile() || in.length() == 0) return null;
         File[] old = d.listFiles();
-        if (old != null) for (File f : old) if (f.getName().startsWith("img-")) //noinspection ResultOfMethodCallIgnored
-            f.delete();
-        File out = new File(d, "img-" + System.currentTimeMillis() + ".png");
+        long now = System.currentTimeMillis();
+        if (old != null) for (File f : old) {
+            String n = f.getName();
+            // 古い届き物（貼られずに残ったもの）も、1 分たったら消す
+            if ((n.startsWith("img-") || n.startsWith("incoming-")) && now - f.lastModified() > 60000) //noinspection ResultOfMethodCallIgnored
+                f.delete();
+        }
+        File out = new File(d, "img-" + now + "-" + Long.toHexString(Double.doubleToLongBits(Math.random())) + ".png");
         if (in.renameTo(out)) return uri(out.getName());
         //noinspection ResultOfMethodCallIgnored
         in.delete();
@@ -54,7 +67,7 @@ public final class ImageProvider extends ContentProvider {
 
     private File file(Uri u) throws FileNotFoundException {
         String name = u.getLastPathSegment();
-        if (name == null || !(name.equals(INCOMING) || name.matches("img-\\d+\\.png"))) throw new FileNotFoundException(String.valueOf(u));
+        if (name == null || !(name.equals(INCOMING) || name.matches("incoming-[0-9a-f]{8,32}\\.png") || name.matches("img-\\d+(-[0-9a-f]+)?\\.png"))) throw new FileNotFoundException(String.valueOf(u));
         return new File(dir(getContext()), name);
     }
 
@@ -65,7 +78,7 @@ public final class ImageProvider extends ContentProvider {
     @Override public ParcelFileDescriptor openFile(Uri u, String mode) throws FileNotFoundException {
         File f = file(u);
         // 書き込みは incoming.png にだけ（貼り付け用の画像は読み取り専用）
-        if (!mode.equals("r") && !f.getName().equals(INCOMING)) throw new FileNotFoundException("read only");
+        if (!mode.equals("r") && !f.getName().startsWith("incoming")) throw new FileNotFoundException("read only");
         return ParcelFileDescriptor.open(f, ParcelFileDescriptor.parseMode(mode));
     }
 

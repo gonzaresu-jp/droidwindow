@@ -53,7 +53,7 @@ internal static unsafe class StatusWindow
     {
         var cfg = Config.Load();
         var sb = new StringBuilder();
-        var serial = Connector.Resolve(cfg);
+        var serial = Connector.Resolve(cfg, useFallback: cfg.AutoConnectWifi, discover: cfg.AutoConnectWifi); // 画面を見ただけではつなぎに行かない（自動でつなぐ設定がオフのとき）
         if (serial == null)
         {
             sb.AppendLine(L.T("スマホが見つかりません。", "Phone not found.", "找不到手机。"));
@@ -101,12 +101,18 @@ internal static unsafe class StatusWindow
         sb.AppendLine(L.T("  戻る: 右クリック / Alt+B　　ホーム: Alt+H　　最近使ったアプリ: Alt+S",
             "  Back: right-click / Alt+B    Home: Alt+H    Recent apps: Alt+S",
             "  返回：右键 / Alt+B　　主屏幕：Alt+H　　最近使用的应用：Alt+S"));
-        sb.AppendLine(L.T("  貼り付け: Ctrl+V（文字と画像）　　スクリーンショット: Ctrl+Shift+S（ピクチャの scrcpy-launcher に保存）",
-            "  Paste: Ctrl+V (text and images)    Screenshot: Ctrl+Shift+S (saved to Pictures\\scrcpy-launcher)",
-            "  粘贴：Ctrl+V（文字和图片）　　截图：Ctrl+Shift+S（保存到“图片”中的 scrcpy-launcher）"));
+        sb.AppendLine(L.T("  貼り付け: Ctrl+V（文字と画像）　　スクリーンショット: Ctrl+Shift+S（ピクチャの DroidWindow に保存）",
+            "  Paste: Ctrl+V (text and images)    Screenshot: Ctrl+Shift+S (saved to Pictures\\DroidWindow)",
+            "  粘贴：Ctrl+V（文字和图片）　　截图：Ctrl+Shift+S（保存到“图片”中的 DroidWindow）"));
         sb.AppendLine(L.T("  日本語の入力: 半角/全角キー　　スマホのキーボードの言語: Ctrl+Space",
             "  Switch the phone keyboard language: Ctrl+Space",
             "  切换手机键盘的语言：Ctrl+Space"));
+        sb.AppendLine(L.T("  Android 13 以前: 窓を切り替えたら、窓の中を一度クリックしてから入力（打った文字が前の窓やスマホ本体に入るのを防ぐ）",
+            "  Android 13 and earlier: after switching windows, click inside the window once before typing (otherwise text may go to the previous window or the phone itself)",
+            "  Android 13 及更早版本：切换窗口后，先在窗口内点击一次再输入（否则文字可能输入到上一个窗口或手机本身）"));
+        sb.AppendLine(L.T("  Android 12 以前: スマホがロック中はアプリを表示できません。スマホのロックを解除してください",
+            "  Android 12 and earlier: apps can’t be shown while the phone is locked. Unlock the phone",
+            "  Android 12 及更早版本：手机锁定时无法显示应用。请解锁手机"));
         sb.AppendLine().AppendLine(L.T("■ ダウンロード", "■ Download", "■ 下载"));
         sb.AppendLine(L.T("  PC 版・スマホ用ヘルパー: ", "  PC app & phone helper app: ", "  电脑版和手机助手应用：") + Helper.DownloadUrl);
     }

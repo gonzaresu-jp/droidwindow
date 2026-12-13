@@ -4,12 +4,14 @@ using static ScrcpyLauncher.Win32;
 namespace ScrcpyLauncher;
 
 /// トレイに出す「スマホとつながっているか」。
-/// 起動直後に 1 回だけつなぎに行き（USB → 接続済み → 同じ Wi-Fi（mDNS）の順。予備の接続先（Tailscale など）には行かない）、
-/// その後は adb devices を 15 秒ごとに見るだけにする（見張りのために接続を試さない。予備の接続先へは、アプリを開いたときだけつなぐ）。
-/// 一瞬見えなくなっただけで「切れた」としないよう、2 回続けて見えなかったときに切れたとする
+/// 起動直後はつなぎに行き（USB → 接続済み → 同じ Wi-Fi（mDNS）の順。予備の接続先（Tailscale など）には行かない）、
+/// 見つかるまで 2 秒ごとに最大 30 秒探す（更新直後は adb が起きたばかりで、mDNS がスマホを見つけるまで数秒かかる）。
+/// その後は adb devices を 15 秒ごとに見るだけにする（予備の接続先へは、アプリを開いたときだけつなぐ）。
+/// 見えなくなったら「つなぎ直しています」にして 5 秒ごとに探し直し、30 秒見つからなければ「つながっていません」にする
+/// （Android 12 の Xperia はスリープ・解除のたびにスマホ側の adb が再起動し、ポートが変わって約 15 秒切れる。XQ-BT44 で実測）
 internal static unsafe partial class TrayStatus
 {
-    public enum State { Checking, Usb, Wifi, None }
+    public enum State { Checking, Usb, Wifi, None, Reconnecting }
 
     public static volatile State Current = State.Checking;
     static nint _gray;
@@ -35,22 +37,51 @@ internal static unsafe partial class TrayStatus
             try
             {
                 var cfg0 = Config.Load();
-                var s0 = Connector.Resolve(cfg0, useFallback: false);
+                var until = DateTime.UtcNow + Grace;
+                string? s0;
+                // 自動でつながない設定なら、探し続けない（見つかるはずがないので「探しています」のまま待たせない）
+                while ((s0 = Connector.Resolve(cfg0, useFallback: false, deadline: until, discover: cfg0.AutoConnectWifi)) == null && cfg0.AutoConnectWifi && DateTime.UtcNow < until) Thread.Sleep(2000);
                 Set(ToState(s0), _notify);
                 if (s0 != null) Link(cfg0, [s0]);
             }
             catch { Set(State.None, _notify); }
-            int misses = 0;
+            var lostAt = DateTime.MinValue;
+            HashSet<string>? usbSeen = null; // 最初の回は、挿してあるものを覚えるだけ（トレイを起動し直しても、切ったスマホを戻さない）
             while (true)
             {
-                Thread.Sleep(15000);
+                _wake.WaitOne(Current == State.Reconnecting ? 5000 : 15000);
                 try
                 {
                     var cfg = Config.Load();
                     var devs = Connector.Online(cfg);
-                    var d = devs.FirstOrDefault(x => !x.Tcp) ?? devs.FirstOrDefault();
-                    if (d == null && Current != State.None && ++misses < 2) continue;
-                    misses = 0;
+                    // 新しく USB でつないだスマホは、切っていても、また使う（ケーブルを挿したのは使いたいから）
+                    var usbNow = devs.Where(x => !x.Tcp && !x.Emulator).Select(x => x.Serial).ToHashSet();
+                    foreach (var s in usbSeen == null ? [] : usbNow.Where(s => !usbSeen.Contains(s)))
+                        if (Phones.IsPaused(cfg, s)) { Phones.Unpause(Phones.HardwareOf(cfg, s)); cfg = Config.Load(); MainWindow.PostPhoneChanged(); }
+                    usbSeen = usbNow;
+                    // メニューの「切る」に出す、つながっているスマホ（メニューを開くたびに adb を呼ばないよう、ここで覚えておく）
+                    OnlineHardware = devs.Select(x => Phones.HardwareOf(cfg, x.Serial)).OfType<string>().Distinct().ToList();
+                    // 切ったスマホは覚え直さない（一覧から外したスマホが、USB を挿したままでも戻ってこないように）
+                    foreach (var x in devs) if (!Phones.IsPaused(cfg, x.Serial)) Phones.Remember(cfg, x.Serial);
+                    // 状態は使うスマホのもの（選んでいなければ、どれか）。切ったスマホは数えない
+                    devs = devs.Where(x => !Phones.IsPaused(cfg, x.Serial)).ToList();
+                    var mine = devs.Where(x => Phones.IsCurrent(cfg, x.Serial)).ToList();
+                    if (mine.Count == 0 && Current == State.Reconnecting)
+                    {
+                        // つなぎ直している間だけ、mDNS でスマホの新しいポートを探してつなぐ
+                        if (Connector.Resolve(cfg, useFallback: false, deadline: lostAt + Grace, discover: cfg.AutoConnectWifi) != null)
+                        {
+                            devs = Connector.Online(cfg).Where(x => !Phones.IsPaused(cfg, x.Serial)).ToList();
+                            mine = devs.Where(x => Phones.IsCurrent(cfg, x.Serial)).ToList();
+                        }
+                    }
+                    var d = mine.FirstOrDefault(x => !x.Tcp && !x.Emulator) ?? mine.FirstOrDefault(x => x.Tcp) ?? mine.FirstOrDefault();
+                    if (d == null)
+                    {
+                        // 自動でつながない設定なら、つなぎ直しもしないので、すぐ「つながっていません」にする
+                        if (Connected && cfg.AutoConnectWifi) { lostAt = DateTime.UtcNow; Set(State.Reconnecting, _notify); continue; }
+                        if (Current == State.Reconnecting && DateTime.UtcNow - lostAt < Grace) continue;
+                    }
                     Set(d == null ? State.None : d.Tcp ? State.Wifi : State.Usb, _notify);
                     // つながっている全部のスマホに通り道を作る（2 台目のスマホからも「PC にコピー」と通知の転送を使えるように）
                     if (_relink) { _relink = false; _linked.Clear(); }
@@ -60,6 +91,16 @@ internal static unsafe partial class TrayStatus
             }
         }) { IsBackground = true, Name = "TrayStatus" }.Start();
     }
+
+    static readonly AutoResetEvent _wake = new(false);
+    /// すぐ調べ直す（スマホを切った・つないだ・選んだとき）
+    public static void Kick() => _wake.Set();
+
+    /// 見張りのスレッドが最後に見た、つながっているスマホ（製造番号。切ったスマホも入る）
+    public static volatile List<string> OnlineHardware = new();
+
+    /// 起動直後に探し続ける時間・切れてから「つながっていません」にするまでの時間
+    static readonly TimeSpan Grace = TimeSpan.FromSeconds(30);
 
     static volatile bool _channel;
     // 端末ごとの「次に通り道を作り直す時刻」と、続けて失敗した回数（見張りのスレッドだけが触る）
@@ -77,16 +118,18 @@ internal static unsafe partial class TrayStatus
         foreach (var s in online)
         {
             if (_linked.TryGetValue(s, out var e) && now < e.Next) continue;
-            bool ok = false;
-            try { ok = Channel.Connect(cfg, s); }
+            var r = Channel.LinkResult.Failed;
+            try { r = Channel.Connect(cfg, s); }
             catch { /* ヘルパーが古い・adb が遅いなど */ }
-            int fails = ok ? 0 : Math.Min((e.Fails) + 1, 15);
-            _linked[s] = (now + (ok ? Refresh : TimeSpan.FromMinutes(fails)), fails);
+            int fails = r == Channel.LinkResult.Failed ? Math.Min((e.Fails) + 1, 15) : 0;
+            // もう一方の接続（USB と Wi-Fi）に通り道があるときは、そちらが切れたら早めに作れるよう 1 分後に試す（見えなくなった端末は Link が忘れるので、
+            // 抜いた USB の代わりに Wi-Fi に作るのは最大 1 分後）
+            _linked[s] = (now + r switch { Channel.LinkResult.Ok => Refresh, Channel.LinkResult.Shared => TimeSpan.FromMinutes(1), _ => TimeSpan.FromMinutes(fails) }, fails);
         }
     }
 
     /// ヘルパーを更新したあとなど、すぐに通り道を作り直してほしいとき（次の見張りの回で作る）
-    public static void Relink() => _relink = true;
+    public static void Relink() { _relink = true; Kick(); }
     static volatile bool _relink;
 
     static State ToState(string? serial)
@@ -108,6 +151,7 @@ internal static unsafe partial class TrayStatus
     public static string TextFor(State s) => s switch
     {
         State.Checking => L.T("スマホを探しています…", "Looking for your phone…", "正在查找手机…"),
+        State.Reconnecting => L.T("スマホとつなぎ直しています…", "Reconnecting to your phone…", "正在重新连接手机…"),
         State.Usb => L.T("スマホとつながっています（USB）", "Connected to your phone (USB)", "已连接手机（USB）"),
         State.Wifi => L.T("スマホとつながっています（Wi-Fi）", "Connected to your phone (Wi-Fi)", "已连接手机（Wi-Fi）"),
         _ => L.T("スマホとつながっていません", "Not connected to your phone", "未连接手机"),

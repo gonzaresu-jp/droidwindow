@@ -113,6 +113,28 @@
       ],
       "default": "",
       "description": "画面の言語。\"\" = Windows の表示言語に合わせる。変えたら DroidWindow の再起動で反映（環境変数 DROIDWINDOW_LANG があればそちらが優先）"
+    },
+    "currentPhone": {
+      "type": "string",
+      "default": "",
+      "description": "使うスマホの製造番号（ro.serialno）。\"\" なら自動（USB のスマホを先に）。選ぶとほかのスマホにはつながず、pinnedApps の代わりに phones の、そのスマホの一覧を使う"
+    },
+    "phones": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "description": "機種名（ro.product.model）" },
+          "pinnedApps": { "type": ["array", "null"], "description": "このスマホで PC で開くアプリ（pinnedApps と同じ形）。null ならまだ選んだことがない（共通の pinnedApps から始める）" }
+        }
+      },
+      "description": "つないだことのあるスマホ（製造番号 → 名前とアプリの一覧）。2 台以上あれば使うスマホを選べる"
+    },
+    "pausedPhones": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": [],
+      "description": "自動でつながないスマホの製造番号（ro.serialno）。「切る」「一覧から外す」で入り、USB でつなぐ・「つなぐ」・使うスマホに選ぶ・ペアリングで外れる"
     }
   }
 }

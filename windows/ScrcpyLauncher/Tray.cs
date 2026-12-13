@@ -27,6 +27,9 @@ internal static unsafe class Tray
     static nint _balloonIcon; // 出している通知のアイコン。次の通知を出したら消す
     const string HelperUpdateMessage = "ScrcpyLauncherHelperUpdate";
     static List<PinnedApp> _menuApps = new();
+    static List<(string Hw, string Name)> _menuPhones = new();
+    // 「スマホ」のメニュー。ID_PHONE + i: 使うスマホ、ID_CUT + i: 切る、ID_RESUME + i: つなぐ、ID_FORGET + i: 一覧から外す（i は _menuPhones の番号）
+    const int ID_PHONE_AUTO = 50, ID_PHONE = 51, ID_PHONE_ADD = 49, ID_CUT = 100, ID_RESUME = 150, ID_FORGET = 200, MaxPhones = 40;
     const uint WM_COPYDATA = 0x004A;
 
     [StructLayout(LayoutKind.Sequential)] struct COPYDATASTRUCT { public nint dwData; public uint cbData; public nint lpData; }
@@ -78,6 +81,7 @@ internal static unsafe class Tray
         // Tab や Enter をダイアログとして処理する（メイン画面・ペアリング画面のうち、前面にあるものを優先する）
         RunLoop(MainWindow.DialogWindow);
         RemoveIcon();
+        try { Channel.Goodbye(Config.Load()); } catch { }
         if (_restart)
         {
             // このプロセスは、保存の後始末のスレッド（ショートカットの作り直しなど）が終わるまで残ることがある。
@@ -231,9 +235,13 @@ internal static unsafe class Tray
         try
         {
             var cfg = Config.Load();
-            // Launch は仮想ディスプレイができるのを待ってから戻る。別の端末で開いたなら、その端末には番号が無いので送らない
-            if (Launcher.Launch(cfg, package, false, label) == 0 && id > 0 && Launcher.LastSerial == serial)
-                Helper.OpenNotice(cfg, serial, id);
+            // 通知が来たスマホで開く（スマホが複数つながっていても、別のスマホで開かない）。
+            // Launch は仮想ディスプレイができるのを待ってから戻る。開いた画面の番号を渡して、そこに開いてもらう
+            // （ほかの PC・ほかのウィンドウに割り込まないように）
+            var opened = new Launcher.Opened();
+            serial = Channel.OnlineSerialOf(cfg, serial, loneFallback: false) ?? serial; // USB を抜いて Wi-Fi だけになっていても、同じスマホで開く
+            if (Launcher.Launch(cfg, package, false, label, target: serial, opened: opened) == 0 && id > 0)
+                Helper.OpenNotice(cfg, serial, id, Launcher.DisplayOf(opened.Pid, 3000));
         }
         catch (Exception e) { Tools.Error(e.Message); }
     });
@@ -247,8 +255,9 @@ internal static unsafe class Tray
         Shell_NotifyIconW(NIM_MODIFY, IconData());
         MainWindow.StatusChanged(); // メイン画面が開いていれば、接続状態の表示も変える
         bool on = now is TrayStatus.State.Usb or TrayStatus.State.Wifi;
-        if (on && !(was is TrayStatus.State.Usb or TrayStatus.State.Wifi)) StartAutoUpdate();
-        bool change = (was == TrayStatus.State.None && on) || (was is TrayStatus.State.Usb or TrayStatus.State.Wifi && now == TrayStatus.State.None);
+        // つなぎ直しから戻っただけ（一時的に切れた）なら、更新の確認も通知もしない
+        if (on && !(was is TrayStatus.State.Usb or TrayStatus.State.Wifi or TrayStatus.State.Reconnecting)) StartAutoUpdate();
+        bool change = (was == TrayStatus.State.None && on) || (was is TrayStatus.State.Usb or TrayStatus.State.Wifi or TrayStatus.State.Reconnecting && now == TrayStatus.State.None);
         if (!change || DateTime.UtcNow - _lastStatusBalloon < TimeSpan.FromMinutes(5)) return;
         _lastStatusBalloon = DateTime.UtcNow;
         if (on)
@@ -270,7 +279,7 @@ internal static unsafe class Tray
             try
             {
                 var cfg = Config.Load();
-                var serial = Connector.Resolve(cfg, useFallback: false);
+                var serial = Connector.Resolve(cfg, useFallback: false, discover: cfg.AutoConnectWifi);
                 if (serial == null || !Helper.AutoUpdate(cfg, serial, out var msg)) return;
                 TrayStatus.Relink(); // 入れ直したあとは念のため通り道を作り直す（通知の転送のオン・オフもヘルパーへ伝え直す）
                 bool ok = !Helper.IsOutdated(Helper.GetStatus(cfg, serial).Version);
@@ -312,15 +321,17 @@ internal static unsafe class Tray
                 for (int j = 0; j < Sizes.Length; j++)
                     AppendMenuW(sub, MF_STRING | (_menuApps[i].Size == Sizes[j].Size ? MF_CHECKED | MF_RADIOCHECK : 0),
                         ID_SIZE + i * 10 + j, Sizes[j].Label);
-                AppendMenuW(shape, MF_POPUP, sub, _menuApps[i].Name);
+                AppendMenuW(shape, MF_POPUP, sub, _menuApps[i].Name.Replace("&", "&&"));
             }
             AppendMenuW(m, MF_POPUP, shape, L.T("アプリの画面の形", "App window shape", "应用窗口形状"));
         }
         // 録画して開く（アプリごと・スマホの画面）
         var rec = CreatePopupMenu();
-        for (int i = 0; i < _menuApps.Count; i++) AppendMenuW(rec, MF_STRING, ID_RECORD + i, _menuApps[i].Name);
+        for (int i = 0; i < _menuApps.Count; i++) AppendMenuW(rec, MF_STRING, ID_RECORD + i, _menuApps[i].Name.Replace("&", "&&"));
         AppendMenuW(rec, MF_STRING, ID_RECORD_MIRROR, L.T("スマホの画面をそのまま", "Phone screen (mirror)", "手机屏幕（镜像）"));
         AppendMenuW(m, MF_POPUP, rec, L.T("録画して開く", "Open and record", "打开并录屏"));
+        // スマホを選ぶ・切る・つなぐ・足す・一覧から外す
+        AppendMenuW(m, MF_POPUP, PhoneMenu(cfg), L.T("スマホ", "Phones", "手机"));
         AppendMenuW(m, MF_SEPARATOR, 0, null);
         // 接続状態・設定・はじめにの案内・Windows 起動時の開始は、メイン画面のタブにまとめた
         AppendMenuW(m, MF_STRING, ID_PICK, L.T("アプリを選ぶ…", "Choose apps…", "选择应用…"));
@@ -335,10 +346,93 @@ internal static unsafe class Tray
         Handle(cmd);
     }
 
+    /// 「スマホ」のメニュー。2 台以上を知っていれば使うスマホを選べる。つながっているスマホは切れ、切ったスマホはまたつなげる
+    static nint PhoneMenu(Config cfg)
+    {
+        _menuPhones = Phones.Known(cfg).Take(MaxPhones).ToList();
+        var m = CreatePopupMenu();
+        string Name(int i) => _menuPhones[i].Name.Replace("&", "&&"); // 「&」がアクセスキーにならないように
+        if (_menuPhones.Count >= 2)
+        {
+            AppendMenuW(m, MF_STRING | (cfg.CurrentPhone == "" ? MF_CHECKED | MF_RADIOCHECK : 0), ID_PHONE_AUTO,
+                L.T("自動（USB のスマホを先に）", "Automatic (USB phone first)", "自动（优先 USB 手机）"));
+            for (int i = 0; i < _menuPhones.Count; i++)
+                AppendMenuW(m, MF_STRING | (cfg.CurrentPhone == _menuPhones[i].Hw ? MF_CHECKED | MF_RADIOCHECK : 0), ID_PHONE + i,
+                    Name(i) + (cfg.PausedPhones.Contains(_menuPhones[i].Hw) ? L.T("（切っています）", " (disconnected)", "（已断开）") : ""));
+            AppendMenuW(m, MF_SEPARATOR, 0, null);
+        }
+        // つながっているスマホは「切る」、切ったスマホは「つなぐ」
+        var online = TrayStatus.OnlineHardware; // 見張りのスレッドが見たもの（ここで adb を呼んでメニューを待たせない）
+        for (int i = 0; i < _menuPhones.Count; i++)
+        {
+            var hw = _menuPhones[i].Hw;
+            if (cfg.PausedPhones.Contains(hw))
+                AppendMenuW(m, MF_STRING, ID_RESUME + i, L.T($"「{Name(i)}」につなぐ", $"Connect “{Name(i)}”", $"连接“{Name(i)}”"));
+            else if (online.Contains(hw))
+                AppendMenuW(m, MF_STRING, ID_CUT + i, L.T($"「{Name(i)}」を切る", $"Disconnect “{Name(i)}”", $"断开“{Name(i)}”"));
+        }
+        AppendMenuW(m, MF_STRING, ID_PHONE_ADD, L.T("新しいスマホをつなぐ…", "Connect a new phone…", "连接新手机…"));
+        if (_menuPhones.Count > 0)
+        {
+            var forget = CreatePopupMenu();
+            for (int i = 0; i < _menuPhones.Count; i++) AppendMenuW(forget, MF_STRING, ID_FORGET + i, Name(i));
+            AppendMenuW(m, MF_POPUP, forget, L.T("一覧から外す", "Remove from list", "从列表中移除"));
+        }
+        return m;
+    }
+
+    /// ホームの「スマホ…」から。押した位置にメニューを出す
+    public static void ChoosePhone(nint owner)
+    {
+        var m = PhoneMenu(Config.Load());
+        GetCursorPos(out var p);
+        int cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.X, p.Y, 0, owner, 0);
+        DestroyMenu(m);
+        if (cmd != 0) Handle(cmd);
+    }
+
+    static void UsePhone(string hw)
+    {
+        Phones.Select(hw);
+        TrayStatus.Relink(); // 状態をすぐ調べ直す
+        MainWindow.PhoneChanged();
+        if (hw != "") ThreadPool.QueueUserWorkItem(_ => { try { Connector.ConnectPhone(Config.Load(), hw); TrayStatus.Kick(); } catch { } });
+    }
+
+    /// 切る・つなぐ・一覧から外すは adb を待つので、別スレッドで。終わったらホームとトレイの表示を直す
+    static void PhoneAction(string hw, string name, int kind) => ThreadPool.QueueUserWorkItem(_ =>
+    {
+        try
+        {
+            // 切る・一覧から外すは、USB でつながっていると切れない（false）
+            bool done = kind switch { ID_CUT => Phones.Disconnect(hw), ID_FORGET => Phones.Forget(hw), _ => Phones.Resume(hw) };
+            switch (kind)
+            {
+                case ID_CUT or ID_FORGET when !done:
+                    Balloon(L.T($"「{name}」は USB でつながっています", $"“{name}” is connected by USB", $"“{name}”通过 USB 连接"),
+                        L.T("PC から USB の接続は切れません。ケーブルを抜いてください。", "The PC can’t end a USB connection. Please unplug the cable.", "电脑无法断开 USB 连接。请拔掉数据线。"), null);
+                    break;
+                case ID_RESUME when !done:
+                    Balloon(L.T($"「{name}」が見つかりません", $"Couldn’t find “{name}”", $"找不到“{name}”"),
+                        L.T("自動でつなぐようにしました。スマホのワイヤレスデバッグをオンにして同じ Wi-Fi につなぐか、USB でつないでください。", "It will connect automatically again. Turn on Wireless debugging on the phone and join the same Wi-Fi, or connect it by USB.", "已恢复自动连接。请在手机上开启无线调试并连接同一 Wi-Fi，或用 USB 连接。"), null);
+                    break;
+            }
+        }
+        catch (Exception e) { Tools.Error(e.Message); }
+        TrayStatus.Relink();
+        MainWindow.PostPhoneChanged();
+    });
+
     static void Handle(int cmd)
     {
         switch (cmd)
         {
+            case ID_PHONE_AUTO: UsePhone(""); break;
+            case ID_PHONE_ADD: PairWindow.Open(); break;
+            case >= ID_PHONE and < ID_PHONE + MaxPhones when cmd - ID_PHONE < _menuPhones.Count: UsePhone(_menuPhones[cmd - ID_PHONE].Hw); break;
+            case >= ID_CUT and < ID_CUT + MaxPhones when cmd - ID_CUT < _menuPhones.Count: PhoneAction(_menuPhones[cmd - ID_CUT].Hw, _menuPhones[cmd - ID_CUT].Name, ID_CUT); break;
+            case >= ID_RESUME and < ID_RESUME + MaxPhones when cmd - ID_RESUME < _menuPhones.Count: PhoneAction(_menuPhones[cmd - ID_RESUME].Hw, _menuPhones[cmd - ID_RESUME].Name, ID_RESUME); break;
+            case >= ID_FORGET and < ID_FORGET + MaxPhones when cmd - ID_FORGET < _menuPhones.Count: PhoneAction(_menuPhones[cmd - ID_FORGET].Hw, _menuPhones[cmd - ID_FORGET].Name, ID_FORGET); break;
             case ID_MIRROR: Background(null); break;
             case ID_RECORD_MIRROR: Background(null, true); break;
             case >= ID_RECORD when cmd - ID_RECORD < _menuApps.Count: Background(_menuApps[cmd - ID_RECORD].Package, true); break;

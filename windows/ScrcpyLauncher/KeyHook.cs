@@ -101,9 +101,10 @@ internal static unsafe partial class KeyHook
             {
                 var text = ReadClipboard();
                 if (!string.IsNullOrEmpty(text) && _mirrorPids.ContainsKey(_scrcpyPid)) return CallNextHookEx(_hook, code, w, l);
-                if (!string.IsNullOrEmpty(text)) { ThreadPool.QueueUserWorkItem(_ => Paste(text)); return 1; }
+                var pastePid = _scrcpyPid;
+                if (!string.IsNullOrEmpty(text)) { ThreadPool.QueueUserWorkItem(_ => Paste(text, pastePid)); return 1; }
                 // 文字が無く画像があるときは画像を貼る（読み出しと変換は時間がかかるのでフックの外で）
-                if (ClipboardImage.Available()) { ThreadPool.QueueUserWorkItem(_ => PasteImage()); return 1; }
+                if (ClipboardImage.Available()) { ThreadPool.QueueUserWorkItem(_ => PasteImage(pastePid)); return 1; }
             }
             else if (k->vkCode == VK_S && Down(VK_CONTROL) && Down(VK_SHIFT) && !Down(VK_MENU))
             {
@@ -132,7 +133,8 @@ internal static unsafe partial class KeyHook
             else if (ZenkakuKeys.Contains(k->vkCode))
             {
                 SetWindowsIme(GetForegroundWindow(), false);
-                ThreadPool.QueueUserWorkItem(_ => ToggleImeOnPhone());
+                var imePid = _scrcpyPid;
+                ThreadPool.QueueUserWorkItem(_ => ToggleImeOnPhone(imePid));
                 return 1; // Windows 側には渡さない
             }
         }
@@ -157,19 +159,25 @@ internal static unsafe partial class KeyHook
         return null;
     }
 
-    static string? Serial(Config cfg) => Launcher.LastSerial ?? Connector.Online(cfg).FirstOrDefault()?.Serial;
+    /// 送り先: 前面の scrcpy のウィンドウを開いたスマホと、その仮想ディスプレイ（分からなければ -1）。
+    /// トレイが開いたウィンドウでなければ（分からなければ）、最後に開いたスマホ
+    static (string? Serial, int Display) Target(Config cfg, uint pid)
+    {
+        if (Launcher.Windows.TryGetValue((int)pid, out var w)) return (w.Serial, w.Display);
+        return (Launcher.LastSerial ?? Connector.Online(cfg).FirstOrDefault(d => !Phones.IsPaused(cfg, d.Serial))?.Serial, -1); // 切ったスマホには送らない
+    }
 
     // Windows のコマンドラインは 32,767 文字まで。adb の引数に入れる Base64 はそれより十分短くする
     const int MaxPasteBase64 = 24000;
 
-    static void Paste(string text)
+    static void Paste(string text, uint pid)
     {
         // スレッドプールで動くので、ここで例外を拾わないとトレイごと落ちる
-        try { PasteCore(text); }
+        try { PasteCore(text, pid); }
         catch (Exception e) { Tools.Error(L.T("貼り付けできませんでした。\n", "Couldn’t paste.\n", "无法粘贴。\n") + e.Message); }
     }
 
-    static void PasteCore(string text)
+    static void PasteCore(string text, uint pid)
     {
         // 長さは先に見る（知らせる間、ロックを持ったままにしない）
         if (Encoding.UTF8.GetByteCount(text.Replace("\r\n", "\n")) * 4 / 3 + 4 > MaxPasteBase64)
@@ -180,11 +188,12 @@ internal static unsafe partial class KeyHook
         lock (_gate)
         {
             var cfg = Config.Load();
-            var serial = Serial(cfg);
+            var (serial, display) = Target(cfg, pid);
             if (serial == null) return;
             var b64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n")));
+            // display: そのウィンドウの画面の入力欄に貼る（ほかの PC・ほかのウィンドウに貼らない。古いヘルパーは無視する）
             var (_, o) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "am", "broadcast",
-                "-a", "jp.yuzuki17.droidwindow.PASTE", "-n", "jp.yuzuki17.droidwindow/.PasteReceiver", "--es", "b64", b64]);
+                "-a", "jp.yuzuki17.droidwindow.PASTE", "-n", "jp.yuzuki17.droidwindow/.PasteReceiver", "--es", "b64", b64, "--ei", "display", display.ToString()]);
             if (o.Contains("result=2"))
                 Tools.Error(L.T("スマホのヘルパーの「ユーザー補助」がオフのため貼り付けできません。\nPC とつないだ状態で、DroidWindow のホームの「権限を付与」を押してください。", "Can’t paste because the helper app’s accessibility service is off.\nWith the phone connected, press “Grant permissions” on the DroidWindow Home tab.", "助手应用的无障碍服务已关闭，无法粘贴。\n请在手机连接电脑时，点击 DroidWindow 主页上的“授予权限”。"));
         }
@@ -192,14 +201,14 @@ internal static unsafe partial class KeyHook
 
     /// クリップボードの画像を PNG にしてヘルパーに渡し、入力欄に貼り付けさせる。
     /// 画像は大きいことがあるので、引数ではなくファイルで送る（adb push → ヘルパーの ImageProvider に content write）
-    static void PasteImage()
+    static void PasteImage(uint pid)
     {
         // ThreadPool で動くので、ここで例外が漏れるとトレイ常駐ごと落ちる。必ず受け止めて表示する
-        try { lock (_gate) PasteImageCore(); }
+        try { lock (_gate) PasteImageCore(pid); }
         catch (Exception e) { Tools.Error(L.T("画像を貼れませんでした。\n", "Couldn’t paste the image.\n", "无法粘贴图片。\n") + e.Message); }
     }
 
-    static void PasteImageCore()
+    static void PasteImageCore(uint pid)
     {
         var png = ClipboardImage.Read();
         if (png == null)
@@ -209,19 +218,24 @@ internal static unsafe partial class KeyHook
             return;
         }
         var cfg = Config.Load();
-        var serial = Serial(cfg);
+        var (serial, display) = Target(cfg, pid);
         if (serial == null) return;
-        var tmp = Path.Combine(Path.GetTempPath(), "scrcpy-launcher-paste.png");
+        // 名前は毎回変える（複数の PC が同時に同じスマホへ貼っても、取り違えたり消し合ったりしないように）
+        var tag = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
+        var name = $"incoming-{tag}.png";
+        var tmp = Path.Combine(Path.GetTempPath(), $"droidwindow-paste-{tag}.png");
         try
         {
             File.WriteAllBytes(tmp, png);
-            const string remote = "/data/local/tmp/scrcpy-launcher-paste.png";
+            var remote = $"/data/local/tmp/droidwindow-paste-{tag}.png";
             var (_, push) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "push", tmp, remote], 60000);
             if (!push.Contains("pushed")) { Tools.Error(L.T("画像をスマホに送れませんでした。\n", "Couldn’t send the image to the phone.\n", "无法将图片发送到手机。\n") + push.Trim()); return; }
             // 書き込みに失敗したら broadcast しない（前に残った画像を貼らないため）。一時ファイルはどちらでも消す
+            // 0.9.16 以前のヘルパーは incoming-<乱数>.png を受け付けないので、書けなければ従来の incoming.png に書き直す
             var (_, o) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell",
-                $"content write --uri content://jp.yuzuki17.droidwindow.images/incoming.png < {remote}; rc=$?; rm -f {remote}; " +
-                "[ $rc -eq 0 ] && am broadcast -a jp.yuzuki17.droidwindow.PASTE_IMAGE -n jp.yuzuki17.droidwindow/.PasteReceiver"]);
+                $"if content write --uri content://jp.yuzuki17.droidwindow.images/{name} < {remote}; then n={name}; " +
+                $"elif content write --uri content://jp.yuzuki17.droidwindow.images/incoming.png < {remote}; then n=incoming.png; else n=; fi; rm -f {remote}; " +
+                $"[ -n \"$n\" ] && am broadcast -a jp.yuzuki17.droidwindow.PASTE_IMAGE -n jp.yuzuki17.droidwindow/.PasteReceiver --es name $n --ei display {display}"]);
             if (o.Contains("result=0")) return;
             if (o.Contains("Could not find provider") || o.Contains("Unknown authority") || o.Contains("Unknown URI"))
                 Tools.Error(L.T("画像を貼るには、スマホのヘルパーを新しくしてください（0.7.0 以降）。\nDroidWindow のホームの「ヘルパーを入れる」で更新できます。", "To paste images, update the helper app on the phone (0.7.0 or later).\nUse “Install helper app” on the DroidWindow Home tab.", "要粘贴图片，请更新手机上的助手应用（0.7.0 或更高）。\n可在 DroidWindow 主页中点击“安装助手应用”进行更新。"));
@@ -238,21 +252,25 @@ internal static unsafe partial class KeyHook
     }
 
     /// スマホ側 IME の日本語/英数を切り替える（PC で開いている仮想ディスプレイへ送る）
-    static void ToggleImeOnPhone()
+    static void ToggleImeOnPhone(uint pid)
     {
-        try { ToggleImeOnPhoneCore(); }
+        try { ToggleImeOnPhoneCore(pid); }
         catch (Exception e) { System.Diagnostics.Debug.WriteLine("ime toggle: " + e.Message); } // 切り替えられなくても落とさない
     }
 
-    static void ToggleImeOnPhoneCore()
+    static void ToggleImeOnPhoneCore(uint pid)
     {
         lock (_gate)
         {
             var cfg = Config.Load();
-            var serial = Serial(cfg);
+            var (serial, id) = Target(cfg, pid);
             if (serial == null) return;
-            var (_, displays) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "dumpsys", "display"]);
-            var id = ScrcpyDisplay().Matches(displays).Select(m => int.Parse(m.Groups[1].Value)).DefaultIfEmpty(0).Max();
+            // 前面のウィンドウの画面が分からないときだけ、いちばん新しい仮想ディスプレイへ送る
+            if (id < 0)
+            {
+                var (_, displays) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "dumpsys", "display"]);
+                id = ScrcpyDisplay().Matches(displays).Select(m => int.Parse(m.Groups[1].Value)).DefaultIfEmpty(0).Max();
+            }
             Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "input", "-d", id.ToString(), "keyevent", cfg.ImeToggleKeycode.ToString()]);
         }
     }

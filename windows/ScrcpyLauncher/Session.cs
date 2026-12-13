@@ -31,11 +31,11 @@ internal static class Session
         {
             try { Channel.Connect(cfg, serial); }
             catch (Exception) { /* 通り道が無くても、アプリは使える */ }
-            try { Watch(package, record, p, tail); }
+            try { Watch(serial, package, record, p, tail); }
             catch (Exception e) { Tools.Error(e.Message); }
         }) { IsBackground = true, Name = "session" }.Start();
 
-    static void Watch(string? package, bool record, Process p, Queue<string>? tail)
+    static void Watch(string serial, string? package, bool record, Process p, Queue<string>? tail)
     {
         using (p)
         {
@@ -59,13 +59,19 @@ internal static class Session
         }
         var cfg = Config.Load();
         if (!cfg.AutoReconnect) return;
+        if (Phones.IsPaused(cfg, serial)) return; // 利用者が「切る」で切った
         Tray.Balloon(L.T("スマホとの接続が切れました", "Lost connection to the phone", "与手机的连接已断开"), L.T("つなぎ直しています（最大 1 分）…", "Reconnecting (up to 1 minute)…", "正在重新连接（最多 1 分钟）…"), null);
         var until = DateTime.UtcNow + RetryFor;
         while (DateTime.UtcNow < until)
         {
             Thread.Sleep(RetryEvery);
+            cfg = Config.Load(); // つなぎ直している間に「切る」を押されたら、やめる
+            if (Phones.IsPaused(cfg, serial)) return;
             if (Connector.Resolve(cfg) == null) continue;
-            Launcher.Launch(Config.Load(), package, record); // 開き直した分も、また見守る
+            // 開いていたのと同じスマホで開き直す（ほかのスマホがつながっていても、そちらで開かない。Wi-Fi のポートが変わっても同じスマホを探す）
+            var again = Channel.OnlineSerialOf(cfg, serial);
+            if (again == null) continue;
+            Launcher.Launch(Config.Load(), package, record, waitReconnect: false, target: again); // 開き直した分も、また見守る（ここで待ったので、中では待たない）
             return;
         }
         Tray.Balloon(L.T("スマホにつなぎ直せませんでした", "Couldn’t reconnect to the phone", "无法重新连接手机"), L.T("スマホの Wi-Fi やケーブルを確かめて、もう一度開いてください。", "Check the phone’s Wi-Fi or cable, then open it again.", "请检查手机的 Wi-Fi 或数据线，然后再打开一次。"), null);

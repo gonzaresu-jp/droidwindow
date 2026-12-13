@@ -170,7 +170,7 @@ public final class MainActivity extends Activity {
 
         trustButton = button(0, true);
         trustButton.setOnClickListener(v -> {
-            String ssid = Restorer.currentSsid(this);
+            String ssid = Restorer.currentNetwork(this);
             if (ssid == null) return;
             Restorer.setTrusted(this, ssid, !Restorer.trusted(this).contains(ssid));
             Restorer.apply(this, "manual");
@@ -446,7 +446,7 @@ public final class MainActivity extends Activity {
 
     private void refresh() {
         toggle.setChecked(Restorer.isEnabled(this));
-        String ssid = Restorer.currentSsid(this);
+        String ssid = Restorer.currentNetwork(this);
         Set<String> trusted = Restorer.trusted(this);
         boolean perm = Restorer.hasPermission(this);
 
@@ -502,13 +502,13 @@ public final class MainActivity extends Activity {
         trustButton.setText(ssid == null ? getString(R.string.main_ssid_unknown)
                 : getString(trusted.contains(ssid) ? R.string.main_untrust : R.string.main_trust, ssid));
 
-        String trustKey = trusted + "|" + Restorer.prefs(this).contains("trusted");
+        String trustKey = trusted + "|" + Restorer.configured(this);
         if (!trustKey.equals(lastTrustKey)) {
             lastTrustKey = trustKey;
             trustedList.removeAllViews();
             if (trusted.isEmpty()) {
                 TextView t = body();
-                t.setText(Restorer.prefs(this).contains("trusted") ? R.string.main_trusted_none : R.string.main_trusted_unset);
+                t.setText(Restorer.configured(this) ? R.string.main_trusted_none : R.string.main_trusted_unset);
                 trustedList.addView(t);
             }
             for (String s : trusted) {

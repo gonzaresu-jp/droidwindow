@@ -52,7 +52,7 @@ public final class NotifyService extends NotificationListenerService {
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
-        if (!Restorer.prefs(this).getBoolean("notify", false)) return;
+        if (!Channel.anyNotify(this)) return;
         Notification n = sbn.getNotification();
         String pkg = sbn.getPackageName();
         if (pkg.equals(getPackageName()) || sbn.isOngoing() || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
@@ -65,8 +65,9 @@ public final class NotifyService extends NotificationListenerService {
         Integer h = (title + "\n" + text).hashCode();
         if (h.equals(sent.put(sbn.getKey(), h))) return;
         String line = "NTF " + Channel.b64(pkg) + " " + Channel.b64(label(pkg)) + " " + Channel.b64(title) + " " + Channel.b64(text);
-        if (Restorer.prefs(this).getBoolean("ntfid", false)) {
-            int id = 0; // 0 = 開く画面が無い（PC はアプリだけ開く）
+        Integer id = null; // 番号を受け取れる PC があるときだけ作る（受け取れない PC には付けない: Channel.sendNotice）
+        if (Channel.anyNoticeId(this)) {
+            id = 0; // 0 = 開く画面が無い（PC はアプリだけ開く）
             if (n.contentIntent != null) {
                 synchronized (intents) {
                     id = nextId++;
@@ -74,11 +75,11 @@ public final class NotifyService extends NotificationListenerService {
                     intents.put(id, new Object[]{sbn.getKey(), n.contentIntent, (n.flags & Notification.FLAG_AUTO_CANCEL) != 0});
                 }
             }
-            line += " " + id;
         }
         final String head = line;
+        final Integer fid = id;
         // 内容はログに出さない
-        pool.execute(() -> Log.i(Restorer.TAG, "notify: forwarded=" + Channel.send(getApplicationContext(), head, null)));
+        pool.execute(() -> Log.i(Restorer.TAG, "notify: forwarded=" + Channel.sendNotice(getApplicationContext(), head, fid)));
     }
 
     @Override
@@ -88,17 +89,20 @@ public final class NotifyService extends NotificationListenerService {
     }
 
     /**
-     * 通知の番号 id の contentIntent を、scrcpy の仮想ディスプレイ（いちばん新しいもの）で開く。結果は "ok" か "error=..."。
+     * 通知の番号 id の contentIntent を、scrcpy の仮想ディスプレイ（display。無ければいちばん新しいもの）で開く。結果は "ok" か "error=..."。
      * 開くのはヘルパー（裏で動いている）なので、Android 14 以降は送る側として裏からの起動を許すと明示する。
      * それでも Android が許すのは、ヘルパーに裏から開く権利があるとき（PC でアプリを使っている間はユーザー補助がオンで、その権利がある）
      */
-    static String open(Context c, int id) {
+    static String open(Context c, int id, int display) {
         Object[] e;
         synchronized (intents) { e = intents.get(id); }
         if (e == null) return "error=gone";
         Display target = null;
         for (Display d : c.getSystemService(DisplayManager.class).getDisplays()) {
-            if ("scrcpy".equals(d.getName()) && (target == null || d.getDisplayId() > target.getDisplayId())) target = d;
+            if (!"scrcpy".equals(d.getName())) continue;
+            // PC が開いた仮想ディスプレイを指定してきたら、それに開く（ほかの PC・ほかのウィンドウに割り込まないように）
+            if (d.getDisplayId() == display) { target = d; break; }
+            if (target == null || d.getDisplayId() > target.getDisplayId()) target = d;
         }
         if (target == null) return "error=nodisplay";
         ActivityOptions o = ActivityOptions.makeBasic().setLaunchDisplayId(target.getDisplayId());

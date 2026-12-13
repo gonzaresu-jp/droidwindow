@@ -17,7 +17,7 @@ internal static partial class Helper
     /// Install が成功したときの先頭の文言（WelcomeWindow が成功かどうかの判定に使う）
     public static string InstalledMessage => L.T("ヘルパーを入れました。", "Installed the helper app.", "已安装助手应用。");
 
-    public static readonly Version BundledVersion = new(0, 9, 13);
+    public static readonly Version BundledVersion = new(0, 9, 17);
 
     /// スマホのヘルパーが同梱の版より古いか（"0.4.0 以前" のように版が読めないものも古いとみなす）
     public static bool IsOutdated(string? version) =>
@@ -37,7 +37,7 @@ internal static partial class Helper
         var data = Broadcast(cfg, serial, "STATUS");
         if (data == null) // 0.4.0 以前は STATUS を持たない
             return new(true, L.T("0.4.0 以前", "0.4.0 or earlier", "0.4.0 或更早"), null, null, wifi);
-        // 同じ名前が二度出ても落ちないよう、最初のものを使う（Wi-Fi の名前に ; や = が入っていても、ほかの値を壊さない）
+        // 同じ名前が二度出ても落ちないよう、最初のものを使う（古いヘルパーが返す Wi-Fi の名前に ; や = が入っていても、ほかの値を壊さない）
         var kv = data.Split(';').Select(p => p.Split('=', 2)).Where(p => p.Length == 2).GroupBy(p => p[0]).ToDictionary(g => g.Key, g => g.First()[1]);
         return new(true, kv.GetValueOrDefault("version"), kv.GetValueOrDefault("a11y") == "true",
             kv.GetValueOrDefault("trusted")?.Replace("|", L.T("、", ", ", "、")), wifi,
@@ -144,18 +144,26 @@ internal static partial class Helper
 
     /// スマホとの通り道（Channel）の合言葉を受け取り、通知の転送のオン・オフを伝える。
     /// 合言葉は adb の出力で受け取る（コマンドの引数には出さない）。0.8.0 より前のヘルパーは null
-    public static string? ChannelToken(Config cfg, string serial, bool notify)
+    /// 通り道の合言葉と、スマホ側の入口の名前を受け取る。sock: この PC 用の入口の名前（0.9.16 以降のヘルパーが覚え、
+    /// 複数の PC のそれぞれへ送る）。古いヘルパーは名前を覚えないので、共通の名前（Channel.SocketName）を返す
+    public static (string Token, string Socket)? ChannelToken(Config cfg, string serial, bool notify, string sock)
     {
         // ntfid: この PC は通知の番号（6 つ目）を受け取れる（0.9.3 より前のヘルパーは無視する）
-        var data = Broadcast(cfg, serial, "CHANNEL", "--ez", "notify", notify ? "true" : "false", "--ez", "ntfid", "true");
+        // この接続に共通の名前の入口があれば、更新前のこの PC が作ったもの。ヘルパーに共通の名前の登録を消してもらう（同じ PC へ二重に届かないように）
+        bool legacy = Tools.Run(Tools.Adb(cfg), ["-s", serial, "reverse", "--list"]).output.Contains("localabstract:" + Channel.SocketName + " ");
+        var data = Broadcast(cfg, serial, "CHANNEL", "--ez", "notify", notify ? "true" : "false", "--ez", "ntfid", "true", "--es", "sock", sock, "--ez", "dropLegacy", legacy ? "true" : "false");
         if (data == null || !data.StartsWith("token=")) return null;
-        // 通知を読むサービスの許可（スマホの「通知へのアクセス」）も合わせる。オフなら外す
-        Shell(cfg, serial, "cmd", "notification", notify ? "allow_listener" : "disallow_listener", $"{Package}/{Package}.NotifyService");
-        return data[6..];
+        var kv = data.Split(';').Select(p => p.Split('=', 2)).Where(p => p.Length == 2).GroupBy(p => p[0]).ToDictionary(g => g.Key, g => g.First()[1]);
+        if (!kv.TryGetValue("token", out var token)) return null;
+        bool perPc = kv.GetValueOrDefault("sock") == sock;
+        // 通知を読むサービスの許可（スマホの「通知へのアクセス」）も合わせる。この PC がオフでも、ほかの PC が通知を受けているなら外さない
+        bool anyNotify = notify || (perPc ? kv.GetValueOrDefault("anyNotify") == "true" : false);
+        Shell(cfg, serial, "cmd", "notification", anyNotify ? "allow_listener" : "disallow_listener", $"{Package}/{Package}.NotifyService");
+        return (token, perPc ? sock : Channel.SocketName);
     }
 
     /// 今つながっている Wi-Fi を、ヘルパーの「信頼する Wi-Fi」に入れる（ヘルパー 0.9.9 以降）。
-    /// 入れた Wi-Fi の名前を返す。名前が読めなかったら ""、ヘルパーが入っていない・古いときは null
+    /// 入れた Wi-Fi を表す文字列（0.9.15 からはネットワークの範囲とルーター、0.9.14 までは Wi-Fi 名）を返す。読めなかったら ""、ヘルパーが入っていない・古いときは null
     public static string? TrustWifi(Config cfg, string serial)
     {
         var data = Broadcast(cfg, serial, "TRUST");
@@ -163,8 +171,9 @@ internal static partial class Helper
     }
 
     /// 通知の番号 id を押したときの画面（contentIntent）を、scrcpy の仮想ディスプレイで開いてもらう（ヘルパー 0.9.3 以降）。開けたら true
-    public static bool OpenNotice(Config cfg, string serial, int id) =>
-        Broadcast(cfg, serial, "OPEN_NOTICE", "--ei", "id", id.ToString()) == "ok";
+    /// display: 開く仮想ディスプレイ（分からなければ -1。0.9.17 より前のヘルパーは無視して、いちばん新しいものに開く）
+    public static bool OpenNotice(Config cfg, string serial, int id, int display = -1) =>
+        Broadcast(cfg, serial, "OPEN_NOTICE", "--ei", "id", id.ToString(), "--ei", "display", display.ToString()) == "ok";
 
     /// 入っているヘルパーが同梱の版より古ければ、聞かずに更新する（入っていないときは入れない）。
     /// 更新したら true と結果の文章を返す。スマホで PC の画面を使っている最中（scrcpy が動いている）は、ヘルパーが止まるので更新しない
@@ -177,6 +186,8 @@ internal static partial class Helper
         try
         {
             if (System.Diagnostics.Process.GetProcessesByName("scrcpy").Length > 0) return false;
+            // ほかの PC がこのスマホを使っている最中（scrcpy の仮想ディスプレイがある）も更新しない（ヘルパーが止まり、その PC の画面の維持や貼り付けが切れる）
+            if (Shell(cfg, serial, "dumpsys", "display").Contains("DisplayInfo{\"scrcpy\"")) return false;
             // 接続が止まっているときは黙って見送る（失敗にすると、トレイが動いている間は二度と自動で更新しなくなる。押すボタンも無い）
             if (Unresponsive(cfg, serial) != null) return false;
             var st = GetStatus(cfg, serial);
@@ -237,13 +248,13 @@ internal static partial class Helper
 
     static bool OldInstalled(Config cfg, string serial) => Shell(cfg, serial, "pm", "path", OldPackage).Contains("package:");
 
-    /// WRITE_SECURE_SETTINGS・位置情報（Wi-Fi 名を読むため）を付与し、貼り付け用のユーザー補助をオンにする
+    /// WRITE_SECURE_SETTINGS を付与し（位置情報は 0.9.15 から使わない。Wi-Fi 名を読まなくなったため）、貼り付け用のユーザー補助をオンにする
     public static string Grant(Config cfg, string serial)
     {
         var r = Shell(cfg, serial, "pm", "grant", Package, "android.permission.WRITE_SECURE_SETTINGS");
         if (r != "") return L.T("権限を付与できませんでした（ヘルパーは入っていますか？）:\n", "Couldn’t grant permissions (is the helper app installed?):\n", "无法授予权限（是否已安装助手应用？）：\n") + r;
-        Shell(cfg, serial, "pm", "grant", Package, "android.permission.ACCESS_FINE_LOCATION");
-        Shell(cfg, serial, "pm", "grant", Package, "android.permission.ACCESS_BACKGROUND_LOCATION");
+        // Android 13 以降: 使用中の常駐の通知を出すため（12 以前は権限が無く、失敗しても構わない）
+        Shell(cfg, serial, "pm", "grant", Package, "android.permission.POST_NOTIFICATIONS");
         EnableInputService(cfg, serial);
         return L.T("ヘルパーに権限を付与し、貼り付け用のユーザー補助をオンにしました。", "Granted permissions to the helper app and turned on its accessibility service for pasting.", "已向助手应用授予权限，并开启了用于粘贴的无障碍服务。");
     }

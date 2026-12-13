@@ -39,6 +39,11 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
     private DisplayManager dm;
     private int lastStartId;
     private boolean wantBlank;
+    /** 画面が消えていたスマホを PC で使い始めたセッションがあったか。最後の仮想ディスプレイが消えたら、画面を消して元に戻す
+     * （PC の scrcpy の --power-off-on-close の代わり。あれは 1 台の PC が閉じただけで、ほかの PC が使っている最中でも画面を消す・覆いを反転させる） */
+    private boolean sleepOnEnd;
+    /** 始めてからこの時刻までは、仮想ディスプレイが無くても止めない（作られるのを待つ） */
+    private long graceUntil;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     static KeepAwakeService get() { return instance; }
@@ -106,6 +111,8 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
         // （セッション開始直後、仮想ディスプレイがまだ無い間に自分をオフにしてしまわないように）
         InputService.resetWatchdog();
         if (intent != null && intent.getBooleanExtra("blank", false)) wantBlank = true;
+        if (intent != null && intent.getBooleanExtra("sleepOnEnd", false)) sleepOnEnd = true;
+        graceUntil = android.os.SystemClock.uptimeMillis() + 15000;
         if (dm == null) {
             dm = getSystemService(DisplayManager.class);
             dm.registerDisplayListener(this, handler);
@@ -162,7 +169,8 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
         if (!scrcpyDisplayExists()) stopSelf(lastStartId);
     }
 
-    @Override public void onDisplayRemoved(int displayId) { stopIfUnused(); }
+    // 始めた直後（ほかの PC がちょうど仮想ディスプレイを作っている途中かもしれない）は、15 秒後の確認に任せる
+    @Override public void onDisplayRemoved(int displayId) { if (android.os.SystemClock.uptimeMillis() >= graceUntil) stopIfUnused(); }
     @Override public void onDisplayAdded(int displayId) {}
     /**
      * 本体ディスプレイの状態が変わった。SCREEN_OFF のブロードキャストより早く届くので、すぐ起こし直す。
@@ -184,7 +192,14 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
             unregisterReceiver(screenOff);
         }
         InputService a11y = InputService.get();
+        // 黒い覆いが掛かったまま（= 誰もスマホ本体を手に取っていない）なら、どの PC も使い終わったここで画面を消す（ロックする）。
+        // 本体で使い始めていた（覆いが外れている）なら消さない
+        boolean lockAtEnd = sleepOnEnd && a11y != null && a11y.isBlank();
         if (a11y != null) a11y.setBlank(false);
+        if (lockAtEnd) {
+            a11y.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN);
+            Log.i(Restorer.TAG, "keep awake: lock screen at end");
+        }
         // WakeLock は先に解放する（setEnabled が例外で落ちても掴んだまま残らないように）
         releaseFallbackLock();
         // セッション終了。ユーザー補助はスマホ単体ではオフに戻す（決済アプリの制限を避ける）

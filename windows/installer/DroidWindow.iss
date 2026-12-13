@@ -41,6 +41,10 @@ ShowLanguageDialog=auto
 Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[CustomMessages]
+japanese.StillRunning=DroidWindow を終了できませんでした。タスクトレイの DroidWindow を右クリックして「終了」を選び、開いているスマホのアプリのウィンドウを閉じてから、もう一度実行してください。
+english.StillRunning=Couldn’t close DroidWindow. Right-click DroidWindow in the system tray, choose “Exit”, close any open phone app windows, then run this again.
+
 [Files]
 ; 前の版のファイルが混ざらないよう、アプリのフォルダーの中身はまとめて入れ替える（下の [InstallDelete]）
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -72,31 +76,52 @@ Type: filesandordirs; Name: "{userprograms}\Phone"
 Type: filesandordirs; Name: "{app}\scrcpy"
 
 [Code]
-procedure StopDroidWindow();
+const
+  // インストール先から動いているもの（DroidWindow・開いているウィンドウの scrcpy・同梱の adb のサーバー）を、この利用者の分だけ止める。
+  // taskkill /FI "USERNAME eq ..." は、ほかのプロセスの持ち主を調べる途中で止まり、戻ってこないことがある（Windows 11 で実測）。
+  // 止められないまま入れ替えると、[InstallDelete] で scrcpy フォルダーなどを消したあとに DroidWindow.exe を置き換えられず、
+  // 巻き戻しでも消したものは戻らないので、アプリが動かなくなる。そこで PowerShell でパスを見て止め、止まったかを確かめる。
+  // アンインストーラー（unins000.exe）は自分自身なので止めない（止めると呼び出し元にアンインストールの失敗が返る）。
+  // ほかの利用者のプロセスは、管理者でないとパスが読めないので対象にならない。Android Studio などのほかの adb は、パスが違うので止めない
+  StopScript = '$d = ''%s''; $p = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) -and [IO.Path]::GetFileName($_.Path) -notmatch ''^unins\d+\.exe$'' }; ' +
+    '$p | Stop-Process -Force -ErrorAction SilentlyContinue; $p | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue; ' +
+    'if (Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) -and [IO.Path]::GetFileName($_.Path) -notmatch ''^unins\d+\.exe$'' }) { exit 1 } else { exit 0 }';
+
+// 止められたら True（何も動いていなかったときも True）。PowerShell を起こせなかったときは確かめようがないので、今までどおり進める
+function StopDroidWindow(): Boolean;
 var
   Code: Integer;
+  Dir: String;
 begin
-  // 同梱の adb のサーバーは DroidWindow とは別のプロセスで、残っていると adb.exe と DLL を上書き・削除できない。
-  // 動いている adb のうち、同梱の adb.exe そのものだけを止める（Android Studio などのほかの adb は止めない）
-  Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process -Filter ''Name=''''adb.exe'''''' | Where-Object { $_.ExecutablePath -ieq ''' + ExpandConstant('{app}\scrcpy\adb.exe') + ''' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"',
-    '', SW_HIDE, ewWaitUntilTerminated, Code);
-  // この利用者の DroidWindow だけを止める（/FI で自分のものに絞る）
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM DroidWindow.exe /FI "USERNAME eq ' + GetUserNameString + '"',
-    '', SW_HIDE, ewWaitUntilTerminated, Code);
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM phonelaunch.exe /FI "USERNAME eq ' + GetUserNameString + '"',
-    '', SW_HIDE, ewWaitUntilTerminated, Code);
-  Sleep(500);
+  Dir := AddBackslash(ExpandConstant('{app}'));
+  StringChangeEx(Dir, '''', '''''', True); // PowerShell の '...' の中に入れるので、' は '' にする
+  if Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' + Format(StopScript, [Dir]) + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, Code) then
+    Result := Code = 0
+  else
+    Result := True;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
 begin
-  StopDroidWindow();
-  Result := '';
+  // 止められなければ、何も消さないうちにやめる（ここで返すと [InstallDelete] の前に終わる）
+  if StopDroidWindow() then
+    Result := ''
+  else
+  begin
+    Result := CustomMessage('StillRunning');
+    // 一部だけ止まったときに、トレイが無いまま残らないよう起動し直す（動いていればトレイ側が二重には起動しない）
+    if FileExists(ExpandConstant('{app}\DroidWindow.exe')) then
+      ExecAsOriginalUser(ExpandConstant('{app}\DroidWindow.exe'), 'tray', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
+  end;
 end;
 
 function InitializeUninstall(): Boolean;
 begin
-  StopDroidWindow();
-  Result := True;
+  Result := StopDroidWindow();
+  if not Result then
+    SuppressibleMsgBox(CustomMessage('StillRunning'), mbError, MB_OK, IDOK); // /SUPPRESSMSGBOXES のときは出さずに進む
 end;

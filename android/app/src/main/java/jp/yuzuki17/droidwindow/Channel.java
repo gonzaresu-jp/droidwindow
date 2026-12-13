@@ -14,6 +14,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -26,6 +30,8 @@ import javax.crypto.spec.SecretKeySpec;
  * 両方の乱数と見出しに HMAC をかけるので、やりとりを一度見られても使い回せない。
  * 合言葉はここで作ってこのアプリの中だけに持ち、PC には adb（shell だけが呼べる InfoReceiver）で渡す。
  * INTERNET 権限は使わない（adb の中を通る）。
+ * 0.9.16 から、PC ごとに入口の名前を変える（同じ名前だと、あとからつないだ PC は入口を作れず、1 台にしか届かなかった）。
+ * PC が CHANNEL で名前を伝え、ここで覚えておき、送るときは覚えている PC のそれぞれへ送る。古い PC は共通の名前（SOCKET）を使う。
  */
 final class Channel {
     static final String SOCKET = "scrcpyhelper_pc";
@@ -46,17 +52,117 @@ final class Channel {
         return t;
     }
 
-    /** head（1 行）と body を送る。PC が受け取って OK を返したら true。PC につながっていないときなどは false */
-    static boolean send(Context c, String head, Body body) {
-        return "OK".equals(request(c, head, body));
+    /** 覚えている PC 1 台分 */
+    static final class Pc {
+        final String sock; final boolean notify, ntfid; final long seen;
+        Pc(String sock, boolean notify, boolean ntfid, long seen) { this.sock = sock; this.notify = notify; this.ntfid = ntfid; this.seen = seen; }
+        String encode() { return sock + "|" + notify + "|" + ntfid + "|" + seen; }
     }
 
-    /** head と body を送り、PC の返事（1 行）を返す。つながっていない・確かめ合えないときは null */
+    /**
+     * しばらく登録し直してこない PC は忘れる。PC のトレイはつながっている間 5 分ごとに登録し直す（TrayStatus.Link）ので、
+     * 15 分来なければ、その PC は切れている・スリープ・終了したとみなす（切れた PC へ送って待たされたり、通知を出し続けたりしないように）
+     */
+    private static final long FORGET_MS = 15L * 60 * 1000;
+
+    /** 覚えている PC のうち、忘れていないもの */
+    static synchronized List<Pc> pcs(Context c) {
+        SharedPreferences p = Restorer.prefs(c);
+        List<Pc> list = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        if (!p.contains("pcs")) {
+            // 0.9.15 までは 1 台分（共通の名前）だけ覚えていた
+            if (p.contains("notify")) list.add(new Pc(SOCKET, p.getBoolean("notify", false), p.getBoolean("ntfid", false), now));
+            return list;
+        }
+        for (String e : p.getStringSet("pcs", new HashSet<>())) {
+            String[] f = e.split("\\|");
+            if (f.length != 4) continue;
+            try {
+                Pc pc = new Pc(f[0], Boolean.parseBoolean(f[1]), Boolean.parseBoolean(f[2]), Long.parseLong(f[3]));
+                if (now - pc.seen <= FORGET_MS && pc.seen <= now + 60000) list.add(pc);
+            } catch (NumberFormatException ignored) { }
+        }
+        return list;
+    }
+
+    /** どれかの PC が通知を受け取るか（通知を読むサービスが、送る必要があるかを見る） */
+    static boolean anyNotify(Context c) {
+        for (Pc pc : pcs(c)) if (pc.notify) return true;
+        return false;
+    }
+
+    /** 通知の番号を受け取れる PC があるか */
+    static boolean anyNoticeId(Context c) {
+        for (Pc pc : pcs(c)) if (pc.notify && pc.ntfid) return true;
+        return false;
+    }
+
+    /** PC の CHANNEL から: その PC の入口の名前と設定を覚える。名前が無ければ（古い PC）共通の名前 */
+    /** dropLegacy: この PC が更新前に共通の名前を使っていた（PC が自分の接続にその入口を見つけた）。共通の名前の登録を消す */
+    static synchronized void register(Context c, String sock, boolean notify, boolean ntfid, boolean dropLegacy) {
+        if (sock == null || !sock.matches("[a-z0-9_]{1,64}")) sock = SOCKET;
+        Set<String> out = new HashSet<>();
+        out.add(new Pc(sock, notify, ntfid, System.currentTimeMillis()).encode());
+        for (Pc pc : pcs(c)) {
+            if (pc.sock.equals(sock)) continue;
+            // 更新前の同じ PC が共通の名前で登録していたら消す（同じ PC へ二重に送らないため。ほかの古い PC の登録は残す）
+            if (pc.sock.equals(SOCKET) && !sock.equals(SOCKET) && dropLegacy) continue;
+            out.add(pc.encode());
+        }
+        Restorer.prefs(c).edit().putStringSet("pcs", out).apply();
+    }
+
+    /** PC のトレイが終わるとき（BYE）: その PC を忘れる（通知を出し続けたり、待たされたりしないように） */
+    static synchronized void forget(Context c, String sock) {
+        if (sock == null) return;
+        Set<String> out = new HashSet<>();
+        for (Pc pc : pcs(c)) if (!pc.sock.equals(sock)) out.add(pc.encode());
+        Restorer.prefs(c).edit().putStringSet("pcs", out).apply();
+    }
+
+    /** 全部の PC へ同時に送る（1 台が応答しなくても、ほかの PC が待たされないように）。返事を PC の順に返す */
+    private static List<String> requestAll(Context c, List<Pc> to, java.util.function.Function<Pc, String> head, Body body) {
+        List<String> replies = new ArrayList<>();
+        if (to.isEmpty()) return replies;
+        if (to.size() == 1) { replies.add(requestTo(c, to.get(0).sock, head.apply(to.get(0)), body)); return replies; }
+        String[] r = new String[to.size()];
+        List<Thread> threads = new ArrayList<>();
+        for (int i = 0; i < to.size(); i++) {
+            final int k = i;
+            Thread t = new Thread(() -> r[k] = requestTo(c, to.get(k).sock, head.apply(to.get(k)), body), "channel-send");
+            t.start();
+            threads.add(t);
+        }
+        for (Thread t : threads) { try { t.join(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } }
+        for (String x : r) replies.add(x);
+        return replies;
+    }
+
+    /** head（1 行）と body を、覚えている PC のそれぞれへ送る。どれかが受け取って OK を返したら true */
+    static boolean send(Context c, String head, Body body) {
+        return requestAll(c, pcs(c), pc -> head, body).contains("OK");
+    }
+
+    /** 通知を、受け取る設定の PC のそれぞれへ送る。id: 通知の番号（受け取れる PC にだけ付ける。null なら付けない） */
+    static boolean sendNotice(Context c, String line, Integer id) {
+        List<Pc> to = new ArrayList<>();
+        for (Pc pc : pcs(c)) if (pc.notify) to.add(pc);
+        return requestAll(c, to, pc -> pc.ntfid && id != null ? line + " " + id : line, null).contains("OK");
+    }
+
+    /** head と body を、覚えている PC へ送り、最初に返ってきた返事（1 行）を返す。どこにもつながらないときは null */
     static String request(Context c, String head, Body body) {
+        for (String r : requestAll(c, pcs(c), pc -> head, body)) if (r != null) return r;
+        return null;
+    }
+
+    private static String requestTo(Context c, String sock, String head, Body body) {
         byte[] token = unhex(token(c));
         try (LocalSocket s = new LocalSocket()) {
-            s.connect(new LocalSocketAddress(SOCKET)); // 抽象名前空間
-            s.setSoTimeout(15000);
+            s.connect(new LocalSocketAddress(sock)); // 抽象名前空間
+            // 確かめ合うまでは短く待つ（スリープした PC へは adb の中で止まることがある）。本文を送ったあとの返事は長めに待つ
+            s.setSoTimeout(5000);
             InputStream in = s.getInputStream();
             OutputStream out = new BufferedOutputStream(s.getOutputStream(), 1 << 16);
             byte[] n = new byte[16];
@@ -73,6 +179,7 @@ final class Channel {
             line(out, mac(token, "phone:" + nonce + ":" + head));
             if (body != null) body.write(out);
             out.flush();
+            s.setSoTimeout(15000);
             return readLine(in);
         } catch (IOException | GeneralSecurityException e) {
             return null;

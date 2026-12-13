@@ -6,8 +6,8 @@ namespace ScrcpyLauncher;
 
 /// スクリーンショットと録画。
 ///  - スクリーンショット: scrcpy のウィンドウが前面のとき Ctrl+Shift+S（KeyHook が呼ぶ）。表示部分をそのまま PNG にして
-///    「ピクチャ\scrcpy-launcher」に保存し、PC のクリップボードにも入れる
-///  - 録画: トレイの「録画して開く」。scrcpy の --record で「ビデオ\scrcpy-launcher」に MP4 を書く（ウィンドウを閉じると保存される）
+///    「ピクチャ\DroidWindow」に保存し、PC のクリップボードにも入れる
+///  - 録画: トレイの「録画して開く」。scrcpy の --record で「ビデオ\DroidWindow」に MP4 を書く（ウィンドウを閉じると保存される）
 internal static unsafe partial class Capture
 {
     const uint SRCCOPY = 0x00CC0020, CAPTUREBLT = 0x40000000, DIB_RGB_COLORS = 0;
@@ -37,7 +37,7 @@ internal static unsafe partial class Capture
     static readonly object _gate = new();
 
     static string Folder(Environment.SpecialFolder root) =>
-        Path.Combine(Environment.GetFolderPath(root), "scrcpy-launcher");
+        Path.Combine(Environment.GetFolderPath(root), "DroidWindow");
 
     /// 「アプリ名-日時」のファイル名。アプリ名は題名（スマホのアプリのラベル）なので、
     /// ファイル名に使えない文字・書式制御文字（表示の偽装に使える）・カンマ（explorer の /select, の区切り）を除き、長さも切る。

@@ -17,6 +17,7 @@ internal static unsafe partial class Picker
     static List<PinnedApp> _all = new();     // スマホのアプリ
     static List<PinnedApp> _shown = new();   // 左に表示中（検索・選択済みを除く）
     static List<PinnedApp> _pinned = new();  // 右（PC で開くアプリ、並び順どおり）
+    static string _phone = "";               // _pinned がどのスマホの一覧か（開いている間に使うスマホを変えたら、保存しない）
     static string? _loadError;
     internal static readonly object SyncLock = new(); // 続けて保存したときに、ショートカットの作り直しが重ならないように
 
@@ -42,7 +43,9 @@ internal static unsafe partial class Picker
         Child(_hwnd, "BUTTON", L.T("元に戻す", "Revert", "还原"), WS_TABSTOP, 528, 600, 96, 36, ID_CANCEL);
         EnableWindow(_ok, false);
 
-        _pinned = Config.Load().PinnedApps.ToList();
+        var cfg0 = Config.Load();
+        _phone = cfg0.CurrentPhone;
+        _pinned = cfg0.PinnedApps.ToList();
         FillPinned();
         Load();
         return _hwnd;
@@ -73,7 +76,7 @@ internal static unsafe partial class Picker
     static List<PinnedApp> LoadApps(Config cfg, out string? error)
     {
         error = null;
-        var serial = Connector.Resolve(cfg);
+        var serial = Connector.Resolve(cfg, useFallback: cfg.AutoConnectWifi, discover: cfg.AutoConnectWifi); // 画面を見ただけではつなぎに行かない（自動でつなぐ設定がオフのとき）
         if (serial == null) { error = L.T("スマホが見つかりません。USB で繋ぐか、ワイヤレスデバッグをオンにしてから、このタブを開き直してください。", "Phone not found. Connect it by USB or turn on Wireless debugging, then open this tab again.", "找不到手机。请用 USB 连接或开启无线调试后重新打开此标签页。"); return new(); }
         var (_, o) = Tools.Run(Tools.Scrcpy(cfg), ["-s", serial, "--list-apps"], 60000);
         var apps = ParseAppList(o)
@@ -153,6 +156,12 @@ internal static unsafe partial class Picker
     static void Save()
     {
         var cfg = Config.Load();
+        if (cfg.CurrentPhone != _phone)
+        {
+            // 開いている間に使うスマホを変えた。前のスマホの一覧を新しいスマホに書かない
+            SetWindowTextW(_status, L.T("使うスマホが変わったので保存しませんでした。「元に戻す」で今のスマホの一覧を読み直してください。", "The phone in use changed, so nothing was saved. Press “Revert” to load this phone’s list.", "使用的手机已更改，因此未保存。请点击“还原”重新读取当前手机的列表。"));
+            return;
+        }
         var before = cfg.PinnedApps.ToList();
         // 画面の形・ウィンドウの位置は、この画面を開いている間にトレイが書き換えていることがあるので、今のファイルの値を引き継ぐ
         foreach (var p in _pinned)
@@ -176,7 +185,9 @@ internal static unsafe partial class Picker
     /// 保存していない変更を捨てて、今の設定に戻す
     static void Revert()
     {
-        _pinned = Config.Load().PinnedApps.ToList();
+        var cfg1 = Config.Load();
+        _phone = cfg1.CurrentPhone;
+        _pinned = cfg1.PinnedApps.ToList();
         FillPinned();
         if (_all.Count > 0) Refill();
     }

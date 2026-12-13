@@ -6,13 +6,12 @@
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- 信頼する Wi-Fi の判定に、ネットワークの範囲とルーターを読む（Wi-Fi 名は読まない。名前には位置情報の権限が要るため） -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- 接続中の Wi-Fi 名（SSID）を読むため（Android の仕様で位置情報の権限が要る）。信頼する Wi-Fi の判定にだけ使う -->
-    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- PC で使用中だけ画面を起こしておく（KeepAwakeService） -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Android 13 以降: 使用中の常駐の通知を出す（PC の「権限を付与」で付与する） -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
@@ -84,6 +83,8 @@
                 <action android:name="jp.yuzuki17.droidwindow.CHANNEL" />
                 <action android:name="jp.yuzuki17.droidwindow.OPEN_NOTICE" />
                 <action android:name="jp.yuzuki17.droidwindow.PING" />
+                <action android:name="jp.yuzuki17.droidwindow.TRUST" />
+                <action android:name="jp.yuzuki17.droidwindow.BYE" />
             </intent-filter>
         </receiver>
         <!-- 共有メニューの「PC にコピー」（画像を PC のクリップボードへ）。画面は出さない -->

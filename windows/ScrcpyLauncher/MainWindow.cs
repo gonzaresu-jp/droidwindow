@@ -15,12 +15,12 @@ internal static unsafe partial class MainWindow
     public const int ContentWidth = 640, ContentHeight = 680;
     /// 左の帯（ロゴとタブ）の幅と、ロゴの部分の高さ
     const int NavWidth = 200, HeaderHeight = 72, ContentX = NavWidth + 4, ContentY = 0;
-    const int ID_NAV = 100, ID_MIRROR = 101, ID_PICK = 102, ID_APP = 200, MaxAppButtons = 12;
+    const int ID_NAV = 100, ID_MIRROR = 101, ID_PICK = 102, ID_PHONE = 103, ID_APP = 200, MaxAppButtons = 12;
     const int IDOK = 1, IDCANCEL = 2;
-    const uint WM_STATUS = WM_APP + 10, WM_ACTIVATE = 0x0006, LB_SETCURSEL = 0x186, LB_GETCURSEL = 0x188;
+    const uint WM_STATUS = WM_APP + 10, WM_PHONECHANGED = WM_APP + 11, WM_ACTIVATE = 0x0006, LB_SETCURSEL = 0x186, LB_GETCURSEL = 0x188;
     const int SW_RESTORE = 9;
 
-    static nint _hwnd, _nav, _home, _conn, _appsLabel, _mirror, _pick;
+    static nint _hwnd, _nav, _home, _conn, _appsLabel, _mirror, _pick, _phone;
     static readonly nint[] _panels = new nint[4];
     static readonly List<nint> _appButtons = new();
     static List<PinnedApp> _apps = new();
@@ -207,8 +207,10 @@ internal static unsafe partial class MainWindow
         _home = Panel(_hwnd, "ScrcpyLauncherHome", ContentX, ContentY, ContentWidth, ContentHeight);
         // 接続状態のカード（左に緑・赤の点）
         Theme.Card(_home, 16, 16, 608, 56);
-        Theme.Dot(_home, 34, 38, 12, () => TrayStatus.Connected ? Theme.Green : TrayStatus.Current == TrayStatus.State.Checking ? Theme.BorderStrong : Theme.Danger);
-        _conn = Theme.Title(Child(_home, "STATIC", "", 0x200 /* SS_ENDELLIPSIS */, 58, 31, 550, 26, 0));
+        Theme.Dot(_home, 34, 38, 12, () => TrayStatus.Connected ? Theme.Green : TrayStatus.Current is TrayStatus.State.Checking or TrayStatus.State.Reconnecting ? Theme.BorderStrong : Theme.Danger);
+        // 右に「スマホ…」（使うスマホを選ぶ・切る・つなぐ・新しいスマホをつなぐ・一覧から外す）
+        _conn = Theme.Title(Child(_home, "STATIC", "", 0x200 /* SS_ENDELLIPSIS */, 58, 31, 380, 26, 0));
+        _phone = Child(_home, "BUTTON", L.T("スマホ…", "Phones…", "手机…"), WS_TABSTOP, 448, 26, 164, 36, ID_PHONE);
         _appsLabel = Theme.Title(Child(_home, "STATIC", L.T("PC で開くアプリ", "Apps to open on the PC", "在电脑上打开的应用"), 0, 16, 92, 608, 26, 0));
         _mirror = Child(_home, "BUTTON", L.T("スマホの画面をそのまま表示", "Mirror the phone screen", "镜像手机屏幕"), WS_TABSTOP | BS_DEFPUSHBUTTON, 16, 290, 300, 36, ID_MIRROR);
         _pick = Child(_home, "BUTTON", L.T("アプリを選ぶ…", "Choose apps…", "选择应用…"), WS_TABSTOP, 324, 290, 160, 36, ID_PICK);
@@ -244,7 +246,10 @@ internal static unsafe partial class MainWindow
     static void UpdateConnection()
     {
         if (_conn == 0) return;
-        SetWindowTextW(_conn, TrayStatus.Text);
+        var cfg = Config.Load();
+        // 使うスマホを選んでいれば、その名前も出す
+        var name = cfg.CurrentPhone != "" && cfg.Phones.TryGetValue(cfg.CurrentPhone, out var p) ? p.Name : null;
+        SetWindowTextW(_conn, name != null ? $"{TrayStatus.Text} · {name}" : TrayStatus.Text);
         Theme.InvalidateRect(_home, 0, 0); // 点の色
     }
 
@@ -258,6 +263,17 @@ internal static unsafe partial class MainWindow
 
     /// 「アプリを選ぶ」で保存したとき
     public static void PinnedChanged() => FillApps();
+
+    /// ほかのスレッドから: 使うスマホ・切ったスマホが変わった（画面のスレッドで PhoneChanged を呼ぶ）
+    public static void PostPhoneChanged() { var h = _hwnd; if (h != 0) PostMessageW(h, WM_PHONECHANGED, 0, 0); }
+
+    /// 使うスマホを変えたとき（アプリの一覧と、スマホの状態が変わる）
+    public static void PhoneChanged()
+    {
+        if (_hwnd == 0) return;
+        FillApps();
+        StatusChanged();
+    }
 
     /// アプリ（package が null ならスマホの画面そのまま）を開く。トレイのプロセスならトレイが開き、
     /// コマンドから開いた画面なら、ショートカットと同じく別のプロセスに任せる（この画面を閉じても開いたままにするため）
@@ -284,10 +300,11 @@ internal static unsafe partial class MainWindow
                 int id = (int)(w & 0xFFFF);
                 if (id == ID_MIRROR) Launch(null);
                 else if (id == ID_PICK) Select(Tab.Apps);
+                else if (id == ID_PHONE) Tray.ChoosePhone(_hwnd);
                 else if (id >= ID_APP && id - ID_APP < _apps.Count) Launch(_apps[id - ID_APP].Package);
                 return 0;
             case WM_DESTROY:
-                _home = _conn = _appsLabel = _mirror = _pick = 0;
+                _home = _conn = _appsLabel = _mirror = _pick = _phone = 0;
                 _appButtons.Clear();
                 return 0;
         }
@@ -311,6 +328,9 @@ internal static unsafe partial class MainWindow
                 // Enter（既定のボタン）は、表示中のタブに渡す（設定・アプリを選ぶの「保存」）。
                 // Esc では閉じない（設定やアプリの選択を保存しないまま、確かめずに消えてしまうため）。閉じるのは右上の ×
                 else if (id == IDOK && _panels[(int)_tab] != 0) SendMessageW(_panels[(int)_tab], WM_COMMAND, w, l);
+                return 0;
+            case WM_PHONECHANGED:
+                PhoneChanged();
                 return 0;
             case WM_STATUS:
                 StatusChanged();
