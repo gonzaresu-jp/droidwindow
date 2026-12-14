@@ -30,15 +30,37 @@ internal static partial class Diag
         foreach (var l in lines) Note("  " + l);
     }
 
+    /// scrcpy の出力から、利用者やスマホが分かるものを除く: 録画先の行（ファイル名がアプリ名）を落とし、
+    /// 開いていたスマホのシリアルとアプリのパッケージ名を置き換える。残りは Mask でも伏せる
+    public static IEnumerable<string> Scrub(IEnumerable<string> lines, string serial, string? package) =>
+        lines.Where(l => !l.Contains("Recording", StringComparison.OrdinalIgnoreCase) && !l.Contains("--record"))
+             .Select(l =>
+             {
+                 if (serial.Length > 0) l = l.Replace(serial, "<serial>");
+                 if (!string.IsNullOrEmpty(package)) l = l.Replace(package, "<app>");
+                 return l;
+             });
+
     public const string IssueUrl = "https://github.com/gonzaresu-jp/droidwindow/issues/new?template=bug_report.md";
 
-    /// 設定やトレイのメニューから。時間がかかる（adb を何度か呼ぶ）ので、画面のスレッドでは呼ばない
-    public static void CopyAndOpenIssue()
+    static int _running;
+
+    /// ホームやトレイのメニューから。時間がかかる（adb を何度か呼ぶ）ので、画面のスレッドでは呼ばない。
+    /// owner: クリップボードの持ち主にする窓（呼んだ側の窓。0 なら常駐の窓を探す）。持ち主が無いと SetClipboardData が失敗する。
+    /// 2 か所から同時に押されても、1 つだけ動かす
+    public static void CopyAndOpenIssue(nint owner)
+    {
+        if (Interlocked.Exchange(ref _running, 1) == 1) return;
+        try { CopyAndOpen(owner); }
+        finally { Volatile.Write(ref _running, 0); }
+    }
+
+    static void CopyAndOpen(nint owner)
     {
         string report;
         try { report = Report(); }
-        catch (Exception e) { report = "DroidWindow diagnostics failed: " + e.Message; }
-        if (!SetClipboardText(report))
+        catch (Exception e) { report = Mask("DroidWindow diagnostics failed: " + e.Message); }
+        if (!SetClipboardText(report, owner))
         {
             Tools.Error(L.T("診断情報をクリップボードに入れられませんでした。もう一度試してください。", "Couldn’t copy the diagnostic information to the clipboard. Please try again.", "无法将诊断信息复制到剪贴板。请再试一次。"));
             return;
@@ -91,7 +113,8 @@ internal static partial class Diag
         sb.AppendLine().AppendLine("#### Settings");
         sb.AppendLine($"- pinned apps: {cfg.PinnedApps.Count}, auto-connect Wi-Fi: {cfg.AutoConnectWifi}, auto-reconnect: {cfg.AutoReconnect}, notifications: {cfg.ForwardNotifications}");
         sb.AppendLine($"- keep phone screen off: {cfg.KeepPhoneScreenOff}, screen-off timeout: {cfg.ScreenOffTimeoutSeconds}s, nav bar: {cfg.ShowNavigationBar}, remember window: {cfg.RememberWindow}, keyboard: {(cfg.Keyboard == "" ? "default" : cfg.Keyboard)}");
-        sb.AppendLine($"- extra scrcpy args: {(cfg.ScrcpyArgs.Count + cfg.AppArgs.Count == 0 ? "none" : string.Join(' ', cfg.ScrcpyArgs.Concat(cfg.AppArgs)))}, fallback hosts: {cfg.FallbackHosts.Count}");
+        // 追加の引数は値（シリアル・パス・アドレス）を含むことがあるので、オプションの名前だけ出す
+        sb.AppendLine($"- extra scrcpy args: {ArgNames(cfg.ScrcpyArgs)} / for apps: {ArgNames(cfg.AppArgs)}, fallback hosts: {cfg.FallbackHosts.Count}");
 
         sb.AppendLine().AppendLine("#### Recent events");
         string[] events;
@@ -104,6 +127,12 @@ internal static partial class Diag
             sb.AppendLine("```");
         }
         return Mask(sb.ToString());
+    }
+
+    static string ArgNames(List<string> args)
+    {
+        var names = args.Where(a => a.StartsWith('-')).Select(a => a.Split('=', 2)[0]).ToList();
+        return args.Count == 0 ? "none" : $"{args.Count} ({(names.Count == 0 ? "-" : string.Join(' ', names))})";
     }
 
     static string Fmt(bool? b) => b switch { true => "on", false => "off", null => "unknown" };
@@ -137,22 +166,34 @@ internal static partial class Diag
     /// シリアル番号は最初の 2 文字だけ残す（Wi-Fi の名前は IP:ポート や mDNS の名前なので、Mask でも伏せる）
     static string MaskSerial(string s)
     {
-        if (IPv4().IsMatch(s) || s.Contains("_adb-tls-connect")) return "wifi-device";
+        if (s.Contains(':') || s.Contains("_adb-tls-connect") || IPv4().IsMatch(s)) return "wifi-device"; // IPv4・IPv6・mDNS
         return s.Length <= 2 ? "**" : s[..2] + new string('*', Math.Min(6, s.Length - 2));
     }
 
-    /// 貼る前の念のため: IPv4 は最後の数字だけ残す、adb-<シリアル>-xxx の mDNS 名、ユーザーのフォルダー名を伏せる
+    /// 貼る前の念のため: IPv4 は最後の数字だけ残す、IPv6・adb-<シリアル>-xxx の mDNS 名・Tailscale などの名前、
+    /// ユーザーのフォルダー（パス）とユーザー名を伏せる
     public static string Mask(string text)
     {
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (profile.Length > 3) text = text.Replace(profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
         text = IPv4().Replace(text, m => "x.x.x." + m.Groups[4].Value);
+        text = IPv6().Replace(text, "<ipv6>");
         text = MdnsName().Replace(text, "adb-***");
+        text = HostName().Replace(text, "<host>");
         var user = Environment.UserName;
-        if (user.Length > 1) text = text.Replace(user, "<user>", StringComparison.OrdinalIgnoreCase);
+        // 短い名前は、ほかの言葉の一部まで置き換えて報告を壊すので、3 文字以上を単語として置き換える
+        if (user.Length >= 3) text = Regex.Replace(text, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(user)}(?![\p{{L}}\p{{N}}])", "<user>", RegexOptions.IgnoreCase);
         return text;
     }
 
     [GeneratedRegex(@"\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b")]
     private static partial Regex IPv4();
+    /// 3 つ以上の「:」で区切った 16 進（時刻の 12:30:45 には当たらない）か、「::」を含むもの
+    [GeneratedRegex(@"\[?(?:(?:[0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f]{1,4}|[0-9A-Fa-f:]*::[0-9A-Fa-f:]*[0-9A-Fa-f]+)(?:%[\w.]+)?\]?")]
+    private static partial Regex IPv6();
+    /// Tailscale・ローカルの名前（Windows の版などの普通の文には当たらないよう、よく使う最後の部分だけ）
+    [GeneratedRegex(@"\b[\w-]+(?:\.[\w-]+)*\.(?:ts\.net|local|lan|home\.arpa)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex HostName();
     [GeneratedRegex(@"adb-[A-Za-z0-9]+-[A-Za-z0-9]+")]
     private static partial Regex MdnsName();
 
@@ -166,9 +207,9 @@ internal static partial class Diag
     [LibraryImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GlobalUnlock(nint h);
     [LibraryImport("kernel32.dll")] private static partial nint GlobalFree(nint h);
 
-    static unsafe bool SetClipboardText(string text)
+    static unsafe bool SetClipboardText(string text, nint owner)
     {
-        var owner = Win32.FindWindowW("ScrcpyLauncherTray", null);
+        if (owner == 0) owner = Win32.FindWindowW("ScrcpyLauncherTray", null);
         var bytes = (text.Length + 1) * 2;
         for (int i = 0; i < 10; i++)
         {

@@ -66,11 +66,12 @@ internal static unsafe partial class Capture
             var path = Path.Combine(dir, FileName(Win32.GetText(hwnd), "png"));
             File.WriteAllBytes(path, png);
             var copied = ClipboardImage.Write(dib, png);
+            Diag.Note("screenshot saved"); // 保存場所（アプリの名前・フォルダー）は残さない
             Tray.Balloon(L.T("スクリーンショットを保存しました", "Screenshot saved", "截图已保存"),
                 L.T($"{path}\n{(copied ? "クリップボードにも入れました。" : "クリップボードには入れられませんでした。")}ここをクリックするとフォルダーを開きます。",
                     $"{path}\n{(copied ? "Also copied to the clipboard. " : "Couldn’t copy it to the clipboard. ")}Click here to open the folder.",
                     $"{path}\n{(copied ? "也已复制到剪贴板。" : "无法复制到剪贴板。")}点击此处打开文件夹。"),
-                () => ShowInFolder(path));
+                () => ShowInFolder(path), diag: false);
         }
         catch (Exception e) { Tools.Error(L.T("スクリーンショットを撮れませんでした。\n", "Couldn’t take a screenshot.\n", "无法截图。\n") + e.Message); }
         finally { Monitor.Exit(_gate); }

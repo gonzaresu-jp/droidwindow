@@ -441,7 +441,7 @@ internal static unsafe class Tray
             case >= ID_RESUME and < ID_RESUME + MaxPhones when cmd - ID_RESUME < _menuPhones.Count: PhoneAction(_menuPhones[cmd - ID_RESUME].Hw, _menuPhones[cmd - ID_RESUME].Name, ID_RESUME); break;
             case >= ID_FORGET and < ID_FORGET + MaxPhones when cmd - ID_FORGET < _menuPhones.Count: PhoneAction(_menuPhones[cmd - ID_FORGET].Hw, _menuPhones[cmd - ID_FORGET].Name, ID_FORGET); break;
             case ID_MIRROR: Background(null); break;
-            case ID_REPORT: ThreadPool.QueueUserWorkItem(_ => Diag.CopyAndOpenIssue()); break;
+            case ID_REPORT: { var owner = _hwnd; ThreadPool.QueueUserWorkItem(_ => Diag.CopyAndOpenIssue(owner)); break; }
             case ID_RECORD_MIRROR: Background(null, true); break;
             case >= ID_RECORD when cmd - ID_RECORD < _menuApps.Count: Background(_menuApps[cmd - ID_RECORD].Package, true); break;
             case ID_PICK: MainWindow.Open(MainWindow.Tab.Apps); break;

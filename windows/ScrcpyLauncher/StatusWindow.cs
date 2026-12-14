@@ -12,7 +12,7 @@ internal static unsafe class StatusWindow
     const uint WM_DONE = WM_APP + 3, WM_REPORTED = WM_APP + 4, ES_MULTILINE = 0x4, ES_READONLY = 0x800, ES_AUTOVSCROLL = 0x40;
 
     static nint _hwnd, _text, _install, _grant, _refresh, _report;
-    static bool _registered, _busy;
+    static bool _registered, _busy, _reporting;
     static string _result = "";
 
     /// メイン画面の「ホーム」の下半分（ヘルパーの状態）を parent の中に作る。作ったらすぐ調べる
@@ -129,12 +129,14 @@ internal static unsafe class StatusWindow
         switch (msg)
         {
             case WM_REPORTED:
+                _reporting = false;
                 if (!_busy) EnableWindow(_report, true);
                 return 0;
             case WM_DONE:
                 _busy = false;
                 SetWindowTextW(_text, _result.Replace("\n", "\r\n").Replace("\r\r\n", "\r\n"));
-                foreach (var b in new[] { _refresh, _install, _grant, _report }) EnableWindow(b, true);
+                foreach (var b in new[] { _refresh, _install, _grant }) EnableWindow(b, true);
+                if (!_reporting) EnableWindow(_report, true); // 報告を作っている間は押せないまま
                 return 0;
             case WM_COMMAND:
                 switch ((int)(w & 0xFFFF))
@@ -148,15 +150,16 @@ internal static unsafe class StatusWindow
                     case ID_PAIR: PairWindow.Open(); break;
                     case ID_REPORT:
                         // adb を何度か呼ぶので画面のスレッドでは作らない。作っている間はボタンを押せなくする
+                        _reporting = true;
                         EnableWindow(_report, false);
                         var hwnd = _hwnd;
-                        ThreadPool.QueueUserWorkItem(_ => { Diag.CopyAndOpenIssue(); PostMessageW(hwnd, WM_REPORTED, 0, 0); });
+                        ThreadPool.QueueUserWorkItem(_ => { Diag.CopyAndOpenIssue(hwnd); PostMessageW(hwnd, WM_REPORTED, 0, 0); });
                         break;
                 }
                 return 0;
             case WM_DESTROY:
                 _hwnd = 0;
-                _busy = false;
+                _busy = _reporting = false;
                 return 0;
         }
         return DefWindowProcW(h, msg, w, l);
