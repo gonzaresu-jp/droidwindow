@@ -1,0 +1,194 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace ScrcpyLauncher;
+
+/// 不具合の報告を楽にする。
+///  - Note: 最近のできごと（エラーの表示、scrcpy が失敗した・切れたときの出力の終わり、接続の変化）をメモリーに少しだけ残す（ファイルには書かない）
+///  - Report: 版・Windows・スマホ・ヘルパー・設定・最近のできごとを、GitHub に貼れる Markdown にまとめる。
+///    IP アドレス・シリアル番号・ユーザー名は伏せ、選んだアプリの名前は入れない（数だけ）
+///  - CopyAndOpenIssue: まとめたものをクリップボードに入れ、案内してから GitHub の報告画面を開く。自動では何も送らない
+internal static partial class Diag
+{
+    const int MaxEvents = 80;
+    static readonly Queue<string> _events = new();
+
+    public static void Note(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return;
+        var line = $"{DateTime.Now:MM-dd HH:mm:ss} {text.Trim()}";
+        lock (_events) { _events.Enqueue(line); while (_events.Count > MaxEvents) _events.Dequeue(); }
+    }
+
+    /// scrcpy の出力の終わり（Session が持っている数行）を残す
+    public static void NoteLines(string title, IEnumerable<string>? lines)
+    {
+        Note(title);
+        if (lines == null) return;
+        foreach (var l in lines) Note("  " + l);
+    }
+
+    public const string IssueUrl = "https://github.com/gonzaresu-jp/droidwindow/issues/new?template=bug_report.md";
+
+    /// 設定やトレイのメニューから。時間がかかる（adb を何度か呼ぶ）ので、画面のスレッドでは呼ばない
+    public static void CopyAndOpenIssue()
+    {
+        string report;
+        try { report = Report(); }
+        catch (Exception e) { report = "DroidWindow diagnostics failed: " + e.Message; }
+        if (!SetClipboardText(report))
+        {
+            Tools.Error(L.T("診断情報をクリップボードに入れられませんでした。もう一度試してください。", "Couldn’t copy the diagnostic information to the clipboard. Please try again.", "无法将诊断信息复制到剪贴板。请再试一次。"));
+            return;
+        }
+        const uint MB_YESNO = 0x4, MB_ICONINFORMATION = 0x40, MB_SETFOREGROUND = 0x10000, MB_TOPMOST = 0x40000, IDYES = 6;
+        var r = Tools.Box(L.T(
+            "診断情報（版・スマホの機種と Android の版・接続の状態・最近のエラーなど）をクリップボードにコピーしました。\nIP アドレス・シリアル番号・ユーザー名は伏せてあり、自動で送ることはありません。\n\nGitHub の不具合の報告画面を開きますか？\n「診断情報」の欄に貼り付けて（Ctrl+V）、何が起きたかを書いてください。\n（GitHub のアカウントが必要です。書いた内容は公開されるので、貼る前に中身を確かめてください）",
+            "Copied diagnostic information (versions, phone model and Android version, connection state, recent errors and so on) to the clipboard.\nIP addresses, serial numbers and your user name are masked, and nothing is sent automatically.\n\nOpen the bug report page on GitHub?\nPaste it (Ctrl+V) into the “Diagnostics” section and describe what happened.\n(A GitHub account is required. What you post is public, so check the contents before pasting.)",
+            "已将诊断信息（版本、手机型号与 Android 版本、连接状态、最近的错误等）复制到剪贴板。\nIP 地址、序列号和用户名已隐去，不会自动发送任何信息。\n\n要打开 GitHub 的问题报告页面吗？\n请将其粘贴（Ctrl+V）到“诊断信息”一栏，并描述发生了什么。\n（需要 GitHub 账户。发布的内容是公开的，粘贴前请先确认内容）"),
+            MB_YESNO | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST);
+        if (r != IDYES) return;
+        try { Process.Start(new ProcessStartInfo(IssueUrl) { UseShellExecute = true })?.Dispose(); }
+        catch (Exception e) { Tools.Error(e.Message); }
+    }
+
+    public static string Report()
+    {
+        var cfg = Config.Load();
+        var sb = new StringBuilder();
+        sb.AppendLine("### DroidWindow diagnostics");
+        sb.AppendLine();
+        var lic = License.Cached();
+        sb.AppendLine($"- DroidWindow: {Helper.BundledVersion} ({(Shortcut.Packaged ? "Microsoft Store" : "installer / build")}{(lic.Kind == License.Kind.Full ? "" : ", " + lic.Kind.ToString().ToLowerInvariant())})");
+        sb.AppendLine($"- Windows: {WindowsVersion()} ({RuntimeInformation.OSArchitecture})");
+        sb.AppendLine($"- Language: {L.Current}{(cfg.Language == "" ? " (auto)" : "")}");
+        sb.AppendLine($"- scrcpy: {(string.IsNullOrWhiteSpace(cfg.ScrcpyDir) ? "bundled" : "custom folder")}, {FirstLine(Tools.Run(Tools.Scrcpy(cfg), ["--version"], 5000).output)}");
+        sb.AppendLine($"- adb: {AdbVersion(Tools.Run(Tools.Adb(cfg), ["version"], 5000).output)}");
+        sb.AppendLine(Tray.InTray ? $"- Tray status: {TrayStatus.Current}" : "- Tray status: (run from the command line)");
+
+        sb.AppendLine().AppendLine("#### Phones");
+        var devs = Connector.Online(cfg);
+        if (devs.Count == 0) sb.AppendLine("- (none online)");
+        foreach (var d in devs)
+        {
+            var info = Tools.Run(Tools.Adb(cfg), ["-s", d.Serial, "shell",
+                "echo $(getprop ro.product.manufacturer)'|'$(getprop ro.product.model)'|'$(getprop ro.build.version.release)'|'$(getprop ro.build.version.sdk)"], 8000).output.Trim().Split('|');
+            var desc = info.Length == 4 ? $"{info[0]} {info[1]}, Android {info[2]} (API {info[3]})" : "(could not read)";
+            sb.AppendLine($"- {desc}, {(d.Tcp ? "Wi-Fi" : "USB")}, {MaskSerial(d.Serial)}{(Phones.IsPaused(cfg, d.Serial) ? ", paused" : "")}");
+            try
+            {
+                var st = Helper.GetStatus(cfg, d.Serial);
+                sb.AppendLine(st.Installed
+                    ? $"  - helper {st.Version}{(Helper.IsOutdated(st.Version) ? " (outdated)" : "")}, accessibility {Fmt(st.Accessibility)}, write-secure-settings {Fmt(st.Granted)}, trusted Wi-Fi {(string.IsNullOrEmpty(st.Trusted) ? "none" : "set")}, wireless debugging {(st.WirelessDebug ? "on" : "off")}"
+                    : $"  - helper not installed, wireless debugging {(st.WirelessDebug ? "on" : "off")}");
+            }
+            catch (Exception e) { sb.AppendLine("  - helper status failed: " + e.Message); }
+        }
+        sb.AppendLine($"- known phones: {cfg.Phones.Count}, paused: {cfg.PausedPhones.Count}, chosen: {(cfg.CurrentPhone == "" ? "auto" : "fixed")}");
+
+        sb.AppendLine().AppendLine("#### Settings");
+        sb.AppendLine($"- pinned apps: {cfg.PinnedApps.Count}, auto-connect Wi-Fi: {cfg.AutoConnectWifi}, auto-reconnect: {cfg.AutoReconnect}, notifications: {cfg.ForwardNotifications}");
+        sb.AppendLine($"- keep phone screen off: {cfg.KeepPhoneScreenOff}, screen-off timeout: {cfg.ScreenOffTimeoutSeconds}s, nav bar: {cfg.ShowNavigationBar}, remember window: {cfg.RememberWindow}, keyboard: {(cfg.Keyboard == "" ? "default" : cfg.Keyboard)}");
+        sb.AppendLine($"- extra scrcpy args: {(cfg.ScrcpyArgs.Count + cfg.AppArgs.Count == 0 ? "none" : string.Join(' ', cfg.ScrcpyArgs.Concat(cfg.AppArgs)))}, fallback hosts: {cfg.FallbackHosts.Count}");
+
+        sb.AppendLine().AppendLine("#### Recent events");
+        string[] events;
+        lock (_events) events = _events.ToArray();
+        if (events.Length == 0) sb.AppendLine(Tray.InTray ? "(none)" : "(none — events are kept by the tray process only)");
+        else
+        {
+            sb.AppendLine("```");
+            foreach (var e in events) sb.AppendLine(e);
+            sb.AppendLine("```");
+        }
+        return Mask(sb.ToString());
+    }
+
+    static string Fmt(bool? b) => b switch { true => "on", false => "off", null => "unknown" };
+
+    /// "Android Debug Bridge version 1.0.41" の次の行の "Version 37.0.1-android-tools" も入れる（自前ビルドかどうかが分かる）
+    static string AdbVersion(string s)
+    {
+        var lines = s.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return lines.Length == 0 ? "(not found)" : string.Join(", ", lines.Take(2));
+    }
+
+    static string FirstLine(string s)
+    {
+        var l = s.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "";
+        return l == "" ? "(not found)" : l;
+    }
+
+    static string WindowsVersion()
+    {
+        try
+        {
+            using var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+            var name = k?.GetValue("ProductName") as string ?? "Windows";
+            // Windows 11 でも ProductName は "Windows 10 …" のことがあるので、ビルド番号で直す
+            if (Environment.OSVersion.Version.Build >= 22000) name = name.Replace("Windows 10", "Windows 11");
+            return $"{name} {k?.GetValue("DisplayVersion")} build {Environment.OSVersion.Version.Build}.{k?.GetValue("UBR")}";
+        }
+        catch { return Environment.OSVersion.VersionString; }
+    }
+
+    /// シリアル番号は最初の 2 文字だけ残す（Wi-Fi の名前は IP:ポート や mDNS の名前なので、Mask でも伏せる）
+    static string MaskSerial(string s)
+    {
+        if (IPv4().IsMatch(s) || s.Contains("_adb-tls-connect")) return "wifi-device";
+        return s.Length <= 2 ? "**" : s[..2] + new string('*', Math.Min(6, s.Length - 2));
+    }
+
+    /// 貼る前の念のため: IPv4 は最後の数字だけ残す、adb-<シリアル>-xxx の mDNS 名、ユーザーのフォルダー名を伏せる
+    public static string Mask(string text)
+    {
+        text = IPv4().Replace(text, m => "x.x.x." + m.Groups[4].Value);
+        text = MdnsName().Replace(text, "adb-***");
+        var user = Environment.UserName;
+        if (user.Length > 1) text = text.Replace(user, "<user>", StringComparison.OrdinalIgnoreCase);
+        return text;
+    }
+
+    [GeneratedRegex(@"\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b")]
+    private static partial Regex IPv4();
+    [GeneratedRegex(@"adb-[A-Za-z0-9]+-[A-Za-z0-9]+")]
+    private static partial Regex MdnsName();
+
+    // ---- クリップボード（文字） ----
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool OpenClipboard(nint owner);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool CloseClipboard();
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool EmptyClipboard();
+    [LibraryImport("user32.dll")] private static partial nint SetClipboardData(uint fmt, nint h);
+    [LibraryImport("kernel32.dll")] private static partial nint GlobalAlloc(uint flags, nuint bytes);
+    [LibraryImport("kernel32.dll")] private static partial nint GlobalLock(nint h);
+    [LibraryImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GlobalUnlock(nint h);
+    [LibraryImport("kernel32.dll")] private static partial nint GlobalFree(nint h);
+
+    static unsafe bool SetClipboardText(string text)
+    {
+        var owner = Win32.FindWindowW("ScrcpyLauncherTray", null);
+        var bytes = (text.Length + 1) * 2;
+        for (int i = 0; i < 10; i++)
+        {
+            if (!OpenClipboard(owner)) { Thread.Sleep(20); continue; }
+            try
+            {
+                EmptyClipboard();
+                var h = GlobalAlloc(0x0002 /* GMEM_MOVEABLE */, (nuint)bytes);
+                if (h == 0) return false;
+                var p = (char*)GlobalLock(h);
+                if (p == null) { GlobalFree(h); return false; }
+                text.AsSpan().CopyTo(new Span<char>(p, text.Length));
+                p[text.Length] = '\0';
+                GlobalUnlock(h);
+                if (SetClipboardData(13 /* CF_UNICODETEXT */, h) != 0) return true;
+                GlobalFree(h);
+                return false;
+            }
+            finally { CloseClipboard(); }
+        }
+        return false;
+    }
+}

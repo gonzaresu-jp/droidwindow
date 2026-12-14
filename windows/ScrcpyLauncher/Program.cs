@@ -60,6 +60,11 @@ try
         case "grant":
             Tools.EnsureConsole();
             return Grant(cfg);
+        case "diag":
+            // 不具合の報告に貼る診断情報を出す（トレイのメニューの「不具合を報告…」と同じ中身。最近のできごとはトレイにしか無い）
+            Tools.EnsureConsole();
+            Console.WriteLine(Diag.Report());
+            return 0;
         case "status":
             Tools.EnsureConsole();
             var s = Connector.Resolve(cfg, Console.WriteLine);
@@ -77,6 +82,7 @@ try
             Console.WriteLine(L.T("  welcome         はじめにの案内を開く", "  welcome         Open the getting-started guide", "  welcome         打开入门指南"));
             Console.WriteLine(L.T("  settings        設定画面を開く", "  settings        Open settings", "  settings        打开设置"));
             Console.WriteLine(L.T("  status          接続を試して結果を表示", "  status          Try connecting and show the result", "  status          尝试连接并显示结果"));
+            Console.WriteLine(L.T("  diag            不具合の報告に貼る診断情報を表示（IP・シリアル番号・ユーザー名は伏せる）", "  diag            Show diagnostic information for bug reports (IP, serial and user name masked)", "  diag            显示用于问题报告的诊断信息（隐去 IP、序列号和用户名）"));
             Console.WriteLine(L.T("  tcpip           固定ポート 5555 を設定（USB 接続中に。Tailscale 経由用）", "  tcpip           Set fixed port 5555 (while on USB; for use via Tailscale)", "  tcpip           设置固定端口 5555（需 USB 连接；用于 Tailscale）"));
             Console.WriteLine(L.T("  grant           Android ヘルパーに WRITE_SECURE_SETTINGS を付与", "  grant           Grant WRITE_SECURE_SETTINGS to the Android helper app", "  grant           向 Android 助手应用授予 WRITE_SECURE_SETTINGS"));
             Console.WriteLine(L.T($"設定ファイル: {Config.FilePath}", $"Settings file: {Config.FilePath}", $"设置文件：{Config.FilePath}"));

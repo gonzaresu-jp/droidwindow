@@ -273,7 +273,7 @@ internal static class Channel
         var (pkg, label, title, text) = (f[0], f[1], f[2], f[3]);
         if (pkg.Length is 0 or > 255 || !pkg.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_')) return false;
         Tray.Balloon(title == "" ? label : $"{label}: {title}", text == "" ? " " : text,
-            () => Tray.OpenNotice(pkg, label, serial, id), AppIcon(cfg, serial, pkg));
+            () => Tray.OpenNotice(pkg, label, serial, id), AppIcon(cfg, serial, pkg), diag: false); // 通知の中身は報告に残さない
         return true;
     }
 

@@ -8,7 +8,7 @@ namespace ScrcpyLauncher;
 internal static unsafe class Tray
 {
     const uint WM_TRAY = WM_APP + 1, WM_STATUS = WM_APP + 2, WM_AUTOUPDATED = WM_APP + 3;
-    const int ID_MIRROR = 1, ID_PICK = 2, ID_EXIT = 4, ID_WINDOW = 5, ID_BUY = 6, ID_RECORD_MIRROR = 8, ID_CONN = 9, ID_APP = 1000, ID_RECORD = 3000, ID_SIZE = 10000;
+    const int ID_MIRROR = 1, ID_PICK = 2, ID_EXIT = 4, ID_WINDOW = 5, ID_BUY = 6, ID_RECORD_MIRROR = 8, ID_CONN = 9, ID_REPORT = 7, ID_APP = 1000, ID_RECORD = 3000, ID_SIZE = 10000;
     /// 画面の形の選択肢（表示名, 大きさ/密度）。--new-display に渡す。
     /// 横長・正方形は密度を下げて（240dpi）、スマホ用の拡大表示ではなくタブレット／PC 向けの表示にする
     static readonly (string Label, string Size)[] Sizes =
@@ -206,9 +206,11 @@ internal static unsafe class Tray
     /// トレイの通知を出す。onClick は通知を押したときに（トレイのスレッドで）呼ぶ。トレイのプロセスからだけ呼べる。
     /// Windows の「通知を押した」には、どの通知かの情報が無い。押して動くのは最後に出した通知だけ（前の通知を押しても最後の通知の動きになる）。
     /// icon: 通知に大きく出す画像（PNG。スマホのアプリのアイコン）。読めなければ DroidWindow のアイコン
-    public static void Balloon(string title, string text, Action? onClick, string? icon = null)
+    /// diag: 不具合の報告（Diag）に残すか。スマホの通知の中身やスマホの名前は残さない
+    public static void Balloon(string title, string text, Action? onClick, string? icon = null, bool diag = true)
     {
         if (_hwnd == 0) return; // トレイ以外のプロセス（ショートカットから開いたとき）では出さない
+        if (diag) Diag.Note($"notice: {title} / {text}".Replace('\n', ' '));
         lock (_balloonGate)
         {
             _balloonClick = onClick;
@@ -340,6 +342,7 @@ internal static unsafe class Tray
         // 接続状態・設定・はじめにの案内・Windows 起動時の開始は、メイン画面のタブにまとめた
         AppendMenuW(m, MF_STRING, ID_PICK, L.T("アプリを選ぶ…", "Choose apps…", "选择应用…"));
         AppendMenuW(m, MF_STRING, ID_WINDOW, L.T("DroidWindow の画面を開く…", "Open DroidWindow window…", "打开 DroidWindow 窗口…"));
+        AppendMenuW(m, MF_STRING, ID_REPORT, L.T("不具合を報告…", "Report a problem…", "报告问题…"));
         AppendMenuW(m, MF_SEPARATOR, 0, null);
         AppendMenuW(m, MF_STRING, ID_EXIT, L.T("終了", "Exit", "退出"));
 
@@ -414,11 +417,11 @@ internal static unsafe class Tray
             {
                 case ID_CUT or ID_FORGET when !done:
                     Balloon(L.T($"「{name}」は USB でつながっています", $"“{name}” is connected by USB", $"“{name}”通过 USB 连接"),
-                        L.T("PC から USB の接続は切れません。ケーブルを抜いてください。", "The PC can’t end a USB connection. Please unplug the cable.", "电脑无法断开 USB 连接。请拔掉数据线。"), null);
+                        L.T("PC から USB の接続は切れません。ケーブルを抜いてください。", "The PC can’t end a USB connection. Please unplug the cable.", "电脑无法断开 USB 连接。请拔掉数据线。"), null, diag: false);
                     break;
                 case ID_RESUME when !done:
                     Balloon(L.T($"「{name}」が見つかりません", $"Couldn’t find “{name}”", $"找不到“{name}”"),
-                        L.T("自動でつなぐようにしました。スマホのワイヤレスデバッグをオンにして同じ Wi-Fi につなぐか、USB でつないでください。", "It will connect automatically again. Turn on Wireless debugging on the phone and join the same Wi-Fi, or connect it by USB.", "已恢复自动连接。请在手机上开启无线调试并连接同一 Wi-Fi，或用 USB 连接。"), null);
+                        L.T("自動でつなぐようにしました。スマホのワイヤレスデバッグをオンにして同じ Wi-Fi につなぐか、USB でつないでください。", "It will connect automatically again. Turn on Wireless debugging on the phone and join the same Wi-Fi, or connect it by USB.", "已恢复自动连接。请在手机上开启无线调试并连接同一 Wi-Fi，或用 USB 连接。"), null, diag: false);
                     break;
             }
         }
@@ -438,6 +441,7 @@ internal static unsafe class Tray
             case >= ID_RESUME and < ID_RESUME + MaxPhones when cmd - ID_RESUME < _menuPhones.Count: PhoneAction(_menuPhones[cmd - ID_RESUME].Hw, _menuPhones[cmd - ID_RESUME].Name, ID_RESUME); break;
             case >= ID_FORGET and < ID_FORGET + MaxPhones when cmd - ID_FORGET < _menuPhones.Count: PhoneAction(_menuPhones[cmd - ID_FORGET].Hw, _menuPhones[cmd - ID_FORGET].Name, ID_FORGET); break;
             case ID_MIRROR: Background(null); break;
+            case ID_REPORT: ThreadPool.QueueUserWorkItem(_ => Diag.CopyAndOpenIssue()); break;
             case ID_RECORD_MIRROR: Background(null, true); break;
             case >= ID_RECORD when cmd - ID_RECORD < _menuApps.Count: Background(_menuApps[cmd - ID_RECORD].Package, true); break;
             case ID_PICK: MainWindow.Open(MainWindow.Tab.Apps); break;

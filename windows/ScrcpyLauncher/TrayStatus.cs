@@ -143,6 +143,7 @@ internal static unsafe partial class TrayStatus
         var old = Current;
         if (old == s) return;
         Current = s;
+        Diag.Note($"status {old} -> {s}");
         notify(old, s);
     }
 

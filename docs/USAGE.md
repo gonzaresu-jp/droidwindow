@@ -55,6 +55,12 @@ Gradle は JDK 21 で動かす（`android/gradle/gradle-daemon-jvm.properties`�
 アプリのショートカットのアイコンはヘルパーから取得し `%LOCALAPPDATA%\scrcpy-launcher\icons\` に保存する。
 PC で開いたアプリのウィンドウにも同じアイコンを使う（`icons\window\<パッケージ名>\` に scrcpy 用の `scrcpy.png` と `disconnected.png` を置き、環境変数 `SCRCPY_ICON_DIR` で scrcpy に渡す。scrcpy 5 は `SCRCPY_ICON_PATH` ではなくこの変数を読む）。
 
+### 不具合の報告
+
+ホームまたはトレイのメニューの「不具合を報告…」で、診断情報（版・Windows・スマホの機種と Android の版・接続とヘルパーの状態・設定・最近のできごと）を Markdown にまとめてクリップボードに入れ、GitHub の報告画面（`bug_report.md` のテンプレート）を開く。自動では送らない。
+「最近のできごと」は、トレイのプロセスがメモリーにだけ残す（ファイルに書かない。最新 80 行）: エラーの表示、トレイの通知（スマホの通知の中身・アプリ名・スマホの名前は残さない）、接続の状態の変化、scrcpy が失敗した・切れたときの出力の終わり。
+IPv4 アドレスは最後の数字だけ、シリアル番号は先頭 2 文字だけ残し、mDNS の名前と Windows のユーザー名は伏せる。`DroidWindow diag` でも同じ中身を出せる（コマンドから出すと「最近のできごと」は入らない）。
+
 ## 毎回
 
 トレイアイコンをクリックしてアプリを選ぶか、スタートメニューのショートカットを開くだけ。トレイは接続を監視しない（メニューで選んだときだけ接続する）。接続順は USB → 接続済み TCP → mDNS（同一 LAN）→ fallbackHosts。
