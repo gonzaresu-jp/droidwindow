@@ -150,7 +150,7 @@ internal static unsafe class SettingsWindow
         var bad = hosts.FirstOrDefault(h => !h.Contains(':'));
         if (bad != null)
         {
-            Tools.Error(L.T($"接続先は「アドレス:ポート」の形で入れてください:\n{bad}", $"Enter addresses in the form address:port:\n{bad}", $"请以“地址:端口”的格式输入地址：\n{bad}"));
+            Tools.Error(L.T($"接続先は「アドレス:ポート」の形で入れてください:\n{bad}", $"Enter addresses in the form address:port:\n{bad}", $"请以“地址:端口”的格式输入地址：\n{bad}"), diag: false);
             return false;
         }
 

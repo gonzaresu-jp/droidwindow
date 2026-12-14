@@ -122,7 +122,7 @@ internal static partial class Launcher
         {
             var name = package == null ? L.T("スマホ", "Phone", "手机") : cfg.PinnedApps.FirstOrDefault(p => p.Package == package)?.Name ?? package;
             a.Add("--record=" + Capture.RecordPath(name));
-            Tray.Balloon(L.T("録画しています", "Recording", "正在录屏"), L.T($"「{name}」のウィンドウを閉じると、「ビデオ」の DroidWindow フォルダーに保存します。", $"Close the “{name}” window to save the video to the DroidWindow folder in Videos.", $"关闭“{name}”窗口后，录像将保存到“视频”中的 DroidWindow 文件夹。"), null);
+            Tray.Balloon(L.T("録画しています", "Recording", "正在录屏"), L.T($"「{name}」のウィンドウを閉じると、「ビデオ」の DroidWindow フォルダーに保存します。", $"Close the “{name}” window to save the video to the DroidWindow folder in Videos.", $"关闭“{name}”窗口后，录像将保存到“视频”中的 DroidWindow 文件夹。"), null, diag: false);
         }
         // 音は圧縮せずに送る（scrcpy の既定の Opus は、無音でもスマホで圧縮し続けて CPU 1 コアの約 27% を使う。
         // raw なら約 3%（Xperia / Android 17、止まった画面で実測）。通信は約 1.5 Mbps 増える）。

@@ -8,11 +8,11 @@ namespace ScrcpyLauncher;
 /// ヘルパーが無い・権限が足りないときは、ここから入れる・付与する
 internal static unsafe class StatusWindow
 {
-    const int ID_TEXT = 10, ID_REFRESH = 11, ID_INSTALL = 12, ID_GRANT = 13, ID_PAIR = 14;
-    const uint WM_DONE = WM_APP + 3, ES_MULTILINE = 0x4, ES_READONLY = 0x800, ES_AUTOVSCROLL = 0x40;
+    const int ID_TEXT = 10, ID_REFRESH = 11, ID_INSTALL = 12, ID_GRANT = 13, ID_PAIR = 14, ID_REPORT = 15;
+    const uint WM_DONE = WM_APP + 3, WM_REPORTED = WM_APP + 4, ES_MULTILINE = 0x4, ES_READONLY = 0x800, ES_AUTOVSCROLL = 0x40;
 
-    static nint _hwnd, _text, _install, _grant, _refresh;
-    static bool _registered, _busy;
+    static nint _hwnd, _text, _install, _grant, _refresh, _report;
+    static bool _registered, _busy, _reporting;
     static string _result = "";
 
     /// メイン画面の「ホーム」の下半分（ヘルパーの状態）を parent の中に作る。作ったらすぐ調べる
@@ -21,7 +21,12 @@ internal static unsafe class StatusWindow
         if (!_registered) { RegisterClass("ScrcpyLauncherStatus", &WndProc); _registered = true; }
         _hwnd = Panel(parent, "ScrcpyLauncherStatus", x, y, MainWindow.ContentWidth, h);
         ShowWindow(_hwnd, SW_SHOW);
-        _text = Child(_hwnd, "EDIT", "", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL, 16, 0, 608, h - 64, ID_TEXT, WS_EX_CLIENTEDGE);
+        _text = Child(_hwnd, "EDIT", "", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL, 16, 0, 608, h - 108, ID_TEXT, WS_EX_CLIENTEDGE);
+        // 困ったときの報告。診断情報をクリップボードに入れてから GitHub の報告画面を開く（自動では送らない）
+        _report = Child(_hwnd, "BUTTON", L.T("不具合を報告…", "Report a problem…", "报告问题…"), WS_TABSTOP, 16, h - 96, 160, 36, ID_REPORT);
+        Theme.Dim(Child(_hwnd, "STATIC", L.T("診断情報をコピーして、GitHub の報告画面を開きます（自動では送りません）",
+            "Copies diagnostic information and opens the bug report page on GitHub (nothing is sent automatically)",
+            "复制诊断信息并打开 GitHub 的问题报告页面（不会自动发送）"), 0, 184, h - 96, 440, 40, 0));
         _refresh = Child(_hwnd, "BUTTON", L.T("更新", "Refresh", "刷新"), WS_TABSTOP, 16, h - 52, 96, 36, ID_REFRESH);
         _install = Child(_hwnd, "BUTTON", L.T("ヘルパーを入れる", "Install helper app", "安装助手应用"), WS_TABSTOP, 120, h - 52, 164, 36, ID_INSTALL);
         _grant = Child(_hwnd, "BUTTON", L.T("権限を付与", "Grant permissions", "授予权限"), WS_TABSTOP, 292, h - 52, 156, 36, ID_GRANT);
@@ -38,7 +43,7 @@ internal static unsafe class StatusWindow
     {
         if (_busy) return;
         _busy = true;
-        foreach (var b in new[] { _refresh, _install, _grant }) EnableWindow(b, false);
+        foreach (var b in new[] { _refresh, _install, _grant, _report }) EnableWindow(b, false);
         SetWindowTextW(_text, L.T("調べています…", "Checking…", "正在检查…"));
         var hwnd = _hwnd;
         ThreadPool.QueueUserWorkItem(_ =>
@@ -123,10 +128,15 @@ internal static unsafe class StatusWindow
         if (Theme.Handle(h, msg, w, l, out var res)) return res;
         switch (msg)
         {
+            case WM_REPORTED:
+                _reporting = false;
+                if (!_busy) EnableWindow(_report, true);
+                return 0;
             case WM_DONE:
                 _busy = false;
                 SetWindowTextW(_text, _result.Replace("\n", "\r\n").Replace("\r\r\n", "\r\n"));
                 foreach (var b in new[] { _refresh, _install, _grant }) EnableWindow(b, true);
+                if (!_reporting) EnableWindow(_report, true); // 報告を作っている間は押せないまま
                 return 0;
             case WM_COMMAND:
                 switch ((int)(w & 0xFFFF))
@@ -138,11 +148,18 @@ internal static unsafe class StatusWindow
                         break;
                     case ID_GRANT: Work(Helper.Grant); break;
                     case ID_PAIR: PairWindow.Open(); break;
+                    case ID_REPORT:
+                        // adb を何度か呼ぶので画面のスレッドでは作らない。作っている間はボタンを押せなくする
+                        _reporting = true;
+                        EnableWindow(_report, false);
+                        var hwnd = _hwnd;
+                        ThreadPool.QueueUserWorkItem(_ => { Diag.CopyAndOpenIssue(hwnd); PostMessageW(hwnd, WM_REPORTED, 0, 0); });
+                        break;
                 }
                 return 0;
             case WM_DESTROY:
                 _hwnd = 0;
-                _busy = false;
+                _busy = _reporting = false;
                 return 0;
         }
         return DefWindowProcW(h, msg, w, l);

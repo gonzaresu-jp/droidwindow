@@ -43,11 +43,18 @@ internal static class Session
             // いつまでも読み終わらないので、終わったかだけを見て、出力は少しだけ待つ
             while (!p.WaitForExit(1000)) { }
             if (tail != null) Thread.Sleep(300);
+            if (p.ExitCode is ExitFailed or ExitDisconnected)
+            {
+                string[] last = [];
+                if (tail != null) lock (tail) last = tail.ToArray();
+                Diag.NoteLines($"scrcpy exited {p.ExitCode} ({(package == null ? "mirror" : "app")}, after {(int)(p.ExitTime - p.StartTime).TotalSeconds}s)",
+                    Diag.Scrub(last, serial, package));
+            }
             if (p.ExitCode == ExitFailed && Reason(tail) is { Length: > 0 } why)
             {
                 // 起動に失敗した（スマホが Android の対応外・仮想ディスプレイを作れない・アプリが無いなど）。何も出さずに終わらない。
                 // ERROR の行が無いとき（つないでいる途中で閉じた・ケーブルを抜いた）は、利用者がしたことなので知らせない
-                Tray.Balloon(L.T("アプリを開けませんでした", "Couldn’t open the app", "无法打开应用"), why, null);
+                Tray.Balloon(L.T("アプリを開けませんでした", "Couldn’t open the app", "无法打开应用"), why, null, diag: false); // 理由は上で伏せて残した
                 return;
             }
             if (p.ExitCode != ExitDisconnected) return; // 閉じた
