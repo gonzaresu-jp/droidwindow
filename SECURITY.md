@@ -1,7 +1,7 @@
 # Security Policy
 
 DroidWindow asks for sensitive permissions on the phone (wireless debugging,
-an accessibility service for paste and the privacy cover, notification
+an accessibility service for paste and locking the screen, notification
 access). If you find a security issue — for example a way for another app or
 a network peer to misuse the helper or the PC app — please report it
 privately instead of opening a public issue:

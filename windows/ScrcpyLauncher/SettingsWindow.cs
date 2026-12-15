@@ -32,7 +32,7 @@ internal static unsafe class SettingsWindow
             ? Child(_hwnd, "BUTTON", L.T("Windows の起動時に常駐するかを設定する…", "Choose whether to start with Windows…", "设置是否随 Windows 启动…"), WS_TABSTOP | BS_PUSHBUTTON, 16, y, 360, 28, ID_STARTUP)
             : Child(_hwnd, "BUTTON", L.T("Windows の起動時に、タスクトレイに常駐する", "Start in the system tray when Windows starts", "Windows 启动时常驻系统托盘"), WS_TABSTOP | BS_AUTOCHECKBOX, 16, y, 608, 28, ID_STARTUP);
         y += 28;
-        _keepOff = Child(_hwnd, "BUTTON", L.T("スマホの画面が消えていたら、PC でアプリを開いてもスマホの画面は消えたままにする", "If the phone screen is off, keep it off when opening apps on the PC", "如果手机屏幕已关闭，在电脑上打开应用时保持手机屏幕关闭"),
+        _keepOff = Child(_hwnd, "BUTTON", L.T("PC でアプリを開いている間は、スマホの画面を消す（電源ボタンで点けられます）", "Turn the phone screen off while apps are open on the PC (press the power button to turn it on)", "在电脑上打开应用期间关闭手机屏幕（按电源键可点亮）"),
             WS_TABSTOP | BS_AUTOCHECKBOX, 16, y, 608, 28, ID_KEEPOFF);
         y += 28;
         _navbar = Child(_hwnd, "BUTTON", L.T("アプリのウィンドウの下に、Android の操作ボタン（戻る・ホーム）を出す", "Show Android buttons (Back, Home) below app windows", "在应用窗口下方显示 Android 操作按钮（返回、主屏幕）"),

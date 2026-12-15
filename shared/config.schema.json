@@ -61,7 +61,7 @@
     "keepPhoneScreenOff": {
       "type": "boolean",
       "default": true,
-      "description": "スマホの画面が消えていたら、アプリを開いても本体の画面は消えたままにする"
+      "description": "PC でアプリを開いている間は、スマホ本体の画面を消す（ヘルパー 0.9.17 以前は、消えていたときだけ）"
     },
     "screenOffTimeoutSeconds": {
       "type": "integer",

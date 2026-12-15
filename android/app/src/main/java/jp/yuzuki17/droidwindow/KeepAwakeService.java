@@ -49,9 +49,6 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
 
     static KeepAwakeService get() { return instance; }
 
-    /** InputService が bind されたら呼ばれる（同一プロセス）。電源の扱いはユーザー補助に頼らないので、何もしない */
-    void onA11yBound() {}
-
     private final Runnable stopCheck = this::stopIfUnused;
 
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
@@ -86,7 +83,7 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
         // 既存の InputService が居る場合、そのフェイルセーフの不在タイマーを数え直す
         // （セッション開始直後、仮想ディスプレイがまだ無い間に自分をオフにしてしまわないように）
         InputService.resetWatchdog();
-        // 0.9.17 以前の PC は extra blank（黒い覆い）を送ってくるが、もう覆わないので読まない
+        // extra blank（黒い覆い）は 0.9.17 以前のヘルパーのためのもの。もう覆わないので読まない
         if (intent != null && intent.getBooleanExtra("sleepOnEnd", false)) sleepOnEnd = true;
         graceUntil = android.os.SystemClock.uptimeMillis() + 15000;
         if (dm == null) {
@@ -104,7 +101,7 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
 
     /** 使っている間スリープさせない（本体パネルは scrcpy の --turn-screen-off が消す） */
     private void acquireLock() {
-        if (lock != null) return;
+        if (lock != null && lock.isHeld()) return; // 6 時間の期限で切れていたら掴み直す
         PowerManager pm = getSystemService(PowerManager.class);
         //noinspection deprecation
         lock = pm.newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK, "scrcpyhelper:session");

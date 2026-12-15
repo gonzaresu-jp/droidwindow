@@ -39,9 +39,6 @@ public final class InputService extends AccessibilityService {
     @Override protected void onServiceConnected() {
         instance = this;
         startWatchdog();
-        // 同一プロセスなので KeepAwakeService へ直接知らせる
-        KeepAwakeService k = KeepAwakeService.get();
-        if (k != null) k.onA11yBound();
     }
 
     @Override public boolean onUnbind(Intent intent) {
