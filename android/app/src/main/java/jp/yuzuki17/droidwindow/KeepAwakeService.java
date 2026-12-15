@@ -19,14 +19,14 @@ import android.view.Display;
 
 /**
  * PC で scrcpy の仮想ディスプレイを使っている間、スマホを本当にはスリープさせない。
- * スリープすると仮想ディスプレイの描画も止まる（電源グループが 1 つしかない。Xperia / Android 17 で実測）ため、
- * スマホの「画面オフ」は InputService の黒い覆いで見せかける。
- *  - 起動時 extra blank=true（スマホが消えていた）なら覆って始める
- *  - 画面が消えたら（電源ボタン・タイムアウト・ロック画面の約 10 秒）すぐ起こし直し、覆いを切り替える
- *    覆っていた → 外す（電源ボタン 1 回で普通に使える）／覆っていない → 覆う
- * これで PC 側は常に動き、スマホは PC に関係なく普段どおり点けたり消したりできる。
- * scrcpy の仮想ディスプレイが無くなったら覆いを外して止まる（ポーリングせず DisplayListener で待つ）。
- * ユーザー補助（InputService）が無効なら覆えないので、従来どおり画面を起こしておくだけにする。
+ * スリープすると仮想ディスプレイの描画も止まる（電源グループが 1 つしかない。Xperia / Android 17 で実測）。
+ *  - 使っている間は WakeLock（SCREEN_DIM）でスリープを防ぐ。本体の画面は PC の scrcpy の --turn-screen-off が消す
+ *    （パネルだけを消し、仮想ディスプレイの描画は続く。タイムアウトを過ぎても消えたまま。Xperia / Android 17 で実測）
+ *  - 電源ボタンなどで画面が消えたら、すぐ起こし直す（PC 側を止めないため）。起こすと本体の画面は点く。
+ *    「スマホを手に取った」とみなし、使い終わっても画面を消さない
+ *  - 以前は画面全体を黒い覆い（ユーザー補助の重ね表示）で隠していたが、Google Play プロテクトに
+ *    「ほかのアプリの上にコンテンツを表示している」と疑われたのでやめた（0.9.18）
+ * scrcpy の仮想ディスプレイが無くなったら止まる（ポーリングせず DisplayListener で待つ）。
  * PC 側ランチャーが adb shell am start-foreground-service で起動する。
  */
 public final class KeepAwakeService extends Service implements DisplayManager.DisplayListener {
@@ -38,9 +38,10 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
     private PowerManager.WakeLock lock;
     private DisplayManager dm;
     private int lastStartId;
-    private boolean wantBlank;
+    /** 使っている間に、電源ボタンなどで画面が消えて起こし直したか（＝スマホを手に取った）。そうなら使い終わっても画面を消さない */
+    private boolean userWoke;
     /** 画面が消えていたスマホを PC で使い始めたセッションがあったか。最後の仮想ディスプレイが消えたら、画面を消して元に戻す
-     * （PC の scrcpy の --power-off-on-close の代わり。あれは 1 台の PC が閉じただけで、ほかの PC が使っている最中でも画面を消す・覆いを反転させる） */
+     * （PC の scrcpy の --power-off-on-close の代わり。あれは 1 台の PC が閉じただけで、ほかの PC が使っている最中でも画面を消す） */
     private boolean sleepOnEnd;
     /** 始めてからこの時刻までは、仮想ディスプレイが無くても止めない（作られるのを待つ） */
     private long graceUntil;
@@ -48,35 +49,11 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
 
     static KeepAwakeService get() { return instance; }
 
-    /** InputService が bind されたら呼ばれる（同一プロセス）。その時点で覆いを掛け、フォールバックを解放する */
-    void onA11yBound() {
-        handler.post(() -> {
-            handler.removeCallbacks(bindCheck);
-            InputService a11y = InputService.get();
-            if (a11y == null) return;
-            if (wantBlank) {
-                a11y.setBlank(true);
-                wantBlank = false; // 掛けたら消費する（次回セッションへ持ち越さない）
-            }
-            releaseFallbackLock();
-        });
-    }
+    /** InputService が bind されたら呼ばれる（同一プロセス）。電源の扱いはユーザー補助に頼らないので、何もしない */
+    void onA11yBound() {}
 
     private final Runnable stopCheck = this::stopIfUnused;
 
-    /** bind 待ちの保険。bind 済みなら覆いを掛け（ディスプレイの有無では落とさない）、まだならフォールバックへ */
-    private final Runnable bindCheck = () -> {
-        InputService s = InputService.get();
-        if (s != null) {
-            if (wantBlank) {
-                s.setBlank(true);
-                wantBlank = false; // 掛けたら消費する（次回セッションへ持ち越さない）
-            }
-            releaseFallbackLock();
-        } else {
-            acquireFallbackLock();
-        }
-    };
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             rewake(); // 普通は onDisplayChanged で先に起こし直し済み（その場合は何もしない）
@@ -84,15 +61,14 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
     };
 
     private void rewake() {
-        InputService a11y = InputService.get();
         PowerManager pm = getSystemService(PowerManager.class);
-        if (a11y == null || pm.isInteractive() || !scrcpyDisplayExists()) return;
+        if (pm.isInteractive() || !scrcpyDisplayExists()) return;
         //noinspection deprecation 画面を点けるにはこれしかない
         PowerManager.WakeLock w = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK
                 | PowerManager.ACQUIRE_CAUSES_WAKEUP, "scrcpyhelper:rewake");
         w.acquire(1000);
-        a11y.setBlank(!a11y.isBlank());
-        Log.i(Restorer.TAG, "keep awake: rewake, blank=" + a11y.isBlank());
+        userWoke = true;
+        Log.i(Restorer.TAG, "keep awake: rewake");
     }
 
     @Override
@@ -110,7 +86,7 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
         // 既存の InputService が居る場合、そのフェイルセーフの不在タイマーを数え直す
         // （セッション開始直後、仮想ディスプレイがまだ無い間に自分をオフにしてしまわないように）
         InputService.resetWatchdog();
-        if (intent != null && intent.getBooleanExtra("blank", false)) wantBlank = true;
+        // 0.9.17 以前の PC は extra blank（黒い覆い）を送ってくるが、もう覆わないので読まない
         if (intent != null && intent.getBooleanExtra("sleepOnEnd", false)) sleepOnEnd = true;
         graceUntil = android.os.SystemClock.uptimeMillis() + 15000;
         if (dm == null) {
@@ -118,32 +94,16 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
             dm.registerDisplayListener(this, handler);
             registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
         }
-        InputService a11y = InputService.get();
-        if (a11y != null) {
-            // 覆うかどうかは今回の intent の blank で決める（過去のセッションの wantBlank を持ち越さない）
-            wantBlank = intent != null && intent.getBooleanExtra("blank", false);
-            if (wantBlank) {
-                a11y.setBlank(true);
-                wantBlank = false;
-            }
-            releaseFallbackLock();
-        } else if (!a11yOn && !Restorer.hasPermission(this)) {
-            // 権限が無くて有効化できなかった＝bind されることは無い。待たずに従来の wakelock に倒す
-            acquireFallbackLock();
-        } else {
-            // 有効化しても bind されるまで少し掛かる。bind されたら onA11yBound が来るが、保険で 2 秒後にも見る
-            handler.removeCallbacks(bindCheck);
-            handler.postDelayed(bindCheck, 2000);
-        }
-        Log.i(Restorer.TAG, "keep awake: start, a11y=" + (a11y != null));
+        acquireLock();
+        Log.i(Restorer.TAG, "keep awake: start, a11y=" + a11yOn);
         // 仮想ディスプレイがまだ作られていない場合に備え、少し待ってから確認する（再起動では張り直す）
         handler.removeCallbacks(stopCheck);
         handler.postDelayed(stopCheck, 15000);
         return START_NOT_STICKY;
     }
 
-    /** ユーザー補助で覆えないときは従来どおり起こしておく（本体パネルは scrcpy の --turn-screen-off が消す） */
-    private void acquireFallbackLock() {
+    /** 使っている間スリープさせない（本体パネルは scrcpy の --turn-screen-off が消す） */
+    private void acquireLock() {
         if (lock != null) return;
         PowerManager pm = getSystemService(PowerManager.class);
         //noinspection deprecation
@@ -151,7 +111,7 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
         lock.acquire(6 * 60 * 60 * 1000L); // 万一の取りこぼしでも 6 時間で解放
     }
 
-    private void releaseFallbackLock() {
+    private void releaseLock() {
         if (lock == null) return;
         if (lock.isHeld()) lock.release();
         lock = null;
@@ -192,16 +152,16 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
             unregisterReceiver(screenOff);
         }
         InputService a11y = InputService.get();
-        // 黒い覆いが掛かったまま（= 誰もスマホ本体を手に取っていない）なら、どの PC も使い終わったここで画面を消す（ロックする）。
-        // 本体で使い始めていた（覆いが外れている）なら消さない
-        boolean lockAtEnd = sleepOnEnd && a11y != null && a11y.isBlank();
-        if (a11y != null) a11y.setBlank(false);
+        // 画面が消えていたスマホを使い始め、誰もスマホ本体を手に取らなかった（起こし直していない）なら、
+        // どの PC も使い終わったここで画面を消す（ロックする）。scrcpy は終わるときに本体の画面を点け直すので、それを消す。
+        // 本体で使い始めていたなら消さない
+        boolean lockAtEnd = sleepOnEnd && !userWoke && a11y != null;
         if (lockAtEnd) {
             a11y.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN);
             Log.i(Restorer.TAG, "keep awake: lock screen at end");
         }
         // WakeLock は先に解放する（setEnabled が例外で落ちても掴んだまま残らないように）
-        releaseFallbackLock();
+        releaseLock();
         // セッション終了。ユーザー補助はスマホ単体ではオフに戻す（決済アプリの制限を避ける）
         A11yToggle.setEnabled(this, false);
         Log.i(Restorer.TAG, "keep awake: stop");

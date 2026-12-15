@@ -77,7 +77,8 @@ internal static partial class Launcher
                     "On Android 12 and earlier, apps can’t be shown on the PC while the phone is locked. Unlock the phone and the app will appear.",
                     "在 Android 12 及更早版本上，手机锁定时无法在电脑上显示应用。解锁手机后即可显示。"), null);
         // ヘルパー 0.6.0 以降＋ユーザー補助オンなら、アプリ使用中の電源の扱いはヘルパーに任せる
-        // （スマホを本当には寝かせず、「画面オフ」は黒い覆いで見せる。PC 側は止まらない）
+        // （スマホを本当には寝かせず、本体の画面は --turn-screen-off で消す。PC 側は止まらない。
+        // 0.9.18 からは黒い覆いを使わない。Google Play プロテクトに「ほかのアプリの上に表示している」と疑われたため）
         string? helperVersion = null;
         bool helperPower = package != null && Helper.HandlesPower(cfg, serial, out helperVersion);
         // ヘルパーが同梱の版より古ければ、トレイに知らせる。更新はトレイがつながったときに行う
@@ -185,7 +186,7 @@ internal static partial class Launcher
             Thread.Sleep(3000); // 仮想ディスプレイができるのを待つ
             Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "am", "start-foreground-service",
                 "-n", "jp.yuzuki17.droidwindow/.KeepAwakeService",
-                "--ez", "blank", wasAsleep && cfg.KeepPhoneScreenOff && !lockedOld ? "true" : "false",
+                "--ez", "blank", "false", // 0.9.17 以前のヘルパーにも黒い覆いを掛けさせない（本体の画面は --turn-screen-off が消す）
                 "--ez", "sleepOnEnd", wasAsleep && cfg.KeepPhoneScreenOff && !lockedOld && SleepByHelper(helperPower, helperVersion) ? "true" : "false"]);
         }
         return 0;

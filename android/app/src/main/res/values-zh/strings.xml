@@ -3,7 +3,7 @@
     <string name="label_input_service">DroidWindow（从电脑粘贴）</string>
     <string name="label_share">复制到电脑</string>
     <string name="label_notify_service">DroidWindow（将通知转发到电脑）</string>
-    <string name="input_service_desc">将你在电脑上的 DroidWindow 中按 Ctrl+V 粘贴的文字直接写入手机的输入框，这样手机锁屏时也能粘贴。如果是图片，会先放入手机剪贴板，再粘贴到输入框。在电脑上使用手机期间，手机屏幕会被黑色遮罩挡住。仅在电脑上使用期间自动开启。不会读取或发送屏幕内容。</string>
+    <string name="input_service_desc">将你在电脑上的 DroidWindow 中按 Ctrl+V 粘贴的文字直接写入手机的输入框，这样手机锁屏时也能粘贴。如果是图片，会先放入手机剪贴板，再粘贴到输入框。仅在电脑上使用期间自动开启。不会读取或发送屏幕内容。</string>
 
     <string name="keep_awake_title">正在电脑上使用</string>
     <string name="keep_awake_text">关闭电脑上的窗口后会自动结束</string>
@@ -50,7 +50,7 @@
     <string name="check_wifi_debug">无线调试</string>
     <string name="check_trusted_wifi">当前 Wi-Fi 为受信任的 Wi-Fi</string>
     <string name="check_permission">WRITE_SECURE_SETTINGS 权限（自动切换无线调试所需）</string>
-    <string name="check_a11y">粘贴 / 屏幕遮罩（无障碍）</string>
+    <string name="check_a11y">粘贴（无障碍）</string>
     <string name="check_a11y_auto">仅在电脑上使用期间自动开启</string>
     <string name="check_notify">将通知转发到电脑（可选）</string>
     <string name="steps_head">连接方法</string>

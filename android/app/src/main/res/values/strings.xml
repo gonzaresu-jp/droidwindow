@@ -4,7 +4,7 @@
     <string name="label_input_service">DroidWindow (paste from PC)</string>
     <string name="label_share">Copy to PC</string>
     <string name="label_notify_service">DroidWindow (forward notifications to PC)</string>
-    <string name="input_service_desc">Types text you paste with Ctrl+V in DroidWindow on your PC straight into the phone\'s text field, so pasting works even while the phone is locked. For images, the image is put on the phone\'s clipboard and pasted into the text field. While you use the phone from your PC, its screen is hidden behind a black cover. This is turned on automatically only while the phone is in use on the PC. Screen content is never read or sent.</string>
+    <string name="input_service_desc">Types text you paste with Ctrl+V in DroidWindow on your PC straight into the phone\'s text field, so pasting works even while the phone is locked. For images, the image is put on the phone\'s clipboard and pasted into the text field. This is turned on automatically only while the phone is in use on the PC. Screen content is never read or sent.</string>
 
     <!-- KeepAwakeService -->
     <string name="keep_awake_title">In use on PC</string>
@@ -57,7 +57,7 @@
     <string name="check_wifi_debug">Wireless debugging</string>
     <string name="check_trusted_wifi">Current Wi-Fi is trusted</string>
     <string name="check_permission">Permission WRITE_SECURE_SETTINGS (to switch wireless debugging automatically)</string>
-    <string name="check_a11y">Paste / screen cover (accessibility)</string>
+    <string name="check_a11y">Paste (accessibility)</string>
     <string name="check_a11y_auto">turned on automatically while in use on PC</string>
     <string name="check_notify">Forward notifications to PC (optional)</string>
     <string name="steps_head">How to connect</string>
