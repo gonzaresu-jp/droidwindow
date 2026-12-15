@@ -9,9 +9,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.graphics.Color;
 import android.net.Uri;
-import android.graphics.PixelFormat;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -21,8 +19,6 @@ import android.os.SystemClock;
 import android.util.Log;
 import android.util.SparseArray;
 import android.view.Display;
-import android.view.View;
-import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
@@ -43,22 +39,16 @@ public final class InputService extends AccessibilityService {
     @Override protected void onServiceConnected() {
         instance = this;
         startWatchdog();
-        // 同一プロセスなので KeepAwakeService へ直接知らせる（bind された瞬間に覆いを掛け、
-        // フォールバックの WakeLock を掴んでいたら解放する）
-        KeepAwakeService k = KeepAwakeService.get();
-        if (k != null) k.onA11yBound();
     }
 
     @Override public boolean onUnbind(Intent intent) {
         stopWatchdog();
-        setBlank(false);
         instance = null;
         return super.onUnbind(intent);
     }
 
     @Override public void onDestroy() {
         stopWatchdog();
-        setBlank(false);
         instance = null;
         super.onDestroy();
     }
@@ -170,8 +160,6 @@ public final class InputService extends AccessibilityService {
     }
 
     private void turnSelfOff() {
-        // 権限が無くてオフにできない場合でも、覆いが残ると画面が見えないので先に外す
-        setBlank(false);
         if (A11yToggle.setEnabled(this, false)) {
             Log.i(Restorer.TAG, "a11y watchdog: no scrcpy display, turned self off");
             // リスナーやレシーバーの後片付けは onUnbind/onDestroy に任せる。ここで止めてしまうと、
@@ -217,48 +205,6 @@ public final class InputService extends AccessibilityService {
         return false;
     }
 
-    private View blank;
-
-    boolean isBlank() { return blank != null; }
-
-    /**
-     * スマホ本体の画面に真っ黒な覆いを掛ける / 外す（「消えて見える」状態）。
-     * PC で使っている間に本当にスリープすると仮想ディスプレイも止まる（電源グループが 1 つしかない。Android 17 で実測）ので、
-     * スマホは起こしたまま黒で覆う。ユーザー補助の重ね表示はロック画面より上に出せ、追加の権限も要らない。
-     * KEEP_SCREEN_ON で覆っている間はタイムアウトしない。輝度は最低にし、タッチは覆いが受け止める。
-     */
-    void setBlank(boolean on) {
-        WindowManager wm = getSystemService(WindowManager.class);
-        if (wm == null) return;
-        if (on && blank == null) {
-            View v = new View(this);
-            v.setBackgroundColor(Color.BLACK);
-            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                    WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                    PixelFormat.OPAQUE);
-            lp.screenBrightness = 0f;
-            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-            v.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-            wm.addView(v, lp);
-            blank = v;
-            Log.i(Restorer.TAG, "blank: on");
-        } else if (!on && blank != null) {
-            View v = blank;
-            blank = null;
-            try {
-                wm.removeView(v);
-            } catch (IllegalArgumentException e) {
-                // 既に外れていた（サービス終了と競合した）場合はそのままにする
-                Log.w(Restorer.TAG, "blank: removeView failed", e);
-            }
-            Log.i(Restorer.TAG, "blank: off");
-        }
-    }
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
     @Override public void onInterrupt() {}
 

@@ -77,12 +77,18 @@ internal static partial class Launcher
                     "On Android 12 and earlier, apps can’t be shown on the PC while the phone is locked. Unlock the phone and the app will appear.",
                     "在 Android 12 及更早版本上，手机锁定时无法在电脑上显示应用。解锁手机后即可显示。"), null);
         // ヘルパー 0.6.0 以降＋ユーザー補助オンなら、アプリ使用中の電源の扱いはヘルパーに任せる
-        // （スマホを本当には寝かせず、「画面オフ」は黒い覆いで見せる。PC 側は止まらない）
+        // （スマホを本当には寝かせず、本体の画面は --turn-screen-off で消す。PC 側は止まらない。
+        // 0.9.18 からは黒い覆いを使わない。Google Play プロテクトに「ほかのアプリの上に表示している」と疑われたため）
         string? helperVersion = null;
         bool helperPower = package != null && Helper.HandlesPower(cfg, serial, out helperVersion);
         // ヘルパーが同梱の版より古ければ、トレイに知らせる。更新はトレイがつながったときに行う
         // （ここで更新すると、ウィンドウが開くまで待たせるうえ、別のプロセスの更新と重なるため。今は使用中なのでトレイは通知だけ出す）
         if (Helper.IsOutdated(helperVersion)) Tray.NotifyHelperUpdate();
+        // 0.9.18 以降のヘルパーは黒い覆いを使わない。本体の画面は、PC でアプリを開いている間ずっと --turn-screen-off で消す
+        // （点いていたスマホも消す。覆いが無いので、点いたままにするとスリープもロックもできず、減光で点き続けるため）。
+        // 0.9.17 以前のヘルパーは、更新されるまで今までどおり（消えていたときだけ消し、覆いを掛ける）
+        bool noCover = helperPower && Version.TryParse(helperVersion, out var hv) && hv >= new Version(0, 9, 18);
+        bool screenOff = cfg.KeepPhoneScreenOff && !lockedOld && (wasAsleep || noCover);
         var a = new List<string> { "-s", serial };
         // 放置するとスマホがタイムアウトでスリープし、仮想ディスプレイの描画が止まる。
         // ヘルパーに任せないときは、scrcpy 使用中はタイムアウトを延長する（終了時に元の値へ戻る）。
@@ -105,12 +111,11 @@ internal static partial class Launcher
             var pinned = cfg.PinnedApps.FirstOrDefault(p => p.Package == package);
             a.Add("--window-title=" + (pinned?.Name ?? title ?? package));
             a.AddRange(WindowMemory.Args(cfg, pinned)); // 前回の位置と大きさ
-            if (wasAsleep && cfg.KeepPhoneScreenOff && !lockedOld)
+            if (screenOff)
             {
-                // スマホの画面が消えていたなら、消えたまま PC で使う（Xperia / Android 17 で実測）:
-                //  - 本体パネルだけ消す（仮想ディスプレイの描画は続く）
-                //  - 使っている間にタイムアウトでスリープして止まらないよう延長（scrcpy 終了時に元の値へ戻る）
-                //  - PC のウィンドウを閉じたら元どおりスリープさせる
+                // 本体パネルだけ消す（仮想ディスプレイの描画は続く。Xperia / Android 17 で実測）。
+                // スリープしないようにするのはヘルパー（またはヘルパーが無いときの --screen-off-timeout）。
+                // 消えていたスマホは、PC のウィンドウを閉じたら元どおりスリープさせる。点いていたスマホは、閉じると scrcpy が点け直す
                 a.Add("--turn-screen-off");
                 // 閉じたら画面を消すのは、0.9.17 以降のヘルパーに任せる（どの PC も使い終わったときに消す。
                 // scrcpy の --power-off-on-close は、ほかの PC が同じスマホを使っている最中でも画面を消す・覆いを反転させる）
@@ -185,7 +190,7 @@ internal static partial class Launcher
             Thread.Sleep(3000); // 仮想ディスプレイができるのを待つ
             Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "am", "start-foreground-service",
                 "-n", "jp.yuzuki17.droidwindow/.KeepAwakeService",
-                "--ez", "blank", wasAsleep && cfg.KeepPhoneScreenOff && !lockedOld ? "true" : "false",
+                "--ez", "blank", !noCover && wasAsleep && cfg.KeepPhoneScreenOff && !lockedOld ? "true" : "false", // 0.9.18 以降は読まない
                 "--ez", "sleepOnEnd", wasAsleep && cfg.KeepPhoneScreenOff && !lockedOld && SleepByHelper(helperPower, helperVersion) ? "true" : "false"]);
         }
         return 0;

@@ -17,7 +17,7 @@ internal static partial class Helper
     /// Install が成功したときの先頭の文言（WelcomeWindow が成功かどうかの判定に使う）
     public static string InstalledMessage => L.T("ヘルパーを入れました。", "Installed the helper app.", "已安装助手应用。");
 
-    public static readonly Version BundledVersion = new(0, 9, 17);
+    public static readonly Version BundledVersion = new(0, 9, 18);
 
     /// スマホのヘルパーが同梱の版より古いか（"0.4.0 以前" のように版が読めないものも古いとみなす）
     public static bool IsOutdated(string? version) =>
@@ -44,9 +44,9 @@ internal static partial class Helper
             kv.TryGetValue("grant", out var g) ? g == "true" : null);
     }
 
-    /// ヘルパーがアプリ使用中の電源を扱えるか（0.6.0 以降で、黒い覆いに使うユーザー補助がオン）。
+    /// ヘルパーがアプリ使用中の電源を扱えるか（0.6.0 以降で、ユーザー補助がオン）。
     /// ユーザー補助が切れていたらオンに戻す: ヘルパーを更新すると有効一覧から外れていた（Xperia / Android 17 で実測）。
-    /// 外れたままだと黒い覆いもロック中の貼り付けも効かない
+    /// 外れたままだとロック中の貼り付けが効かない
     /// version には、入っているヘルパーの版を返す（入っていない・読めないときは null。0.4.0 以前は "0.4.0 以前"）
     public static bool HandlesPower(Config cfg, string serial, out string? version)
     {
@@ -64,7 +64,7 @@ internal static partial class Helper
         return true;
     }
 
-    /// 貼り付け・黒い覆い用のユーザー補助をオンにする（他のアプリのユーザー補助は残す）
+    /// 貼り付け用のユーザー補助をオンにする（他のアプリのユーザー補助は残す）
     static void EnableInputService(Config cfg, string serial)
     {
         const string Svc = Package + "/.InputService";

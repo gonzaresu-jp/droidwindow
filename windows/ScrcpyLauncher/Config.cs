@@ -38,7 +38,7 @@ public sealed class Config
             ? p.PinnedApps
             : _shared.Select(a => new PinnedApp { Name = a.Name, Package = a.Package, Size = a.Size, Window = a.Window }).ToList();
     }
-    /// スマホの画面が消えていたら、アプリを開いても本体の画面は消えたままにする
+    /// PC でアプリを開いている間は、スマホ本体の画面を消す（ヘルパー 0.9.17 以前は、消えていたときだけ）
     public bool KeepPhoneScreenOff { get; set; } = true;
     /// scrcpy 使用中に延長する画面タイムアウト（秒）。終了時に元の値へ戻る
     public int ScreenOffTimeoutSeconds { get; set; } = 3600;
