@@ -50,7 +50,7 @@ connection recoverable, so the setup stays a one-time thing.
 
 ## Status
 
-A paid Microsoft Store release (¥820, with a 7-day free trial) is in preparation.
+Available on the [Microsoft Store](https://apps.microsoft.com/detail/9NC0GJDDTRMT) (¥820, with a 7-day free trial).
 The source code stays open here under the MIT License: you are free to build and use it
 yourself. Buying it from the Store supports development and gives you signed builds and
 automatic updates.
@@ -127,7 +127,7 @@ scrcpy を土台に、「接続の儀式」と「アプリを開く手間」を�
 
 ### 状態と制限
 
-Microsoft Store で有料（¥820、7 日間の無料体験つき）で出す準備をしています。ソースコードは MIT ライセンスでここに公開したままにするので、自分でビルドして使うこともできます。Store で買うと、署名済みビルドと自動更新が付きます。
+[Microsoft Store](https://apps.microsoft.com/detail/9NC0GJDDTRMT) で有料（¥820、7 日間の無料体験つき）で出しています。ソースコードは MIT ライセンスでここに公開したままにするので、自分でビルドして使うこともできます。Store で買うと、署名済みビルドと自動更新が付きます。
 
 - 初回設定では、スマホの「ワイヤレスデバッグ」を有効にする必要があります（案内付き、一度だけ）
 - 画面保護のあるアプリ（銀行や DRM 動画など、FLAG_SECURE）は黒い画面になります。Android の制限で、どのツールでも回避できません
