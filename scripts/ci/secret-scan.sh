@@ -51,7 +51,11 @@ check_line() { # path lineno text
   case "$text" in *"secret-scan: allow"*) return 0 ;; esac
   for entry in "${PATTERNS[@]}"; do
     name="${entry%%|*}"; re="${entry#*|}"
-    if m="$(printf '%s\n' "$text" | grep -Eo -- "$re" | head -n1)" && [ -n "$m" ]; then
+    # grep | head -n1 にすると、head が先に閉じたとき grep が SIGPIPE で落ち、pipefail で
+    # 「一致なし」扱いになりうる。全部受け取ってから最初の 1 件を取り出す
+    m="$(printf '%s\n' "$text" | grep -Eo -- "$re" || true)"
+    m="${m%%$'\n'*}"
+    if [ -n "$m" ]; then
       report "$path" "$ln" "$name" "$m"
     fi
   done
@@ -85,7 +89,11 @@ if [ "${1:-}" = "--range" ] || [ "${1:-}" = "--new" ]; then
   while IFS=$'\t' read -r path ln text; do
     ignored_path "$path" && continue
     check_line "$path" "$ln" "$text"
-  done < <(git -c core.quotePath=false log -p -U0 --no-color --no-ext-diff --diff-merges=first-parent --format= "${log_revs[@]}" -- \
+  # 差分ヘッダーの形は利用者の設定で変わる（diff.noprefix=true だと "+++ path" になり、下の awk が
+  # パスを拾えず全行を読み飛ばして素通りする）。設定に関係なく a/ b/ で出させる
+  done < <(git -c core.quotePath=false -c diff.noprefix=false -c diff.mnemonicPrefix=false \
+    log -p -U0 --no-color --no-ext-diff --no-relative --src-prefix=a/ --dst-prefix=b/ \
+    --diff-merges=first-parent --format= "${log_revs[@]}" -- \
     | awk '
       /^diff --git / { path = ""; rem = 0; next }
       rem > 0 {

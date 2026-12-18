@@ -16,7 +16,8 @@ bash scripts/build/build-msix.sh   # -> build/msix/DroidWindow-<版>.msix
 - 作るたびに `build/msix/` を消して作り直す。makeappx の場所は `MAKEAPPX` で変えられる（既定は Windows SDK の一番新しい版）
 - 版がヘルパーの `Helper.cs` の `BundledVersion` と違うときは止まる
 - 署名はしない（Store が署名する）。手元で確かめるときは `build/msix/app` を別の場所に写し、その `AppxManifest.xml` を `Add-AppxPackage -Register`（開発者モード）で登録する。終わったら `Remove-AppxPackage` で外す（Store から入れるときに同じ名前のパッケージが残っていると邪魔になる。登録が残っていると build-msix.sh は止まる）
-- 提出のとき: 制限付きの機能 `unvirtualizedResources` の理由を書く（個人版と設定を共有するため、`%APPDATA%\scrcpy-launcher` にだけ書く）。マニフェストに ja-JP・en-US・zh-CN があるので、Store の掲載情報は 3 言語ぶん要る（既定は日本語）
+- 提出のとき: 制限付きの機能 `unvirtualizedResources` の理由を書く（個人版と設定を共有するため、`%APPDATA%\scrcpy-launcher` にだけ書く）。マニフェストに ja-JP・en-US・zh-CN があるので、Store の掲載情報は 3 言語ぶん要る（既定は日本語）。マニフェストの `uap:VisualElements` の `Description` は日本語の 1 つだけ（言語ごとに変えるには resources.pri（`ms-resource:`）を作る手順が要るため、今はしていない。Store の掲載文は Partner Center で言語ごとに書く）
+- 同梱するヘルパーの APK は、署名の記録（`app-release.signing.txt`）の版が versionName と同じものに限る（csproj が `-p:HelperVersion` で確かめる。versionName を上げたら APK を作り直す）
 
 ## 結果
 
@@ -77,3 +78,4 @@ bash scripts/build/build-msix.sh   # -> build/msix/DroidWindow-<版>.msix
 - ~~StartupTask の起動を見分ける仕組み~~ → `uap10:Parameters="tray"` で引数を渡す（上）。サインイン時の実際の起動は未確認
 - 署名済み（Store 署名）のパッケージで、上の 2026-12-08 の結果をもう一度確かめる（署名の準備ができてから）
 - 個人版でスタートアップフォルダーに作ったショートカットは、Store 版に移っても残る（両方入れていると二重に起動しうる。トレイは 1 つしか動かないので害は小さい）
+- Store 版が PowerShell（子プロセス）で作ったスタートメニューのショートカット（`%APPDATA%\Microsoft\Windows\Start Menu\Programs\DroidWindow\*.lnk`）は、パッケージの外の本物の場所にあるので、アンインストールしても Windows は消さない（リンク先の実行エイリアスが無くなり、開けないショートカットが残る）。MSIX にはアンインストール時に処理を動かす仕組みが無いので、プライバシーポリシー（`site/*/privacy.html` の「情報の削除」）で、不要ならフォルダーを消すよう案内している。アプリ内で消す導線は未実装

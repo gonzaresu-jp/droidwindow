@@ -41,6 +41,9 @@ here="$(cd "$(dirname "$0")" && pwd)"
 for f in AdbWinApi.dll AdbWinUsbApi.dll NOTICE SOURCES-adbwinapi.txt; do
   [ -f "$winapi/$f" ] || { echo "$winapi に $f がありません（先に build-adbwinapi.sh を動かす）" >&2; exit 1; }
 done
+# 下でレシピのフォルダーに cd するので、相対パスで渡されても使えるよう絶対パスにする
+# （しないと、30 分ほどのビルドが終わったあとの AdbWinApi のコピーで止まる）
+winapi="$(cd "$winapi" && pwd)"
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 work="$(mktemp -d)"
@@ -83,8 +86,9 @@ grep -n "_tag=\|vendor.tar.xz\|ENABLE_MDNS\|BUNDLED_CORROSION\|-rust" PKGBUILD
 
 echo "[build-adb] ソースの取得・照合・展開（依存パッケージは pacman で入れる）"
 MINGW_ARCH=ucrt64 makepkg-mingw --syncdeps --noconfirm --cleanbuild --force --nobuild
-srcroot="$(ls -d src/android-tools-*/ | head -1)"
-srcroot="$(cd "$srcroot" && pwd)"
+srcroots=(src/android-tools-*/)
+[ -d "${srcroots[0]}" ] || { echo "展開したソース（src/android-tools-*/）が見つかりません" >&2; exit 1; }
+srcroot="$(cd "${srcroots[0]}" && pwd)"
 # tar のシンボリックリンク（37.0.1 では core/include/utils → libutils/include/utils など 69 個）は、MSYS2 では
 # 実体の写しとして展開される。リンク先がまだ展開されていないと空や古い写しになり、ヘッダーが足りずにビルドが止まる。
 # 展開し終わったあとで、リンク先から写し直す（リンクの連鎖があるので 2 回。tar がリンク先の末尾に / を付けたものは最後）。
@@ -124,7 +128,12 @@ done
 
 echo "[build-adb] ビルド"
 MINGW_ARCH=ucrt64 makepkg-mingw --noextract --noconfirm --force
-pkg="$(ls ./*.pkg.tar.zst | grep -v -- '-debug-' | head -1)"
+pkg=""
+for p in ./*.pkg.tar.zst; do
+  case "$p" in *-debug-*) continue ;; esac
+  [ -f "$p" ] && { pkg="$p"; break; }
+done
+[ -n "$pkg" ] || { echo "ビルドしたパッケージ（*.pkg.tar.zst）が見つかりません" >&2; exit 1; }
 mkdir -p "$work/pkg"
 tar -xf "$pkg" -C "$work/pkg"
 bin="$work/pkg/ucrt64/bin"
@@ -224,7 +233,12 @@ for dll in $dlls; do
   lic="$(pacman -Qlq "$owner" | grep '/share/licenses/.\+[^/]$' || true)"
   mkdir -p "$out/licenses/$owner"
   if [ -n "$lic" ]; then
-    while read -r f; do cp "$f" "$out/licenses/$owner/"; done <<< "$lic"
+    # share/licenses/<名前>/ より下の階層は保つ（同じ名前のファイルが別のフォルダーにあると上書きされるため）
+    while read -r f; do
+      rel="${f#*/share/licenses/*/}"
+      mkdir -p "$out/licenses/$owner/$(dirname "$rel")"
+      cp "$f" "$out/licenses/$owner/$rel"
+    done <<< "$lic"
   elif [ -f "$here/licenses/$owner/LICENSE" ]; then
     # パッケージにライセンス文が無いものは、上流から写したものを使う（scripts/build/licenses/）。
     # 写したときの版と違えば止める（上流のライセンスが変わっていないか確かめてから更新する）
@@ -249,7 +263,9 @@ fi
 } >> "$out/SOURCES.txt"
 
 # 同梱したものだけで動くかを確かめる（MSYS2 の bin を PATH から外す。Windows 自身のフォルダーは常に探される）
-echo "[build-adb] 確認: $(cd "$out" && PATH=/usr/bin ./adb.exe version | head -1)"
+# （echo の引数の中で動かすと、adb.exe が起動できなくても echo の結果で隠れて止まらないので、先に変数に受ける）
+adb_ver="$(cd "$out" && PATH=/usr/bin ./adb.exe version)" || { echo "同梱したものだけでは adb.exe が動きません" >&2; exit 1; }
+echo "[build-adb] 確認: ${adb_ver%%$'\n'*}"
 
 # 各ファイルの SHA-256（ビルドのログにも残す。成果物は 14 日で消えるので、同梱したものと照合できるように）
 ( cd "$out" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum ) > "$work/SHA256SUMS"

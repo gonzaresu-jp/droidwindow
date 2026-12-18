@@ -28,6 +28,7 @@ PC 版（Windows のトレイ常駐アプリ）が adb でスマホとつなが�
 | DroidWindow.exe（コマンド） | ショートカットから。トレイに渡すか、自分で開く | — | `DroidWindow open` / `app <pkg>` / `settings` など（docs/USAGE.md） |
 | PC 版のビルド | exe | `dotnet publish` の出力 | `windows/ScrcpyLauncher` で `dotnet publish -c Release` |
 | インストーラー | `DroidWindow-Setup.exe` | `build/installer/` | `scripts/build/build-installer.sh` |
+| Microsoft Store 用の MSIX | `DroidWindow-<版>.msix`（署名しない。Store が署名する） | `build/msix/` | `scripts/build/build-msix.sh`（`docs/MSIX.md`） |
 | ヘルパー | APK | `android/app/build/outputs/apk/release/` | `android` で `./gradlew :app:assembleRelease -PrequireReleaseKey` |
 | 同梱の adb | adb.exe（mDNS 対応） | GitHub Actions の成果物 `adb-selfbuilt` | `.github/workflows/build-adb.yml`（`scripts/build/build-adb.sh`） |
 
@@ -48,12 +49,11 @@ PC 版（Windows のトレイ常駐アプリ）が adb でスマホとつなが�
 | `windows/installer/` | 個人版のインストーラー（Inno Setup。`scripts/build/build-installer.sh` が作る） |
 | `windows/msix/` | Microsoft Store 用の MSIX のマニフェストとアイコン（`docs/MSIX.md`） |
 | `windows/ScrcpyLauncher/` | PC 版（C# NativeAOT・Win32 直呼び）。画面は `MainWindow.cs` の 1 枚（左のタブ＋右の中身）。タブの中身は各クラスが子パネル（`Win32.Panel`・WS_EX_CONTROLPARENT）として作る: ホーム＝`MainWindow`（接続状態・アプリのボタン）＋`StatusWindow`（ヘルパーの状態）、アプリを選ぶ＝`Picker`、設定＝`SettingsWindow`、はじめに＝`WelcomeWindow`。`PairWindow` だけは別のダイアログ。2 台以上のスマホ（使うスマホの選択・切る・つなぐ・一覧から外す）は `Phones.cs`、トレイの接続の見張りは `TrayStatus.cs`。Microsoft Store 版の体験版（Store のライセンスを読み、期限が来たらアプリを開かない・通知と「PC にコピー」を受け取らない）は `License.cs`（Store を通さない版は制限なし。試すときは環境変数 `DROIDWINDOW_LICENSE_SIM` に `trial:3` か `expired`。Store 版では `expired` だけが効く）。Tab/Enter は `MainWindow.DialogWindow` を `RunLoop` に渡して処理。トレイは `Tray.cs`（左クリックでメイン画面）。ダークテーマ（色・フォント・自前で描くボタン/スイッチ/タブ/カード）は `Theme.cs`: `Win32.Child` が作るときに自動で合わせ、各ウィンドウプロシージャは最初に `Theme.Handle` を呼ぶ |
-| `windows/scrcpy-bundle/` | 同梱する scrcpy（v5.0.1）に入っているライブラリのライセンス文・版とソースの入手先・照合用の SHA-256（`dotnet publish` が `scrcpy\` に入れる。`docs/STORE.md` §4-2） |
+| `windows/scrcpy-bundle/` | 同梱する scrcpy（v5.0.1）に入っているライブラリのライセンス文・版とソースの入手先・照合用の SHA-256（`dotnet publish` が `scrcpy\` に入れる。STORE.md（非公開の内部文書） §4-2） |
 | `scripts/hooks/` | Git フック（pre-push） |
 | `scripts/ops/` | 運用スクリプト（worktree 作成など） |
 | `scripts/ci/` | CI とフックが共通で呼ぶ検査 |
-| `scripts/build/` | Store 版に同梱する adb を AOSP のソースからビルドする（`build-adbwinapi.sh`・`build-adb.sh`・`patches/`（足すパッチ）・`licenses/`（パッケージに無いライセンス文）。GitHub Actions の `.github/workflows/build-adb.yml` が呼ぶ。`docs/STORE.md` §4） |
-| `scripts/guard/` | エージェント用ガードの核・ルール・アダプタ（詳細は `docs/GUARD.md`） |
+| `scripts/build/` | 配るもののビルド。インストーラー（`build-installer.sh`）・MSIX（`build-msix.sh`）と、同梱する adb を AOSP のソースからビルドする手順（`build-adbwinapi.sh`・`build-adb.sh`・`patches/`（足すパッチ）・`licenses/`（パッケージに無いライセンス文）。adb は GitHub Actions の `.github/workflows/build-adb.yml` が呼ぶ。STORE.md（非公開の内部文書） §4） |
 
 ## 5. データ / 永続化（DB スキーマ・設定ファイル）
 
@@ -71,11 +71,14 @@ PC 版（Windows のトレイ常駐アプリ）が adb でスマホとつなが�
 |---|---|---|---|
 | `DROIDWINDOW_LANG` | テスト用: 画面の言語（ja / en / zh） | いいえ | 設定の言語、なければ Windows の表示言語 |
 | `DROIDWINDOW_TEST_WORKH` | テスト用: 作業領域の高さを小さく見せる（メイン画面のスクロールを確かめる） | いいえ | 実際の作業領域 |
-| `ADB_BUNDLE_DIR` / `SCRCPY_BUNDLE_DIR` | インストーラーに同梱する adb / scrcpy のフォルダー（`build-installer.sh`） | いいえ | `D:/gtmp/adb-selfbuilt` / `D:/tools/scrcpy-win64-v5.0.1` |
+| `DROIDWINDOW_LICENSE_SIM` | テスト用: Store 版の体験版の状態を試す（`trial:3`＝体験中・残り 3 日（1〜30）、`expired`＝体験期間が終わった）。Store 版では `expired` だけが効く（`License.cs`） | いいえ | 本当のライセンス（Store を通さない版は制限なし） |
+| `ADB_BUNDLE_DIR` / `SCRCPY_BUNDLE_DIR` | インストーラー・MSIX に同梱する adb（`build-adb.sh` の出力）/ scrcpy のフォルダー（`build-installer.sh`・`build-msix.sh`） | いいえ | `D:/gtmp/adb-mdns-built` / `D:/tools/scrcpy-win64-v5.0.1` |
+| `ISCC` | Inno Setup 6 の `ISCC.exe` の場所（`build-installer.sh`） | いいえ | `C:\Program Files (x86)\Inno Setup 6\ISCC.exe` |
+| `MAKEAPPX` | Windows SDK の `makeappx.exe` の場所（`build-msix.sh`） | いいえ | Windows Kits 10 の最新の版の `x64\makeappx.exe` |
 
 ## 表示言語
 
 - PC 版: `windows/ScrcpyLauncher/L.cs`。日本語・英語・簡体字中国語。文字列を足すときは 3 言語とも `L.T(...)` に書く
 - ヘルパー: `android/app/src/main/res/values`（英語・既定）・`values-ja`・`values-zh`。文字列を足すときは 3 つとも足す。選んだ言語は `Lang.java`（Android 13 以降は LocaleManager と `res/xml/locales_config.xml`。言語を足すときはここにも足す。Android 12 までは画面・サービスの attachBaseContext で `Lang.wrap`）
 - ヘルパーのアイコン: `res/drawable/ic_launcher_foreground.xml`・`ic_launcher_monochrome.xml`（アダプティブアイコン。`res/mipmap-anydpi/ic_launcher*.xml` から参照）、`ic_stat_droidwindow.xml`（通知の小さいアイコン）。元は DroidWindow の SVG
-- ストアの掲載文: [STORE-LISTING.md](STORE-LISTING.md)
+- ストアの掲載文: STORE-LISTING.md（非公開の内部文書）

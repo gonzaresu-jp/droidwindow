@@ -69,7 +69,7 @@
   <ol class="steps">
     <li>Connect your phone and PC with a USB cable.</li>
     <li>When "Allow USB debugging?" appears on your phone, check <b>Always allow from this computer</b> and tap <b>Allow</b>.</li>
-    <li>Click the icon in the PC's notification area and open <b>Connection status / Helper…</b>. If your phone's model name is shown, you're connected.</li>
+    <li>Right-click the icon in the PC's notification area and choose <b>Open DroidWindow window…</b>. If your phone's model name is shown under "Phone and helper app status" on the <b>Home</b> tab, you're connected.</li>
   </ol>
   <div class="note">Some cables are charge-only and can't carry data. If it won't connect, try a different cable.</div>
 
@@ -81,19 +81,19 @@
     <li>Passing app icons to your PC</li>
   </ul>
   <ol class="steps">
-    <li>On the <b>Connection status / Helper…</b> screen, press <b>Install the helper</b>. Permission setup is done automatically.</li>
-    <li>When the helper's version and "Accessibility for paste: On" are shown, you're done.</li>
+    <li>On the <b>Home</b> tab of the DroidWindow window, press <b>Install helper app</b>. Permission setup is done automatically.</li>
+    <li>When the helper's version and "Accessibility service for pasting: On" are shown, you're done.</li>
   </ol>
   <div class="note">The helper uses the "Accessibility" feature. It uses it only to type text into input fields and to turn your phone's screen off (lock it) when you finish. It never reads the contents of your screen to save or send them anywhere.</div>
 
   <h2 id="apps">5. Choose which apps to open on your PC</h2>
   <ol class="steps">
-    <li>Click the notification area icon and open <b>Choose apps…</b>.</li>
+    <li>Open the <b>Choose apps</b> tab of the DroidWindow window (you can also open it with <b>Choose apps…</b> in the notification area icon's menu).</li>
     <li>From the list of apps on your phone on the left, pick the ones you want to use on your PC and move them to the right (double-clicking also moves them).</li>
-    <li>Press <b>Save</b>. Shortcuts for the apps are created in the "Phone" folder of the Start menu.</li>
+    <li>Press <b>Save</b>. Shortcuts for the apps are created in the "DroidWindow" folder of the Start menu.</li>
   </ol>
-  <p>After that, just open the apps from the Start menu. To have everything ready automatically when your PC starts, turn on <b>Start when Windows starts</b> in the notification area menu.</p>
-  <p>Things like how the screen-off state is handled and the Japanese input method can be changed under <b>Settings…</b> in the notification area menu.</p>
+  <p>After that, just open the apps from the Start menu. To have everything ready automatically when your PC starts, turn on <b>Start in the system tray when Windows starts</b> on the <b>Settings</b> tab of the DroidWindow window.</p>
+  <p>Things like how the screen-off state is handled and the Japanese input method can be changed on the <b>Settings</b> tab of the DroidWindow window.</p>
 
   <h3>Usage tips</h3>
   <table>
@@ -102,7 +102,7 @@
     <tr><td>Go home</td><td><kbd>Alt</kbd>+<kbd>H</kbd></td></tr>
     <tr><td>Switch between Japanese and alphanumeric input</td><td><kbd>Hankaku/Zenkaku</kbd></td></tr>
     <tr><td>Take a screenshot (saved to "Pictures")</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></td></tr>
-    <tr><td>Record the screen (saved to "Videos")</td><td><b>Record and open</b> in the notification area menu</td></tr>
+    <tr><td>Record the screen (saved to "Videos")</td><td><b>Open and record</b> in the notification area menu</td></tr>
     <tr><td>Paste text or images from your PC</td><td><kbd>Ctrl</kbd>+<kbd>V</kbd></td></tr>
     <tr><td>Copy an image from your phone to your PC</td><td>Share the image on your phone → <b>Copy to PC</b> (after you have opened an app or the phone's screen on your PC once, while the phone is connected)</td></tr>
     <tr><td>Use the phone itself</td><td>Press the phone's power button once (the PC window keeps running as it is)</td></tr>
@@ -111,10 +111,10 @@
   <h2 id="wifi">6. (Optional) Connect over Wi-Fi</h2>
   <p>If you're connected over USB, you don't need this step. Set it up only if you want to use it without a cable.</p>
   <ol class="steps">
-    <li>In your phone's <b>Developer options</b>, turn on <b>Wireless debugging</b>, and connect to the same Wi-Fi as your PC.</li>
-    <li>On the Wireless debugging screen, tap <b>Pair device with pairing code</b> and leave that screen open.</li>
-    <li>From the menu of the PC's tray icon, open <b>Connection status / Helper…</b> and press <b>Pair over Wi-Fi…</b>. Enter the <b>6-digit code</b> shown on your phone and press <b>Pair</b>; it pairs and then connects over Wi-Fi right away (the IP address and port are found automatically).</li>
-    <li>Open the helper on your phone and press <b>Trust this Wi-Fi</b>. From then on, wireless debugging turns on automatically on this Wi-Fi, and turns off on other Wi-Fi networks.</li>
+    <li>Connect your phone to the same Wi-Fi as your PC.</li>
+    <li>With USB still connected, press <b>Connect over Wi-Fi…</b> on the <b>Home</b> tab of the DroidWindow window. In most cases this alone turns on wireless debugging and connects over Wi-Fi too (you can then unplug the cable).</li>
+    <li>If that doesn't work (or there's no USB connection), a QR code appears in the window that opens. On your phone, go to <b>Developer options</b> → <b>Wireless debugging</b> → <b>Pair device with QR code</b> and scan it; it pairs and connects automatically. If you can't use the camera, enter the <b>6-digit code</b> shown under <b>Pair device with pairing code</b> and press <b>Pair</b>.</li>
+    <li>Once connected, the current Wi-Fi is added to the helper's trusted Wi-Fi networks. From then on, wireless debugging turns on automatically on this Wi-Fi, and turns off on other Wi-Fi networks (you can remove trusted networks in the helper on your phone).</li>
   </ol>
 
   <p>If something doesn't work, see the <a href="faq.html">FAQ</a>.</p>

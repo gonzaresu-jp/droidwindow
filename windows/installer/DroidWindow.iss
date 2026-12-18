@@ -71,8 +71,9 @@ Filename: "{app}\DroidWindow.exe"; Parameters: "tray"; Flags: nowait postinstall
 Type: filesandordirs; Name: "{userprograms}\DroidWindow"
 Type: files; Name: "{userstartup}\DroidWindow.lnk"
 Type: filesandordirs; Name: "{app}\icons"
-; 名前を変える前のスタートメニューのフォルダーと、手で入れていた頃に scrcpy を同梱した版のフォルダー
-Type: filesandordirs; Name: "{userprograms}\Phone"
+; 手で入れていた頃に scrcpy を同梱した版のフォルダー
+; （名前を変える前のスタートメニューのフォルダー「Phone」は、ほかのアプリと名前がぶつかりうるので丸ごとは消さない。
+;   DroidWindow のショートカットだけを [Code] の RemoveShortcutsTo で消す）
 Type: filesandordirs; Name: "{app}\scrcpy"
 
 [Code]
@@ -83,24 +84,83 @@ const
   // 巻き戻しでも消したものは戻らないので、アプリが動かなくなる。そこで PowerShell でパスを見て止め、止まったかを確かめる。
   // アンインストーラー（unins000.exe）は自分自身なので止めない（止めると呼び出し元にアンインストールの失敗が返る）。
   // ほかの利用者のプロセスは、管理者でないとパスが読めないので対象にならない。Android Studio などのほかの adb は、パスが違うので止めない
-  StopScript = '$d = ''%s''; $p = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) -and [IO.Path]::GetFileName($_.Path) -notmatch ''^unins\d+\.exe$'' }; ' +
+  // - AppLocker / WDAC で制約付き言語モード（Constrained Language Mode）になっている PC でも動くよう、.NET の静的メソッド
+  //   （[IO.Path]::GetFileName など）は呼ばない（CLM では「この言語モードではメソッドを呼び出せない」エラーになり、
+  //   DroidWindow が動いていなくても StillRunning で止まる）。型名に頼らないよう、パスの先頭は Substring と -ieq（大文字小文字を区別しない）で比べる。
+  //   プロセス名は $_.Name（拡張子なし）で見る。途中で失敗したら止まったと見なさない（$ErrorActionPreference = 'Stop'）
+  // - インストール先はコマンドラインに埋め込まず、環境変数 DROIDWINDOW_APP_DIR で渡す（利用者名に ’ などの
+  //   PowerShell が引用符と見なす文字があっても壊れないように）。空や短すぎる値なら何も止めずに失敗にする
+  StopScript = '$ErrorActionPreference = ''Stop''; $d = $env:DROIDWINDOW_APP_DIR; ' +
+    'if (-not $d -or -not $d.EndsWith(''\'') -or $d.Length -lt 4) { exit 2 }; ' +
+    '$f = { $_.Path -and $_.Path.Length -ge $d.Length -and $_.Path.Substring(0, $d.Length) -ieq $d -and $_.Name -notmatch ''^unins\d+$'' }; ' +
+    '$p = @(Get-Process | Where-Object $f); ' +
     '$p | Stop-Process -Force -ErrorAction SilentlyContinue; $p | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue; ' +
-    'if (Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) -and [IO.Path]::GetFileName($_.Path) -notmatch ''^unins\d+\.exe$'' }) { exit 1 } else { exit 0 }';
+    'if (@(Get-Process | Where-Object $f).Count) { exit 1 } else { exit 0 }';
+
+// 子プロセス（PowerShell）に渡す環境変数を、このプロセスに設定する
+function SetEnvironmentVariable(lpName, lpValue: String): Boolean;
+  external 'SetEnvironmentVariableW@kernel32.dll stdcall';
 
 // 止められたら True（何も動いていなかったときも True）。PowerShell を起こせなかったときは確かめようがないので、今までどおり進める
-function StopDroidWindow(): Boolean;
+function StopProcessesIn(Dir: String): Boolean;
 var
   Code: Integer;
-  Dir: String;
 begin
-  Dir := AddBackslash(ExpandConstant('{app}'));
-  StringChangeEx(Dir, '''', '''''', True); // PowerShell の '...' の中に入れるので、' は '' にする
+  if not SetEnvironmentVariable('DROIDWINDOW_APP_DIR', AddBackslash(Dir)) then
+  begin
+    Result := False;
+    Exit;
+  end;
   if Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' + Format(StopScript, [Dir]) + '"',
+    '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "' + StopScript + '"',
     '', SW_HIDE, ewWaitUntilTerminated, Code) then
     Result := Code = 0
   else
     Result := True;
+end;
+
+// 名前を変える前のスタートメニューのフォルダー「Phone」から、DroidWindow（インストール先の exe）を指すショートカットだけを消す。
+// フォルダーは空になったときだけ消す（「Phone」はほかのアプリも使いうる名前なので、丸ごとは消さない。Shortcut.MigrateOldFolder と同じ考え方）
+procedure RemoveShortcutsTo(Folder, AppDir: String);
+var
+  Lnk: String;
+  FindRec: TFindRec;
+  Shell, Link: Variant;
+begin
+  if not DirExists(Folder) then
+    Exit;
+  AppDir := AnsiLowercase(AddBackslash(AppDir));
+  if Length(AppDir) < 4 then
+    Exit;
+  try
+    Shell := CreateOleObject('WScript.Shell');
+  except
+    Exit; // ショートカットの中身を読めないなら、何も消さない
+  end;
+  if FindFirst(Folder + '\*.lnk', FindRec) then
+  begin
+    try
+      repeat
+        Lnk := Folder + '\' + FindRec.Name;
+        try
+          Link := Shell.CreateShortcut(Lnk);
+          if Pos(AppDir, AnsiLowercase(Link.TargetPath)) = 1 then
+            DeleteFile(Lnk);
+        except
+          // 読めないショートカットは残す
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+  RemoveDir(Folder); // 空でなければ消えない
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    RemoveShortcutsTo(ExpandConstant('{userprograms}\Phone'), ExpandConstant('{app}'));
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -108,7 +168,7 @@ var
   ResultCode: Integer;
 begin
   // 止められなければ、何も消さないうちにやめる（ここで返すと [InstallDelete] の前に終わる）
-  if StopDroidWindow() then
+  if StopProcessesIn(ExpandConstant('{app}')) then
     Result := ''
   else
   begin
@@ -121,7 +181,7 @@ end;
 
 function InitializeUninstall(): Boolean;
 begin
-  Result := StopDroidWindow();
+  Result := StopProcessesIn(ExpandConstant('{app}'));
   if not Result then
     SuppressibleMsgBox(CustomMessage('StillRunning'), mbError, MB_OK, IDOK); // /SUPPRESSMSGBOXES のときは出さずに進む
 end;

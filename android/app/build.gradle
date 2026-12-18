@@ -20,8 +20,9 @@ if (keystoreFile.exists()) {
     throw new GradleException("-PrequireReleaseKey: android/keystore.properties がありません（配る APK は正式な鍵で署名する。docs/STORE.md §5）")
 }
 
-// 正式な鍵で署名したときだけ、APK の隣に「release と APK の SHA-256」を書く。PC 版の Store 用ビルド（ScrcpyLauncher.csproj）が
-// これを見て、debug の鍵の APK を同梱しないようにする。debug の鍵のときは消す
+// 正式な鍵で署名したときだけ、APK の隣に「release・APK の SHA-256・versionName」を書く。PC 版の Store 用ビルド
+// （ScrcpyLauncher.csproj）がこれを見て、debug の鍵の APK や、versionName を上げたあと作り直していない古い APK を
+// 同梱しないようにする。debug の鍵のときは消す
 tasks.matching { it.name == "assembleRelease" }.configureEach {
     doLast {
         def dir = layout.buildDirectory.dir("outputs/apk/release").get().asFile
@@ -30,7 +31,7 @@ tasks.matching { it.name == "assembleRelease" }.configureEach {
         if (keystoreFile.exists() && apk.exists()) {
             def md = java.security.MessageDigest.getInstance("SHA-256")
             apk.eachByte(65536) { buf, n -> md.update(buf, 0, n) }
-            marker.text = "release " + md.digest().encodeHex().toString() + "\n"
+            marker.text = "release " + md.digest().encodeHex().toString() + " " + android.defaultConfig.versionName + "\n"
         } else {
             marker.delete()
         }

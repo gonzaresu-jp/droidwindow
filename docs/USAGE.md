@@ -9,7 +9,7 @@ dotnet publish windows\ScrcpyLauncher -c Release -o windows\dist
 ```
 → `windows\dist\DroidWindow.exe`（単一ネイティブバイナリ、約 2.8MB）。初回起動で `%APPDATA%\scrcpy-launcher\config.json` を作る。
 
-scrcpy を同梱するとき（Store 版など）は `-p:ScrcpyBundleDir=<scrcpy の Windows 版を展開したフォルダー> -p:AdbBundleDir=<自前ビルドの adb のフォルダー>` を付ける。`windows\dist\scrcpy\` に入り、設定の `scrcpyDir` が空（既定）ならそれを使う。adb は scrcpy に入っている Google のものを使わず、GitHub Actions の `build-adb`（`scripts/build/build-adb.sh`）で AOSP のソースからビルドしたものに差し替える（STORE.md（非公開の内部文書） §4）。`AdbBundleDir` が無いとビルドが止まる。同梱する scrcpy が、ライセンスを調べた版（`windows\scrcpy-bundle\scrcpy-files.sha256`）と違うときも止まる（scrcpy の版を上げたら STORE.md（非公開の内部文書） §4-2 の手順で更新する）。ヘルパーの APK が無いとき、正式な鍵で署名されていないときも止まる（先に android で `assembleRelease` を実行しておく。署名の確認は、手元で試すだけなら `-p:AllowDebugHelper=true` で外せる。STORE.md（非公開の内部文書） §5）。
+scrcpy を同梱するとき（Store 版など）は `-p:ScrcpyBundleDir=<scrcpy の Windows 版を展開したフォルダー> -p:AdbBundleDir=<自前ビルドの adb のフォルダー>` を付ける。`windows\dist\scrcpy\` に入り、設定の `scrcpyDir` が空（既定）ならそれを使う。adb は scrcpy に入っている Google のものを使わず、GitHub Actions の `build-adb`（`scripts/build/build-adb.sh`）で AOSP のソースからビルドしたものに差し替える（STORE.md（非公開の内部文書） §4）。`AdbBundleDir` が無いとビルドが止まる。同梱する scrcpy が、ライセンスを調べた版（`windows\scrcpy-bundle\scrcpy-files.sha256`）と違うときも止まる（scrcpy の版を上げたら STORE.md（非公開の内部文書） §4-2 の手順で更新する）。ヘルパーの APK が無いとき、正式な鍵で署名されていないとき、`-p:HelperVersion=<versionName>` が無いとき・APK の版がそれと違うとき（versionName を上げたあと APK を作り直していない）も止まる（先に android で `assembleRelease -PrequireReleaseKey` を実行しておく。`scripts/build/build-installer.sh`・`build-msix.sh` は HelperVersion を自動で渡す。署名と版の確認は、手元で試すだけなら `-p:AllowDebugHelper=true` で外せる。STORE.md（非公開の内部文書） §5）。
 
 #### インストーラー（Store を通さない版を配るとき）
 ```bash
@@ -22,7 +22,7 @@ SCRCPY_BUNDLE_DIR=<scrcpy を展開したフォルダー> ADB_BUNDLE_DIR=<adb-se
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 cd android; .\gradlew.bat assembleRelease
 ```
-→ `android\app\build\outputs\apk\release\app-release.apk`（約 13KB）。`android\keystore.properties` があればその鍵で、無ければ debug 鍵で署名する。配るものは `.\gradlew.bat assembleRelease -PrequireReleaseKey` でビルドする（鍵が無ければ止まる。STORE.md（非公開の内部文書） §5）。
+→ `android\app\build\outputs\apk\release\app-release.apk`（約 13KB）。`android\keystore.properties` があればその鍵で、無ければ debug 鍵で署名する。正式な鍵で署名したときは、隣に `app-release.signing.txt`（`release <APK の SHA-256> <versionName>`）を書く（PC 版の同梱のときの確認に使う）。配るものは `.\gradlew.bat assembleRelease -PrequireReleaseKey` でビルドする（鍵が無ければ止まる。STORE.md（非公開の内部文書） §5）。
 Gradle は JDK 21 で動かす（`android/gradle/gradle-daemon-jvm.properties`）。PATH の java が 25 以降だと、lint（`lintVitalAnalyzeRelease`）が JDK の版の文字列を読めずに落ちるため。版はちょうど 21 が要る（17 や 25 しか無いと「条件に合う JDK が無い」と止まる）。Gradle は、すでに入っている JDK 21（Android Studio の jbr・`~/.gradle/jdks`・Eclipse Adoptium など）を探して使い、自分でダウンロードはしない。Android Studio では、設定の「Gradle JDK」よりこの指定が優先される。
 
 ## 初回設定（一度だけ）
@@ -64,7 +64,7 @@ PC で開いたアプリのウィンドウにも同じアイコンを使う（`i
 
 ## 毎回
 
-トレイアイコンをクリックしてアプリを選ぶか、スタートメニューのショートカットを開くだけ。トレイは接続を監視しない（メニューで選んだときだけ接続する）。接続順は USB → 接続済み TCP → mDNS（同一 LAN）→ fallbackHosts。
+トレイアイコンを右クリックしてアプリを選ぶか、スタートメニューのショートカットを開くだけ。トレイは接続の状態を見張り、起動時と切れたときは自分からもつなぎに行く（下の「つながっているかの見分け方」）。アプリを開くときの接続順は USB → 接続済み TCP → mDNS（同一 LAN）→ fallbackHosts。
 
 - ショートカット（`DroidWindow app <package>` など）から開いても、実際に scrcpy を起動するのはトレイ（WM_COPYDATA で依頼。トレイが動いていなければ起動して待つ）。トレイが見守るので、次の 2 つが使える
 - 自動のつなぎ直し（`autoReconnect`、既定オン）: scrcpy が「端末との接続が切れた」（終了コード 2）で終わったら、5 秒おきに最大 1 分つなぎ直しを試し、つながったら同じものを開き直す。ウィンドウを閉じたとき（終了コード 0）と、開いてから 30 秒以内に切れたとき（開いては切れる、を繰り返さないため）は何もしない
@@ -83,7 +83,7 @@ PC で開いたアプリのウィンドウにも同じアイコンを使う（`i
 - 位置情報の権限は使わない（Wi-Fi 名を読むのに要るため、0.9.15 で名前で見分けるのをやめた。0.9.14 までに信頼した Wi-Fi は、その Wi-Fi でワイヤレスデバッグがオンのときに開くと引き継がれる）
 
 - 常駐しない。`BOOT_COMPLETED` で「Wi-Fi 接続時に起こして」と OS に登録（`registerNetworkCallback(PendingIntent)`）し、Wi-Fi 接続イベントで `adb_wifi_enabled=1` を書き戻すだけ
-- 権限 `WRITE_SECURE_SETTINGS` は adb からしか付与できない（design.md §4）
+- 権限 `WRITE_SECURE_SETTINGS` は adb からしか付与できない（ホームの「権限を付与」＝ `DroidWindow grant` が adb で付ける）
 - 表示言語（0.9.3 以降）: ヘルパーの画面の「言語 / Language / 语言」で、端末の設定に合わせる／日本語／English／简体中文を選ぶ。Android 13 以降はアプリごとの言語（`LocaleManager`、`res/xml/locales_config.xml`）なので、端末の設定の「アプリの言語」と同じもの。Android 12 までは選んだものを覚え、画面とサービス（PC で使用中の通知など）だけその言語にする
 
 ## 入力と貼り付け（トレイ常駐中に有効）
@@ -122,7 +122,8 @@ PC で開いたアプリのウィンドウにも同じアイコンを使う（`i
 
 - トレイのアイコンが灰色のときは、スマホとつながっていない。色がついていればつながっている
 - アイコンにマウスを乗せるか、メニューを開くと先頭に「スマホとつながっています（USB / Wi-Fi）」などと出る。押すとメイン画面のホームを開く
-- トレイを起動した直後は「スマホを探しています…」。USB → すでにつながっているもの → 同じ Wi-Fi（ペアリング済みのスマホ）の順につなぎに行く。予備の接続先（Tailscale など）には、アプリを開いたときだけつなぐ
-- その後は 15 秒ごとに状態を見る（自分からはつなぎに行かない。アプリを開くとつなぎ直す）。2 回続けて見えなかったら「切れた」とする
+- トレイを起動した直後は「スマホを探しています…」。USB → すでにつながっているもの → 同じ Wi-Fi（ペアリング済みのスマホ。mDNS で探す）の順につなぎに行き、見つかるまで 2 秒ごとに最大 30 秒探す。予備の接続先（Tailscale など）には、アプリを開いたときだけつなぐ
+- その後は 15 秒ごとに状態（`adb devices`）を見る。見えなくなったら「スマホとつなぎ直しています…」にして、5 秒ごとに mDNS でスマホの新しいポートを探してつなぎ直し、30 秒見つからなければ「つながっていません」にする（スリープのたびにスマホ側の adb が再起動してポートが変わる機種があるため）
+- 設定の「同じ Wi-Fi のスマホに自動でつなぐ」（config の `autoConnectWifi`、既定オン）をオフにすると、起動時の Wi-Fi の探索と切れたときのつなぎ直しをしない（USB とすでにつながっているものだけ見る。見えなくなったらすぐ「つながっていません」）。オフでも、アプリを開くときはつなぐ
 - つながった・切れたの通知は、5 分に 1 回まで
 

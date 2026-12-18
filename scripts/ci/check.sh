@@ -13,8 +13,10 @@ while IFS= read -r -d '' f; do
 done < <(git ls-files -z -- '*.sh' 'scripts/hooks/*')
 
 echo "[check] 秘密情報らしきファイルが追跡されていないか"
+# .env・鍵ファイルに加え、ヘルパーの署名に使う keystore.properties とキーストア・証明書（.jks / .keystore /
+# .p12 / .pfx）も対象（.gitignore と揃える）。keystore.properties.example は見本なので除く
 secret_files="$(git ls-files \
-  | grep -E '(^|/)\.env(\.[^/]+)?$|\.pem$|id_rsa|\.key$' \
+  | grep -E '(^|/)\.env(\.[^/]+)?$|\.pem$|id_rsa|\.key$|(^|/)keystore\.properties$|\.(jks|keystore|p12|pfx)$' \
   | grep -vE '(^|/)\.env\.example$' || true)"
 if [ -n "$secret_files" ]; then
   echo "  NG: 秘密情報らしきファイルが Git 管理されています:"
@@ -28,6 +30,9 @@ else
   echo "[check] 秘密値らしき文字列（トークン・鍵）"
   bash scripts/ci/secret-scan.sh || fail=1
 fi
+
+echo "[check] 秘密値検査（secret-scan.sh）の検出テスト"
+bash scripts/ci/test-secret-scan.sh || fail=1
 
 if [ -f scripts/guard/guard-check.sh ]; then
   echo "[check] エージェント用ガード（scripts/guard）の判定テスト"

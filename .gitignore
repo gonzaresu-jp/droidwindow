@@ -6,6 +6,9 @@
 android/keystore.properties
 *.jks
 *.keystore
+# MSIX などの署名証明書（秘密鍵入り）
+*.p12
+*.pfx
 *.pem
 *.key
 id_rsa*
