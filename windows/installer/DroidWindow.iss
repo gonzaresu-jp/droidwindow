@@ -85,13 +85,14 @@ const
   // アンインストーラー（unins000.exe）は自分自身なので止めない（止めると呼び出し元にアンインストールの失敗が返る）。
   // ほかの利用者のプロセスは、管理者でないとパスが読めないので対象にならない。Android Studio などのほかの adb は、パスが違うので止めない
   // - AppLocker / WDAC で制約付き言語モード（Constrained Language Mode）になっている PC でも動くよう、.NET の静的メソッド
-  //   （[IO.Path]::GetFileName など）は呼ばない（呼ぶと絞り込みが黙って 0 件になり、止めないまま入れ替えに進んでしまう）。
+  //   （[IO.Path]::GetFileName など）は呼ばない（CLM では「この言語モードではメソッドを呼び出せない」エラーになり、
+  //   DroidWindow が動いていなくても StillRunning で止まる）。型名に頼らないよう、パスの先頭は Substring と -ieq（大文字小文字を区別しない）で比べる。
   //   プロセス名は $_.Name（拡張子なし）で見る。途中で失敗したら止まったと見なさない（$ErrorActionPreference = 'Stop'）
   // - インストール先はコマンドラインに埋め込まず、環境変数 DROIDWINDOW_APP_DIR で渡す（利用者名に ’ などの
   //   PowerShell が引用符と見なす文字があっても壊れないように）。空や短すぎる値なら何も止めずに失敗にする
   StopScript = '$ErrorActionPreference = ''Stop''; $d = $env:DROIDWINDOW_APP_DIR; ' +
     'if (-not $d -or -not $d.EndsWith(''\'') -or $d.Length -lt 4) { exit 2 }; ' +
-    '$f = { $_.Path -and $_.Path.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) -and $_.Name -notmatch ''^unins\d+$'' }; ' +
+    '$f = { $_.Path -and $_.Path.Length -ge $d.Length -and $_.Path.Substring(0, $d.Length) -ieq $d -and $_.Name -notmatch ''^unins\d+$'' }; ' +
     '$p = @(Get-Process | Where-Object $f); ' +
     '$p | Stop-Process -Force -ErrorAction SilentlyContinue; $p | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue; ' +
     'if (@(Get-Process | Where-Object $f).Count) { exit 1 } else { exit 0 }';
