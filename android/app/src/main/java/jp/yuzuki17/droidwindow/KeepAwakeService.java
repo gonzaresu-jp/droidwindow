@@ -75,7 +75,7 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
                 | PowerManager.ACQUIRE_CAUSES_WAKEUP, "scrcpyhelper:rewake");
         w.acquire(1000);
         // 使っている間の WakeLock が何かの理由で切れていたら掴み直す（切れたままだと、消えては点ける点滅が続く）
-        if (lock == null || !lock.isHeld()) acquireLock();
+        if (lock == null || !lock.isHeld()) grabLock();
         userWoke = true;
         Log.i(Restorer.TAG, "keep awake: rewake");
     }
@@ -103,9 +103,8 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
             dm.registerDisplayListener(this, handler);
             registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
         }
-        acquireLock();
-        handler.removeCallbacks(renew);
-        handler.postDelayed(renew, RENEW_MS);
+        // 既に掴んでいても必ず掴み直す（期限と更新タイマーを、この開始時刻から数え直すため）
+        grabLock();
         Log.i(Restorer.TAG, "keep awake: start, a11y=" + a11yOn);
         // 仮想ディスプレイがまだ作られていない場合に備え、少し待ってから確認する（再起動では張り直す）
         handler.removeCallbacks(stopCheck);
@@ -113,23 +112,27 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
         return START_NOT_STICKY;
     }
 
-    /** 使っている間スリープさせない（本体パネルは scrcpy の --turn-screen-off が消す） */
-    private void acquireLock() {
-        if (lock != null && lock.isHeld()) return; // 6 時間の期限で切れていたら掴み直す
+    /**
+     * 使っている間スリープさせない（本体パネルは scrcpy の --turn-screen-off が消す）。
+     * 保持中でも必ず新しい WakeLock を掴み直し（新しいものを掴んでから古いものを放すので、途切れない）、
+     * 期限の更新タイマーも張り直す。こうしないと、保持中の再呼出しで WakeLock の期限は古いままなのに
+     * 更新タイマーだけ先送りされ、6 時間で失効する。
+     */
+    private void grabLock() {
+        PowerManager.WakeLock old = lock;
         PowerManager pm = getSystemService(PowerManager.class);
         //noinspection deprecation
         lock = pm.newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK, "scrcpyhelper:session");
         lock.acquire(LOCK_MS); // 万一の取りこぼしでも 6 時間で解放
+        if (old != null && old.isHeld()) old.release();
+        handler.removeCallbacks(renew);
+        handler.postDelayed(renew, RENEW_MS);
     }
 
-    /** 期限が来る前に掴み直す（新しいものを掴んでから古いものを放すので、途切れない）。仮想ディスプレイが無ければ止まる */
+    /** 期限が来る前に掴み直す。仮想ディスプレイが無ければ止まる */
     private void renewLock() {
         if (!scrcpyDisplayExists()) { stopIfUnused(); return; }
-        PowerManager.WakeLock old = lock;
-        lock = null;
-        acquireLock();
-        if (old != null && old.isHeld()) old.release();
-        handler.postDelayed(renew, RENEW_MS);
+        grabLock();
         Log.i(Restorer.TAG, "keep awake: renewed wake lock");
     }
 
