@@ -17,7 +17,7 @@ internal static partial class Helper
     /// Install が成功したときの先頭の文言（WelcomeWindow が成功かどうかの判定に使う）
     public static string InstalledMessage => L.T("ヘルパーを入れました。", "Installed the helper app.", "已安装助手应用。");
 
-    public static readonly Version BundledVersion = new(0, 9, 18);
+    public static readonly Version BundledVersion = new(0, 9, 19);
 
     /// スマホのヘルパーが同梱の版より古いか（"0.4.0 以前" のように版が読めないものも古いとみなす）
     public static bool IsOutdated(string? version) =>

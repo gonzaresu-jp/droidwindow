@@ -187,23 +187,64 @@ final class Restorer {
         if (ssid == null && hasIpv4(c)) return true;
         boolean want = ssid != null && trusted(c).contains(ssid);
         if (isWifiDebugOn(c) == want) return false;
+        write(c, want, ssid == null ? "unknown Wi-Fi" : ssid, ssid, R.string.ssid_unknown_short, why);
+        return false;
+    }
+
+    /**
+     * Wi-Fi から離れた（どの Wi-Fi にもつながっていない）ので、ワイヤレスデバッグをオフにする（WifiWatchService が呼ぶ）。
+     * Wi-Fi がなければワイヤレスデバッグは使えない。Android 自身もふつうはオフにするが、念のため合わせる。
+     * 信頼する Wi-Fi を一度も設定していない間は、apply と同じく何も変えない
+     */
+    static void leftWifi(Context c, String why) {
+        if (!isEnabled(c) || !hasPermission(c) || onWifi(c) || !configured(c) || !isWifiDebugOn(c)) return;
+        write(c, false, "no Wi-Fi", null, R.string.none, why);
+    }
+
+    /** ワイヤレスデバッグを切り替えて、画面に出す「最後の切り替え」を覚える。where はログ用、label は画面用（null なら labelRes） */
+    private static void write(Context c, boolean want, String where, String label, int labelRes, String why) {
         try {
             Settings.Global.putInt(c.getContentResolver(), KEY, want ? 1 : 0);
-            Log.i(TAG, "wireless debugging " + (want ? "on" : "off") + " on " + (ssid == null ? "unknown Wi-Fi" : ssid) + " (" + why + ")");
+            Log.i(TAG, "wireless debugging " + (want ? "on" : "off") + " on " + where + " (" + why + ")");
             // 受信側の Context は選んだ表示言語になっていない（Android 12 まで）ので、ここで合わせる
             Context l = Lang.wrap(c);
             prefs(c).edit().putLong("lastRestore", System.currentTimeMillis())
-                    .putString("lastAction", l.getString(R.string.last_action, l.getString(want ? R.string.on : R.string.off), ssid == null ? l.getString(R.string.ssid_unknown_short) : ssid)).apply();
+                    .putString("lastAction", l.getString(R.string.last_action, l.getString(want ? R.string.on : R.string.off), label != null ? label : l.getString(labelRes))).apply();
         } catch (SecurityException e) {
             Log.w(TAG, "apply failed", e);
         }
-        return false;
+    }
+
+    /** 信頼する Wi-Fi を常駐して見張るか（WatchGate.shouldWatch） */
+    static boolean shouldWatch(Context c) {
+        return WatchGate.shouldWatch(isEnabled(c), hasPermission(c), configured(c), trusted(c).size());
+    }
+
+    /**
+     * 常駐の見張り（WifiWatchService）を、今の設定に合わせて始める・止める。設定が変わったとき・起動完了・更新・
+     * Wi-Fi の見張りで起きたとき・画面を開いたときに呼ぶ。始めるのがバックグラウンドから許されないときは何もしない
+     * （次に画面を開いたときや再起動のときに始める。それまでは PendingIntent の見張りだけで、今までどおり動く）
+     */
+    static void syncWatch(Context c) {
+        Intent i = new Intent(c, WifiWatchService.class);
+        if (shouldWatch(c)) {
+            if (WifiWatchService.running()) return;
+            try {
+                c.startForegroundService(i);
+            } catch (RuntimeException e) { // Android 12 から: ForegroundServiceStartNotAllowedException
+                Log.w(TAG, "wifi watch: start not allowed now (" + e.getClass().getSimpleName() + ")");
+            }
+        } else {
+            c.stopService(i);
+        }
     }
 
     /**
      * Wi-Fi に繋がったら PendingIntent 経由で RestoreReceiver を起こすよう OS に登録する。
      * プロセスを常駐させずに済む（コールバック方式と違い、プロセスが死んでも OS が配送する）。
      * 登録は再起動で消えるので BOOT_COMPLETED のたびに張り直す。
+     * ただし、つないだ直後に一度届くだけで、経路が決まると数秒で外れることがある（#53）。信頼する Wi-Fi があるときは
+     * WifiWatchService がコールバックで見張る。これは、その常駐が省電力などで止められたときの控えとして残す
      */
     static void registerNetworkTrigger(Context c) {
         ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
