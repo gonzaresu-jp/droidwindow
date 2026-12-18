@@ -35,11 +35,13 @@ jobs:
       - name: AdbWinApi をビルド（MSVC）
         shell: bash
         run: bash scripts/build/build-adbwinapi.sh _adbwinapi "$PWD/_adbwinapi-out"
+      # build-adb.sh が直接使うもので MSYS2 の基本の環境に無いもの（perl・patch）は、base-devel の中身が変わっても
+      # 入るように名前を挙げる（base-devel から perl が外れて止まったことがある）
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
         with:
           msystem: UCRT64
           update: true
-          install: git base-devel
+          install: git base-devel perl patch
       - name: adb をビルド
         shell: msys2 {0}
         run: bash scripts/build/build-adb.sh "$PWD/adb-dist" "$PWD/_adbwinapi-out"
