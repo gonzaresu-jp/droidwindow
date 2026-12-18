@@ -32,29 +32,7 @@
     "pinnedApps": {
       "type": "array",
       "items": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "package": {
-            "type": "string"
-          },
-          "size": {
-            "type": "string",
-            "default": "",
-            "description": "アプリの画面の大きさ（例 1920x1080）。空ならスマホと同じ。トレイの「アプリの画面の形」から設定"
-          },
-          "window": {
-            "type": "string",
-            "default": "",
-            "description": "最後に動かした・大きさを変えたときのウィンドウの位置と大きさ（\"x,y,幅,高さ\"、物理画素、表示部分）。トレイ常駐中、ウィンドウを動かす・大きさを変えたときに自動で記録。空なら scrcpy に任せる"
-          }
-        },
-        "required": [
-          "name",
-          "package"
-        ]
+        "$ref": "#/$defs/pinnedApp"
       },
       "description": "ピン留めアプリ。このファイルを別 PC にコピーすれば持ち回れる"
     },
@@ -98,6 +76,11 @@
       "default": true,
       "description": "スマホとの接続が切れて PC のウィンドウが閉じたら、つなぎ直して開き直す（トレイ常駐中。最大 1 分試す）"
     },
+    "autoConnectWifi": {
+      "type": "boolean",
+      "default": true,
+      "description": "トレイが Wi-Fi（mDNS）でスマホを見つけたら自分でつなぐ（起動時の探索・切れたときのつなぎ直し）。オフでも、アプリを開くときはつなぐ"
+    },
     "forwardNotifications": {
       "type": "boolean",
       "default": false,
@@ -125,7 +108,11 @@
         "type": "object",
         "properties": {
           "name": { "type": "string", "description": "機種名（ro.product.model）" },
-          "pinnedApps": { "type": ["array", "null"], "description": "このスマホで PC で開くアプリ（pinnedApps と同じ形）。null ならまだ選んだことがない（共通の pinnedApps から始める）" }
+          "pinnedApps": {
+            "type": ["array", "null"],
+            "items": { "$ref": "#/$defs/pinnedApp" },
+            "description": "このスマホで PC で開くアプリ（pinnedApps と同じ形）。null ならまだ選んだことがない（共通の pinnedApps から始める）"
+          }
         }
       },
       "description": "つないだことのあるスマホ（製造番号 → 名前とアプリの一覧）。2 台以上あれば使うスマホを選べる"
@@ -135,6 +122,33 @@
       "items": { "type": "string" },
       "default": [],
       "description": "自動でつながないスマホの製造番号（ro.serialno）。「切る」「一覧から外す」で入り、USB でつなぐ・「つなぐ」・使うスマホに選ぶ・ペアリングで外れる"
+    }
+  },
+  "$defs": {
+    "pinnedApp": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "package": {
+          "type": "string"
+        },
+        "size": {
+          "type": "string",
+          "default": "",
+          "description": "アプリの画面の大きさ（例 1920x1080）。空ならスマホと同じ。トレイの「アプリの画面の形」から設定"
+        },
+        "window": {
+          "type": "string",
+          "default": "",
+          "description": "最後に動かした・大きさを変えたときのウィンドウの位置と大きさ（\"x,y,幅,高さ\"、物理画素、表示部分）。トレイ常駐中、ウィンドウを動かす・大きさを変えたときに自動で記録。空なら scrcpy に任せる"
+        }
+      },
+      "required": [
+        "name",
+        "package"
+      ]
     }
   }
 }

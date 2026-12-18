@@ -93,7 +93,10 @@
       ? Math.min(img.naturalWidth / fitW, 4) : 2;
     tx = 0; ty = 0; apply();
   }
-  img.addEventListener('dblclick', function (e) { e.preventDefault(); toggleZoom(); });
+  // ダブルクリック／ダブルタップの拡大は下の pointerup（マウスも含む）でだけ判定する。
+  // ここでも toggleZoom すると、マウスでは pointerup で拡大した直後に dblclick で戻ってしまう。
+  // dblclick は既定の動作（画像の選択など）を止めるだけにする
+  img.addEventListener('dblclick', function (e) { e.preventDefault(); });
   img.addEventListener('wheel', function (e) {
     e.preventDefault();
     scale = Math.max(1, Math.min(4, scale * (e.deltaY < 0 ? 1.15 : 0.87)));
