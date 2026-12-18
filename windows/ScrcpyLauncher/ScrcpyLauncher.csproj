@@ -24,7 +24,7 @@
        SDK が既定で選ぶ版（SDK 9.0.318 では 9.0.20）に脆弱性がある（GHSA-p3jp-9v83-76w9 / CVE-2026-111497、9.0.22 で修正）。
        SDK を上げて既定が新しくなったら、この行は外してよい（docs/agents/05-dependencies.md） -->
   <ItemGroup>
-    <PackageReference Include="Microsoft.DotNet.ILCompiler" Version="9.0.23" />
+    <PackageReference Include="Microsoft.DotNet.ILCompiler" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup>
     <!-- DroidWindow.exe に組み込まれる .NET の実行環境（NativeAOT）のライセンスと第三者の表示（MIT。ILCompiler 9.0.23 のパッケージに入っているもの）。
