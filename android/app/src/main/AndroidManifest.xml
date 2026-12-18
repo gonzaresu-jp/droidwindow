@@ -38,7 +38,7 @@
             </intent-filter>
         </activity>
 
-        <!-- 常駐サービスは持たない。起動完了とネットワーク変化のイベントでだけ起きる。
+        <!-- 起動完了とネットワーク変化のイベントでだけ起きる。
              公開しない（起動完了・更新はシステムから、ネットワーク変化と見直しはこのアプリの PendingIntent から届く） -->
         <receiver android:name=".RestoreReceiver" android:exported="false">
             <intent-filter>
@@ -46,6 +46,13 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- 信頼する Wi-Fi の見張り（Wi-Fi の変化のコールバックを受けるだけ。ポーリングしない）。
+             自動切替がオンで、信頼する Wi-Fi があるときだけ常駐する。公開しない -->
+        <service android:name=".WifiWatchService" android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Turn wireless debugging on and off as the device joins and leaves Wi-Fi networks the user trusts" />
+        </service>
         <service android:name=".KeepAwakeService" android:exported="true"
             android:permission="android.permission.DUMP"
             android:foregroundServiceType="specialUse">

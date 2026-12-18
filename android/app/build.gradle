@@ -47,8 +47,8 @@ android {
         applicationId "jp.yuzuki17.droidwindow"
         minSdk 30 // ワイヤレスデバッグ（adb_wifi_enabled）は Android 11 から
         targetSdk 34
-        versionCode 27
-        versionName "0.9.18" // 上げたら windows/ScrcpyLauncher/Helper.cs の BundledVersion も同じにする
+        versionCode 28
+        versionName "0.9.19" // 上げたら windows/ScrcpyLauncher/Helper.cs の BundledVersion も同じにする
     }
     signingConfigs {
         if (keystoreFile.exists()) {
@@ -72,4 +72,9 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+// 単体テスト（JVM で動かす。APK には入らない）: gradlew testDebugUnitTest
+dependencies {
+    testImplementation "junit:junit:4.13.2"
 }

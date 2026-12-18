@@ -63,6 +63,8 @@ public final class InfoReceiver extends BroadcastReceiver {
                 // PC から入れたばかりでヘルパーの画面を一度も開いていないと、Wi-Fi の見張りがまだ無い（再起動か更新で張られる）。
                 // 信頼する Wi-Fi を決めたこのときに張っておく
                 Restorer.registerNetworkTrigger(c);
+                // 信頼する Wi-Fi ができたので、常駐の見張りも始める（始められなければ、次に画面を開いたとき・再起動のとき）
+                Restorer.syncWatch(c);
                 setResult(0, "ssid=" + (ssid == null ? "" : ssid), null);
             } else if (action.endsWith(".OPEN_NOTICE")) {
                 setResult(0, NotifyService.open(c, intent.getIntExtra("id", 0), intent.getIntExtra("display", -1)), null);

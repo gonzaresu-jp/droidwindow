@@ -165,6 +165,7 @@ public final class MainActivity extends Activity {
             if (syncingToggle) return; // refresh が表示を合わせただけ（利用者の操作ではない）
             Restorer.prefs(this).edit().putBoolean("enabled", on).apply();
             Restorer.registerNetworkTrigger(this);
+            Restorer.syncWatch(this); // オフにしたら常駐も通知も止める
             refresh();
         });
         wcard.addView(toggle);
@@ -175,6 +176,7 @@ public final class MainActivity extends Activity {
             if (ssid == null) return;
             Restorer.setTrusted(this, ssid, !Restorer.trusted(this).contains(ssid));
             Restorer.apply(this, "manual");
+            Restorer.syncWatch(this); // 信頼する Wi-Fi が無くなったら止め、できたら始める
             refresh();
         });
         wcard.addView(trustButton, fullWidth(dp(8)));
@@ -435,6 +437,8 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Restorer.registerNetworkTrigger(this);
+        // 省電力などで常駐の見張りが止められていたら、画面を開いたこのとき（前面なので始められる）に始め直す
+        Restorer.syncWatch(this);
         ticker.removeCallbacks(tick);
         tick.run();
     }
@@ -526,7 +530,7 @@ public final class MainActivity extends Activity {
             for (String s : trusted) {
                 Button rm = button(0, false);
                 rm.setText(getString(R.string.main_remove, s));
-                rm.setOnClickListener(v -> { Restorer.setTrusted(this, s, false); Restorer.apply(this, "manual"); refresh(); });
+                rm.setOnClickListener(v -> { Restorer.setTrusted(this, s, false); Restorer.apply(this, "manual"); Restorer.syncWatch(this); refresh(); });
                 trustedList.addView(rm, fullWidth(dp(8)));
             }
         }

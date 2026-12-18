@@ -45,7 +45,7 @@ PC 版（Windows のトレイ常駐アプリ）が adb でスマホとつなが�
 
 | パス | 内容 |
 |---|---|
-| `android/` | スマホのヘルパー（Java。画面は `MainActivity`、PC からの指示は `InfoReceiver`・`PasteReceiver`、常駐は `KeepAwakeService`、通知は `NotifyService`、信頼する Wi-Fi は `Restorer`） |
+| `android/` | スマホのヘルパー（Java。画面は `MainActivity`、PC からの指示は `InfoReceiver`・`PasteReceiver`、常駐は `KeepAwakeService`（PC で使用中）と `WifiWatchService`（信頼する Wi-Fi の自動切替がオンのとき）、通知は `NotifyService`、信頼する Wi-Fi は `Restorer`） |
 | `windows/installer/` | 個人版のインストーラー（Inno Setup。`scripts/build/build-installer.sh` が作る） |
 | `windows/msix/` | Microsoft Store 用の MSIX のマニフェストとアイコン（`docs/MSIX.md`） |
 | `windows/ScrcpyLauncher/` | PC 版（C# NativeAOT・Win32 直呼び）。画面は `MainWindow.cs` の 1 枚（左のタブ＋右の中身）。タブの中身は各クラスが子パネル（`Win32.Panel`・WS_EX_CONTROLPARENT）として作る: ホーム＝`MainWindow`（接続状態・アプリのボタン）＋`StatusWindow`（ヘルパーの状態）、アプリを選ぶ＝`Picker`、設定＝`SettingsWindow`、はじめに＝`WelcomeWindow`。`PairWindow` だけは別のダイアログ。2 台以上のスマホ（使うスマホの選択・切る・つなぐ・一覧から外す）は `Phones.cs`、トレイの接続の見張りは `TrayStatus.cs`。Microsoft Store 版の体験版（Store のライセンスを読み、期限が来たらアプリを開かない・通知と「PC にコピー」を受け取らない）は `License.cs`（Store を通さない版は制限なし。試すときは環境変数 `DROIDWINDOW_LICENSE_SIM` に `trial:3` か `expired`。Store 版では `expired` だけが効く）。Tab/Enter は `MainWindow.DialogWindow` を `RunLoop` に渡して処理。トレイは `Tray.cs`（左クリックでメイン画面）。ダークテーマ（色・フォント・自前で描くボタン/スイッチ/タブ/カード）は `Theme.cs`: `Win32.Child` が作るときに自動で合わせ、各ウィンドウプロシージャは最初に `Theme.Handle` を呼ぶ |

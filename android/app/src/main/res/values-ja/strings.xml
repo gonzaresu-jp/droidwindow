@@ -8,6 +8,10 @@
     <string name="keep_awake_title">PC で使用中</string>
     <string name="keep_awake_text">PC のウィンドウを閉じると自動で終わります</string>
 
+    <string name="wifi_watch_channel">信頼する Wi-Fi</string>
+    <string name="wifi_watch_title">信頼する Wi-Fi を見ています</string>
+    <string name="wifi_watch_text">Wi-Fi に合わせてワイヤレスデバッグを切り替えます。アプリの画面でオフにできます</string>
+
     <string name="notify_hidden">新しい通知があります</string>
 
     <string name="share_ok">PC のクリップボードにコピーしました</string>
@@ -27,7 +31,7 @@
     <string name="main_current_wifi">接続中の Wi-Fi: %1$s</string>
     <string name="main_last_switch">最後の自動切り替え: %1$s</string>
     <string name="main_grant">権限 WRITE_SECURE_SETTINGS がありません。スマホを USB で PC につなぎ、PC の DroidWindow のホームで「権限を付与」を押してください（ヘルパーを入れる・更新するときにも自動で付与されます）。</string>
-    <string name="main_note">再起動後と Wi-Fi 接続時にだけ動きます。常駐はしません。\nWi-Fi は名前ではなく、ネットワークの範囲とルーターの IP で見分けます（位置情報の権限を使わないため）。読めないときは、安全のためオフにします。\nルーターの初期設定のままの Wi-Fi は、ほかの場所の Wi-Fi と同じに見えることがあり、そこでもオンになります（つなげるのは、ペアリング済みの PC だけです）。</string>
+    <string name="main_note">これがオンで信頼する Wi-Fi があるときは、Wi-Fi の変化を受けるために常駐し（定期的な確認はしません）、通知を出します。それ以外は常駐しません。\nWi-Fi は名前ではなく、ネットワークの範囲とルーターの IP で見分けます（位置情報の権限を使わないため）。読めないときは、安全のためオフにします。\nルーターの初期設定のままの Wi-Fi は、ほかの場所の Wi-Fi と同じに見えることがあり、そこでもオンになります（つなげるのは、ペアリング済みの PC だけです）。</string>
     <string name="on">オン</string>
     <string name="off">オフ</string>
     <string name="none">なし</string>
