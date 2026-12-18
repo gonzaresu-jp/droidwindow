@@ -104,10 +104,25 @@ internal static unsafe partial class Win32
     [LibraryImport("shell32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool Shell_NotifyIconW(uint msg, in NOTIFYICONDATAW d);
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial nint ExtractIconW(nint inst, string file, uint index);
     [LibraryImport("kernel32.dll")] public static partial nint GetModuleHandleW(nint name);
+    [LibraryImport("kernel32.dll")] public static partial uint GetACP();
+    [LibraryImport("kernel32.dll")]
+    public static partial int WideCharToMultiByte(uint cp, uint flags, char* wide, int wideLen, byte* mb, int mbLen, nint defChar, int* usedDefault);
     [LibraryImport("gdi32.dll", StringMarshalling = StringMarshalling.Utf16)]
     public static partial nint CreateFontW(int h, int w, int esc, int ori, int weight, uint italic, uint under, uint strike, uint charset, uint outp, uint clip, uint quality, uint pitch, string face);
 
     public static nint HInstance => GetModuleHandleW(0);
+
+    /// 文字（サロゲートペアなら 2 文字）が、システムの ANSI コードページ（日本語版なら 932）で表せるか。
+    /// ACP が UTF-8（65001）なら、すべて表せる
+    public static bool InAnsiCodePage(ReadOnlySpan<char> s)
+    {
+        const uint CP_ACP = 0, WC_NO_BEST_FIT_CHARS = 0x400;
+        if (s.IsEmpty || GetACP() == 65001) return true;
+        int used = 0;
+        byte* buf = stackalloc byte[16];
+        fixed (char* p = s)
+            return WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, p, s.Length, buf, 16, 0, &used) > 0 && used == 0;
+    }
 
     public static string GetText(nint h)
     {

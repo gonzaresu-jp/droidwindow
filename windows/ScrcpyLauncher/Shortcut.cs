@@ -84,7 +84,17 @@ internal static partial class Shortcut
     /// 予約された名前（CON・NUL・COM1 など。"NUL.foo" のように後ろに . が続くものも）なら前に "_" を付ける
     internal static string FileName(string name)
     {
-        var s = string.Concat(name.Split(Path.GetInvalidFileNameChars())).Trim().TrimEnd('.', ' ');
+        var s = string.Concat(name.Split(Path.GetInvalidFileNameChars()));
+        // WScript.Shell の Save は、システムの ANSI コードページで表せない文字（日本語版なら ‚ ‛ や絵文字・é など）を含むパスに
+        // 保存できない。そうした文字は "_" に置き換える
+        var sb = new System.Text.StringBuilder(s.Length);
+        for (int i = 0; i < s.Length; i++)
+        {
+            int n = char.IsHighSurrogate(s[i]) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]) ? 2 : 1;
+            if (Win32.InAnsiCodePage(s.AsSpan(i, n))) sb.Append(s, i, n); else sb.Append('_');
+            i += n - 1;
+        }
+        s = sb.ToString().Trim().TrimEnd('.', ' ');
         if (s == "") return "_";
         return ReservedNames.Contains(s.Split('.')[0].TrimEnd(' ')) ? "_" + s : s;
     }
