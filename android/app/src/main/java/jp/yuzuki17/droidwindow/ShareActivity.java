@@ -27,7 +27,7 @@ public final class ShareActivity extends Activity {
 
     private static final int MAX_SIDE = 4096;
 
-    private static int ceilDiv(int v, int d) { return (v + d - 1) / d; }
+    private static int ceilDiv(int v, int d) { return (int) (((long) v + d - 1) / d); } // long で足す（v が int の上限近くでも桁あふれしない）
 
     @Override
     protected void onCreate(Bundle b) {

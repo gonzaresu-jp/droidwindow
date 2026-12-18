@@ -12,15 +12,16 @@ import android.util.Log;
  * ほかのアプリからは呼べない（呼べると、手でオフにしたワイヤレスデバッグを勝手にオンにさせられる）。
  */
 public final class RestoreReceiver extends BroadcastReceiver {
-    /** つないだ直後で決められないとき、この受信の中で見直す間隔と回数（受信は 10 秒以内に終える） */
+    /** つないだ直後で決められないとき、この受信の中で見直す間隔と時間の上限（受信は 10 秒以内に終える。受け取ってから数え、余裕を残す） */
     private static final long POLL_MS = 1000;
-    private static final int POLLS = 8;
+    private static final long POLL_BUDGET_MS = 6000;
     /** それでも決められないときは、間を空けて見直す（インターネットの確認に時間がかかる Wi-Fi もある）。回数には上限を付ける */
     private static final long RECHECK_MS = 60 * 1000;
     private static final int RECHECKS = 5;
 
     @Override
     public void onReceive(Context c, Intent intent) {
+        long deadline = SystemClock.elapsedRealtime() + POLL_BUDGET_MS;
         String action = intent.getAction() == null ? "" : intent.getAction();
         boolean boot = Intent.ACTION_BOOT_COMPLETED.equals(action);
         boolean replaced = Intent.ACTION_MY_PACKAGE_REPLACED.equals(action);
@@ -47,7 +48,7 @@ public final class RestoreReceiver extends BroadcastReceiver {
         new Thread(() -> {
             try {
                 boolean pending = true;
-                for (int i = 0; i < POLLS && pending; i++) {
+                while (pending && SystemClock.elapsedRealtime() + POLL_MS <= deadline) {
                     SystemClock.sleep(POLL_MS);
                     pending = Restorer.apply(app, action + " (retry)");
                 }
