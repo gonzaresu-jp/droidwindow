@@ -55,7 +55,8 @@ public final class ImageProvider extends ContentProvider {
         if (old != null) for (File f : old) {
             String n = f.getName();
             // 古い届き物（貼られずに残ったもの）も、1 分たったら消す
-            if ((n.startsWith("img-") || n.startsWith("incoming-")) && now - f.lastModified() > 60000) //noinspection ResultOfMethodCallIgnored
+            // いま貼る画像（in）は消さない（書いてから 1 分たっていたり、時計が進んだりしても）
+            if ((n.startsWith("img-") || n.startsWith("incoming-")) && !f.equals(in) && now - f.lastModified() > 60000) //noinspection ResultOfMethodCallIgnored
                 f.delete();
         }
         File out = new File(d, "img-" + now + "-" + Long.toHexString(Double.doubleToLongBits(Math.random())) + ".png");
@@ -79,14 +80,27 @@ public final class ImageProvider extends ContentProvider {
         File f = file(u);
         // 書き込みは incoming.png にだけ（貼り付け用の画像は読み取り専用）
         if (!mode.equals("r") && !f.getName().startsWith("incoming")) throw new FileNotFoundException("read only");
-        return ParcelFileDescriptor.open(f, ParcelFileDescriptor.parseMode(mode));
+        int m = ParcelFileDescriptor.parseMode(mode);
+        // Android 10 以降、"w" は中身を消さない。同じ名前（incoming.png）に前より小さい画像を書くと、前の画像の後ろが残るので消す
+        // （書き込みだけのときに限る。"rw" と追記 "wa" は、ふつうどおり消さない）
+        if ((m & ParcelFileDescriptor.MODE_READ_WRITE) == ParcelFileDescriptor.MODE_WRITE_ONLY
+                && (m & ParcelFileDescriptor.MODE_APPEND) == 0) m |= ParcelFileDescriptor.MODE_TRUNCATE;
+        return ParcelFileDescriptor.open(f, m);
     }
 
     @Override public Cursor query(Uri u, String[] projection, String selection, String[] args, String sort) {
         File f;
         try { f = file(u); } catch (FileNotFoundException e) { return null; }
-        MatrixCursor c = new MatrixCursor(new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE});
-        c.addRow(new Object[]{f.getName(), f.length()});
+        // 頼まれた列だけを、頼まれた順に返す（SIZE だけを頼んで 0 列目を読むアプリがある）。知らない列は返さない
+        if (projection == null) projection = new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE};
+        java.util.List<String> cols = new java.util.ArrayList<>();
+        java.util.List<Object> row = new java.util.ArrayList<>();
+        for (String col : projection) {
+            if (OpenableColumns.DISPLAY_NAME.equals(col)) { cols.add(col); row.add(f.getName()); }
+            else if (OpenableColumns.SIZE.equals(col)) { cols.add(col); row.add(f.length()); }
+        }
+        MatrixCursor c = new MatrixCursor(cols.toArray(new String[0]), 1);
+        c.addRow(row.toArray());
         return c;
     }
 

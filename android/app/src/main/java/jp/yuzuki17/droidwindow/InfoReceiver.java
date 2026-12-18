@@ -43,9 +43,10 @@ public final class InfoReceiver extends BroadcastReceiver {
                                 == android.content.pm.PackageManager.PERMISSION_GRANTED), null);
             } else if (action.endsWith(".CHANNEL")) {
                 String sock = intent.getStringExtra("sock");
-                Channel.register(c, sock, intent.getBooleanExtra("notify", false), intent.getBooleanExtra("ntfid", false), intent.getBooleanExtra("dropLegacy", false));
+                // 覚えた名前（使えない文字を含む名前は共通の名前に直される）を返す。受け取ったままの名前は返さない
+                String saved = Channel.register(c, sock, intent.getBooleanExtra("notify", false), intent.getBooleanExtra("ntfid", false), intent.getBooleanExtra("dropLegacy", false));
                 // sock: 覚えた入口の名前（PC はこれが自分の名前と同じなら、PC ごとの入口を使う）。anyNotify: どれかの PC が通知を受けるか
-                setResult(0, "token=" + Channel.token(c) + (sock != null ? ";sock=" + sock : "")
+                setResult(0, "token=" + Channel.token(c) + (sock != null ? ";sock=" + saved : "")
                         + ";anyNotify=" + Channel.anyNotify(c), null);
             } else if (action.endsWith(".BYE")) {
                 Channel.forget(c, intent.getStringExtra("sock"));

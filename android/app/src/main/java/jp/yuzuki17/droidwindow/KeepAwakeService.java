@@ -51,6 +51,16 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
 
     private final Runnable stopCheck = this::stopIfUnused;
 
+    /** WakeLock の期限（万一の取りこぼしでも、この時間で解放される） */
+    private static final long LOCK_MS = 6 * 60 * 60 * 1000L;
+    /**
+     * 期限が来る前に掴み直す間隔。仮想ディスプレイがある間は掴み直し続ける。
+     * 期限で切れると、本体の画面が消えるたびに rewake で点け直す点滅が続き、「手に取った」と誤って覚えてしまう。
+     * Handler の時計はスリープ中は止まるが、WakeLock を掴んでいる間はスリープしないので、期限より前に届く
+     */
+    private static final long RENEW_MS = 5 * 60 * 60 * 1000L;
+    private final Runnable renew = this::renewLock;
+
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             rewake(); // 普通は onDisplayChanged で先に起こし直し済み（その場合は何もしない）
@@ -64,6 +74,8 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
         PowerManager.WakeLock w = pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK
                 | PowerManager.ACQUIRE_CAUSES_WAKEUP, "scrcpyhelper:rewake");
         w.acquire(1000);
+        // 使っている間の WakeLock が何かの理由で切れていたら掴み直す（切れたままだと、消えては点ける点滅が続く）
+        if (lock == null || !lock.isHeld()) acquireLock();
         userWoke = true;
         Log.i(Restorer.TAG, "keep awake: rewake");
     }
@@ -92,6 +104,8 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
             registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
         }
         acquireLock();
+        handler.removeCallbacks(renew);
+        handler.postDelayed(renew, RENEW_MS);
         Log.i(Restorer.TAG, "keep awake: start, a11y=" + a11yOn);
         // 仮想ディスプレイがまだ作られていない場合に備え、少し待ってから確認する（再起動では張り直す）
         handler.removeCallbacks(stopCheck);
@@ -105,7 +119,18 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
         PowerManager pm = getSystemService(PowerManager.class);
         //noinspection deprecation
         lock = pm.newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK, "scrcpyhelper:session");
-        lock.acquire(6 * 60 * 60 * 1000L); // 万一の取りこぼしでも 6 時間で解放
+        lock.acquire(LOCK_MS); // 万一の取りこぼしでも 6 時間で解放
+    }
+
+    /** 期限が来る前に掴み直す（新しいものを掴んでから古いものを放すので、途切れない）。仮想ディスプレイが無ければ止まる */
+    private void renewLock() {
+        if (!scrcpyDisplayExists()) { stopIfUnused(); return; }
+        PowerManager.WakeLock old = lock;
+        lock = null;
+        acquireLock();
+        if (old != null && old.isHeld()) old.release();
+        handler.postDelayed(renew, RENEW_MS);
+        Log.i(Restorer.TAG, "keep awake: renewed wake lock");
     }
 
     private void releaseLock() {

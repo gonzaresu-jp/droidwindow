@@ -98,9 +98,12 @@ final class Channel {
         return false;
     }
 
-    /** PC の CHANNEL から: その PC の入口の名前と設定を覚える。名前が無ければ（古い PC）共通の名前 */
-    /** dropLegacy: この PC が更新前に共通の名前を使っていた（PC が自分の接続にその入口を見つけた）。共通の名前の登録を消す */
-    static synchronized void register(Context c, String sock, boolean notify, boolean ntfid, boolean dropLegacy) {
+    /**
+     * PC の CHANNEL から: その PC の入口の名前と設定を覚える。名前が無い（古い PC）・使えない文字を含むときは共通の名前。
+     * dropLegacy: この PC が更新前に共通の名前を使っていた（PC が自分の接続にその入口を見つけた）。共通の名前の登録を消す。
+     * 覚えた名前を返す（PC への返事にはこちらを使う。受け取ったままの名前を返すと、使っていない名前を伝えてしまう）
+     */
+    static synchronized String register(Context c, String sock, boolean notify, boolean ntfid, boolean dropLegacy) {
         if (sock == null || !sock.matches("[a-z0-9_]{1,64}")) sock = SOCKET;
         Set<String> out = new HashSet<>();
         out.add(new Pc(sock, notify, ntfid, System.currentTimeMillis()).encode());
@@ -111,6 +114,7 @@ final class Channel {
             out.add(pc.encode());
         }
         Restorer.prefs(c).edit().putStringSet("pcs", out).apply();
+        return sock;
     }
 
     /** PC のトレイが終わるとき（BYE）: その PC を忘れる（通知を出し続けたり、待たされたりしないように） */
@@ -130,12 +134,22 @@ final class Channel {
         List<Thread> threads = new ArrayList<>();
         for (int i = 0; i < to.size(); i++) {
             final int k = i;
-            Thread t = new Thread(() -> r[k] = requestTo(c, to.get(k).sock, head.apply(to.get(k)), body), "channel-send");
+            Thread t = new Thread(() -> {
+                String x = requestTo(c, to.get(k).sock, head.apply(to.get(k)), body);
+                synchronized (r) { r[k] = x; }
+            }, "channel-send");
             t.start();
             threads.add(t);
         }
-        for (Thread t : threads) { try { t.join(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } }
-        for (String x : r) replies.add(x);
+        try {
+            for (Thread t : threads) t.join();
+        } catch (InterruptedException e) {
+            // 待っている側が止められた（通知を送るサービスが終わるなど）。送っている途中のものにも伝えて、待たずに戻る
+            // （ソケットの読み書きは割り込みでは止まらないが、それぞれの待ち時間で終わる）
+            for (Thread t : threads) t.interrupt();
+            Thread.currentThread().interrupt();
+        }
+        synchronized (r) { for (String x : r) replies.add(x); }
         return replies;
     }
 
@@ -175,11 +189,13 @@ final class Channel {
             String nonce = mine + ":" + reply[1];
             byte[] pc = reply[0].getBytes(StandardCharsets.US_ASCII);
             if (!MessageDigest.isEqual(pc, mac(token, "pc:" + nonce).getBytes(StandardCharsets.US_ASCII))) return null;
+            // 確かめ合えたら、本文を送る前に待ち時間を延ばす。この待ち時間は受け取りだけでなく送り出しにも効くので、
+            // 送ったあとで延ばしたのでは、Wi-Fi 越しの大きな画像の送り出しが 5 秒で切れてしまう
+            s.setSoTimeout(15000);
             line(out, head);
             line(out, mac(token, "phone:" + nonce + ":" + head));
             if (body != null) body.write(out);
             out.flush();
-            s.setSoTimeout(15000);
             return readLine(in);
         } catch (IOException | GeneralSecurityException e) {
             return null;
