@@ -8,3 +8,8 @@ updates:
     directory: "/android"
     schedule:
       interval: "monthly"
+  # 脆弱性対応で版を固定している Microsoft.DotNet.ILCompiler（ScrcpyLauncher.csproj）を見張る
+  - package-ecosystem: "nuget"
+    directory: "/windows/ScrcpyLauncher"
+    schedule:
+      interval: "monthly"

@@ -16,7 +16,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      # 外部のアクションはコミットで固定する（build-adb.yml と同じ）。認証情報はディスクに残さない
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # ランタイムのセットアップが必要ならここに追加する（例: actions/setup-node@v4 + npm ci）
       - name: 検査
         run: bash scripts/ci/check.sh

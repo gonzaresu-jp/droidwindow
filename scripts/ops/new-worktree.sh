@@ -12,7 +12,14 @@ if [ -z "$slug" ] || ! printf '%s' "$slug" | grep -Eq '^[a-z0-9][a-z0-9._-]*$'; 
   exit 1
 fi
 
-repo="$(git rev-parse --show-toplevel)"
+# worktree の中から実行しても、元のリポジトリ（共通の .git がある側）を基準にする
+# （--show-toplevel だと worktree 自身が基準になり、<slug>-worktrees が入れ子にできる）
+common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
+if [ "$(basename "$common")" = ".git" ]; then
+  repo="$(dirname "$common")"
+else
+  repo="$(git rev-parse --show-toplevel)"
+fi
 name="$(basename "$repo")"
 root="${WORKTREE_ROOT:-$(dirname "$repo")/${name}-worktrees}"
 dest="$root/$slug"
