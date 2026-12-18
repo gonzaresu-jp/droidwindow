@@ -15,10 +15,14 @@ internal static partial class Pairing
         addr = addr.Trim();
         // コードが空で「IP アドレスとポート」だけあれば、ペアリング済みのスマホにつなぐだけにする
         // （mDNS が使えない adb では、ペアリングのあとにつなぐ先を自分で見つけられないため）
-        if (code == "" && AddrFormat().IsMatch(addr))
+        if (code == "" && Connector.ValidHostPort(addr))
         {
             var (_, co) = Tools.Run(Tools.Adb(c), ["connect", addr], 15000);
-            return co.Contains("connected to")
+            // "connected to" は、つながりかけて許可待ち（unauthorized）・offline のままでも出る。一覧で使える状態になったかも見る
+            bool ok = co.Contains("connected to") && Connector.Online(c).Any(d => d.Serial == addr);
+            if (ok) Phones.Unpause(Phones.HardwareOf(c, addr)); // 自分でつないだスマホは、切っていても、また使う
+            else if (co.Contains("connected to")) Tools.Run(Tools.Adb(c), ["disconnect", addr], 3000); // 使えないまま残さない
+            return ok
                 ? L.T($"Wi-Fi でつなぎました（{addr}）。", $"Connected over Wi-Fi ({addr}).", $"已通过 Wi-Fi 连接（{addr}）。") + Trust(c, addr)
                 : L.T("つなげませんでした。スマホの「ワイヤレス デバッグ」の画面のいちばん上にある「IP アドレスとポート」か、まだペアリングしていなければペア設定コードを入れてください。\n", "Couldn’t connect. Enter the “IP address & Port” at the top of the phone’s Wireless debugging screen, or the pairing code if this PC isn’t paired yet.\n", "无法连接。请输入手机“无线调试”界面顶部的“IP 地址和端口”；如果尚未配对，请输入配对码。\n") + co.Trim();
         }
@@ -34,7 +38,7 @@ internal static partial class Pairing
                 if (NoMdns(mdns))
                     return L.T("この PC の adb ではスマホを自動で見つけられません。ペア設定コードの画面に出ている「IP アドレスとポート」も入れてください。", "This PC’s adb can’t find the phone automatically. Also enter the “IP address & Port” shown on the pairing code screen.", "此电脑的 adb 无法自动查找手机。请同时输入配对码界面上显示的“IP 地址和端口”。");
                 // 同じ Wi-Fi で、ほかのスマホもペアリングの画面を開いていることがある。見つかったものを全部試す
-                candidates = PairingService().Matches(mdns).Select(m => m.Groups[1].Value).Distinct().ToList();
+                candidates = PairingService().Matches(mdns).Select(m => m.Groups[1].Value).Where(Connector.ValidHostPort).Distinct().ToList();
                 if (candidates.Count > 0) addr = candidates[0];
             }
             if (addr == "")
@@ -43,7 +47,7 @@ internal static partial class Pairing
                        L.T("・スマホで「ペア設定コードによるデバイスのペア設定」の画面を開いたままか\n", "• Is the “Pair device with pairing code” screen still open on the phone?\n", "・手机上是否仍打开着“使用配对码配对设备”界面\n") +
                        L.T("を確かめてください。見つからない場合は、その画面の「IP アドレスとポート」を入れてください。", "If it still isn’t found, enter the “IP address & Port” shown on that screen.", "请检查以上两点。若仍找不到，请输入该界面上显示的“IP 地址和端口”。");
         }
-        else if (!AddrFormat().IsMatch(addr))
+        else if (!Connector.ValidHostPort(addr))
             return L.T("IP アドレスとポートは 192.168.1.10:37000 のように入れてください。", "Enter the IP address and port like 192.168.1.10:37000.", "请按 192.168.1.10:37000 的格式输入 IP 地址和端口。");
 
         var (_, o) = Tools.Run(Tools.Adb(c), ["pair", addr, code], 30000);
@@ -84,7 +88,8 @@ internal static partial class Pairing
                 var target = m.Groups[1].Value;
                 if (!target.StartsWith(ip + ":")) continue; // 同じ LAN の別のスマホには繋がない
                 var (_, co) = Tools.Run(Tools.Adb(c), ["connect", target]);
-                if (!co.Contains("connected to")) continue;
+                // "connected to" は unauthorized・offline のままでも出るので、一覧で使える状態かも見る
+                if (!co.Contains("connected to") || !Connector.Online(c).Any(d => d.Serial == target)) continue;
                 Phones.Unpause(Phones.HardwareOf(c, target)); // ペアリングしてつないだスマホは、切っていても、また使う
                 return new(true, L.T($"ペアリングして、Wi-Fi でつなぎました（{target}）。\n次からは、同じ Wi-Fi ならケーブルなしで使えます。", $"Paired and connected over Wi-Fi ({target}).\nFrom now on, you can use it without a cable on the same Wi-Fi.", $"已配对并通过 Wi-Fi 连接（{target}）。\n以后在同一 Wi-Fi 下无需数据线即可使用。") + Trust(c, target));
             }
@@ -101,10 +106,14 @@ internal static partial class Pairing
     /// 数秒〜20 秒ほどかかるので UI スレッドから呼ばない
     public static WifiResult ConnectOverUsb(Config c, string serial)
     {
-        string Sh(params string[] a) => Tools.Run(Tools.Adb(c), ["-s", serial, "shell", .. a], 15000).output.Trim();
+        string Sh(params string[] a) => Tools.RunOut(Tools.Adb(c), ["-s", serial, "shell", .. a], 15000).output.Trim();
         Phones.Unpause(Phones.HardwareOf(c, serial)); // Wi-Fi でつなぐと押したスマホは、切っていても、また使う
-        var ipm = Inet().Match(Sh("ip", "-f", "inet", "addr", "show", "wlan0"));
-        if (!ipm.Success)
+        // Wi-Fi の口は wlan0 とは限らない（wlan1 などの機種がある）。wlan<番号> のうち、アドレスのあるものを使う。
+        // swlan0 などはテザリング（スマホがアクセスポイントになる）の口のことが多いので使わない
+        var ipm = Inet().Matches(Sh("ip", "-f", "inet", "addr", "show"))
+            .Where(m => WlanName().IsMatch(m.Groups[2].Value))
+            .OrderBy(m => m.Groups[2].Value == "wlan0" ? 0 : 1).FirstOrDefault();
+        if (ipm == null)
             return new(false, false, L.T("スマホが Wi-Fi につながっていません。スマホを PC と同じ Wi-Fi につないでから、もう一度押してください。", "The phone isn’t on Wi-Fi. Connect it to the same Wi-Fi as the PC, then press again.", "手机未连接 Wi-Fi。请将手机连接到与电脑相同的 Wi-Fi 后再点击一次。"));
         var ip = ipm.Groups[1].Value;
         // つながらなかったら元に戻す（オフだったものをオンのまま残さない）
@@ -113,7 +122,7 @@ internal static partial class Pairing
         // 初めての Wi-Fi では、スマホに「このネットワークでワイヤレス デバッグを許可しますか？」が出る。押してもらう間、待つ
         // ポートは、スマホが mDNS で出す接続の広告（名前が "adb-<USB のシリアル>-…"）から取る。
         // getprop service.adb.tls.port は読めない機種がある（Xperia / Android 17 で実測）ので、そちらは予備
-        var mine = new Regex(@"adb-" + Regex.Escape(serial) + @"-\S*\s+_adb-tls-connect\._tcp\.?\s+(\d{1,3}(?:\.\d{1,3}){3}:\d+)");
+        var mine = new Regex(@"adb-" + Regex.Escape(serial) + @"-\S*\s+_adb-tls-connect\._tcp\.?\s+(" + AddrPattern + ")");
         string addr = "";
         bool noMdns = false;
         for (int i = 0; i < 25 && addr == ""; i++)
@@ -123,7 +132,7 @@ internal static partial class Pairing
             var o = noMdns ? "" : Tools.Run(Tools.Adb(c), ["mdns", "services"]).output;
             noMdns |= NoMdns(o);
             var m = mine.Match(o);
-            if (m.Success) addr = m.Groups[1].Value;
+            if (m.Success && Connector.ValidHostPort(m.Groups[1].Value)) addr = m.Groups[1].Value;
             else if (int.TryParse(Sh("getprop", "service.adb.tls.port"), out var port) && port is > 0 and < 65536) addr = $"{ip}:{port}"; // 未設定は "" や "-1"
             else if (noMdns && i >= 5) break; // mDNS が使えず、ポートも読めない。待っても見つからないので下の方法に移る
         }
@@ -188,7 +197,7 @@ internal static partial class Pairing
     /// 見つかるまで 1 秒ごとに探す。cancelled が true になったら null を返す。UI スレッドから呼ばない
     public static QrResult? PairByQr(Config c, string name, string password, Func<bool> cancelled)
     {
-        var re = new Regex(Regex.Escape(name) + @"\s+_adb-tls-pairing\._tcp\.?\s+(\d{1,3}(?:\.\d{1,3}){3}:\d+)");
+        var re = new Regex(Regex.Escape(name) + @"\s+_adb-tls-pairing\._tcp\.?\s+(" + AddrPattern + ")");
         string addr = "";
         var waitUntil = DateTime.UtcNow.AddMinutes(3);
         while (addr == "")
@@ -199,7 +208,7 @@ internal static partial class Pairing
             if (NoMdns(mdns))
                 return new(false, L.T("この PC の adb では QR コードでのペアリングが使えません（スマホを自動で見つける仕組み mDNS に対応していないため）。USB でつないで「Wi-Fi でつなぐ…」を押すか、下の 6 桁のコードと「IP アドレスとポート」でペアリングしてください。", "QR code pairing isn’t available with this PC’s adb (it doesn’t support mDNS, which finds the phone automatically). Connect by USB and press “Connect over Wi-Fi…”, or pair with the 6-digit code and the “IP address & Port” below.", "此电脑的 adb 不支持二维码配对（不支持自动查找手机的 mDNS）。请用 USB 连接后点击“通过 Wi-Fi 连接…”，或使用下方的 6 位配对码和“IP 地址和端口”进行配对。"), GiveUp: true);
             var m = re.Match(mdns);
-            if (m.Success) addr = m.Groups[1].Value;
+            if (m.Success && Connector.ValidHostPort(m.Groups[1].Value)) addr = m.Groups[1].Value;
             else if (DateTime.UtcNow > waitUntil)
                 return new(false, L.T("まだ QR コードが読み取られていません。スマホの「QR コードによるデバイスのペア設定」で読み取ってください（カメラアプリでは読めません）。スマホと PC が同じ Wi-Fi につながっているかも確かめてください。", "The QR code hasn’t been scanned yet. Scan it from “Pair device with QR code” on the phone (the camera app can’t read it). Also check that the phone and PC are on the same Wi-Fi.", "尚未扫描二维码。请在手机的“使用二维码配对设备”中扫描（相机应用无法识别）。另请确认手机和电脑连接到同一 Wi-Fi。"));
         }
@@ -209,19 +218,22 @@ internal static partial class Pairing
         return ConnectAfterPair(c, addr[..addr.LastIndexOf(':')]);
     }
 
-    // 例: "    inet 192.168.1.24/24 brd 192.168.1.255 scope global wlan0"
-    [GeneratedRegex(@"inet (\d{1,3}(?:\.\d{1,3}){3})/")]
+    // 例: "    inet 192.168.1.24/24 brd 192.168.1.255 scope global wlan0"（1 つ目がアドレス、2 つ目が口の名前）
+    [GeneratedRegex(@"inet (\d{1,3}(?:\.\d{1,3}){3})/\d+.*?([\w.-]+)\s*$", RegexOptions.Multiline)]
     private static partial Regex Inet();
+
+    [GeneratedRegex(@"^wlan\d+$")]
+    private static partial Regex WlanName();
 
     [GeneratedRegex(@"^\d{6}$")]
     private static partial Regex CodeFormat();
 
-    [GeneratedRegex(@"^\d{1,3}(?:\.\d{1,3}){3}:\d{1,5}$")]
-    private static partial Regex AddrFormat();
+    /// mDNS の一覧に出る「アドレス:ポート」（IPv4 か "[IPv6]"）。数字の範囲は Connector.ValidHostPort で確かめる
+    const string AddrPattern = @"\d{1,3}(?:\.\d{1,3}){3}:\d+|\[[0-9A-Fa-f:.%\w]+\]:\d+";
 
-    [GeneratedRegex(@"_adb-tls-connect\._tcp\.?\s+(\d{1,3}(?:\.\d{1,3}){3}:\d+)")]
+    [GeneratedRegex(@"_adb-tls-connect\._tcp\.?\s+(" + AddrPattern + ")")]
     private static partial Regex ConnectService();
 
-    [GeneratedRegex(@"_adb-tls-pairing\._tcp\.?\s+(\d{1,3}(?:\.\d{1,3}){3}:\d+)")]
+    [GeneratedRegex(@"_adb-tls-pairing\._tcp\.?\s+(" + AddrPattern + ")")]
     private static partial Regex PairingService();
 }

@@ -37,6 +37,14 @@ internal static unsafe partial class TrayStatus
             try
             {
                 var cfg0 = Config.Load();
+                // adb がまだ無い（初めての起動で、設定画面で scrcpy の場所を指定してもらう前）なら、置かれるまで待ってから探し始める
+                // （先に始めると adb が無いまま「つながっていません」で終わり、指定したあとトレイに進んでも、最初の Wi-Fi の探索をしない）
+                if (!File.Exists(Tools.Adb(cfg0)))
+                {
+                    Set(State.None, _notify);
+                    while (!File.Exists(Tools.Adb(cfg0))) { _wake.WaitOne(2000); cfg0 = Config.Load(); }
+                    Set(State.Checking, _notify);
+                }
                 var until = DateTime.UtcNow + Grace;
                 string? s0;
                 // 自動でつながない設定なら、探し続けない（見つかるはずがないので「探しています」のまま待たせない）
@@ -161,7 +169,15 @@ internal static unsafe partial class TrayStatus
     public static bool Connected => Current is State.Usb or State.Wifi;
 
     /// つながっていないときのアイコン（元のアイコンを灰色にしたもの）。作れなければ元のアイコン
-    public static nint Icon => Connected ? SmallIcon : (_gray != 0 ? _gray : _gray = MakeGray(SmallIcon));
+    /// トレイのスレッドと、通知を出す裏のスレッド（Tray.Balloon）の両方から読むので、作るのは 1 回だけにする（ハンドルを作り捨てない）
+    public static nint Icon
+    {
+        get
+        {
+            if (Connected) return SmallIcon;
+            lock (_lock) return _gray != 0 ? _gray : _gray = MakeGray(SmallIcon);
+        }
+    }
 
     static nint MakeGray(nint icon)
     {

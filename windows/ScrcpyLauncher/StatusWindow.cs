@@ -13,12 +13,17 @@ internal static unsafe class StatusWindow
 
     static nint _hwnd, _text, _install, _grant, _refresh, _report;
     static bool _registered, _busy, _reporting;
-    static string _result = "";
+    /// 窓を作るたびに増やす。閉じて開き直したあとに届いた、古い窓で始めた調べの結果を使わないため
+    static volatile int _gen;
+    /// 裏の調べの結果と、それを始めた窓の番号
+    static (int Gen, string Text)? _done;
+    static readonly object _doneGate = new();
 
     /// メイン画面の「ホーム」の下半分（ヘルパーの状態）を parent の中に作る。作ったらすぐ調べる
     public static nint Create(nint parent, int x, int y, int h)
     {
         if (!_registered) { RegisterClass("ScrcpyLauncherStatus", &WndProc); _registered = true; }
+        lock (_doneGate) { _gen++; _done = null; }
         _hwnd = Panel(parent, "ScrcpyLauncherStatus", x, y, MainWindow.ContentWidth, h);
         ShowWindow(_hwnd, SW_SHOW);
         _text = Child(_hwnd, "EDIT", "", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL, 16, 0, 608, h - 108, ID_TEXT, WS_EX_CLIENTEDGE);
@@ -46,11 +51,14 @@ internal static unsafe class StatusWindow
         foreach (var b in new[] { _refresh, _install, _grant, _report }) EnableWindow(b, false);
         SetWindowTextW(_text, L.T("調べています…", "Checking…", "正在检查…"));
         var hwnd = _hwnd;
+        int gen = _gen;
         ThreadPool.QueueUserWorkItem(_ =>
         {
-            try { _result = Describe(action); }
-            catch (Exception e) { _result = L.T("エラー: ", "Error: ", "错误：") + e.Message; }
-            PostMessageW(hwnd, WM_DONE, 0, 0);
+            string text;
+            try { text = Describe(action); }
+            catch (Exception e) { text = L.T("エラー: ", "Error: ", "错误：") + e.Message; }
+            lock (_doneGate) { if (gen != _gen) return; _done = (gen, text); }
+            PostMessageW(hwnd, WM_DONE, gen, 0);
         });
     }
 
@@ -74,7 +82,7 @@ internal static unsafe class StatusWindow
         sb.AppendLine(L.T("■ 繋がっているスマホ", "■ Connected phones", "■ 已连接的手机"));
         foreach (var d in devs)
         {
-            var model = Tools.Run(Tools.Adb(cfg), ["-s", d.Serial, "shell", "getprop", "ro.product.model"]).output.Trim();
+            var model = Tools.RunOut(Tools.Adb(cfg), ["-s", d.Serial, "shell", "getprop", "ro.product.model"]).output.Trim();
             sb.AppendLine($"  {model}  {(d.Tcp ? "Wi-Fi" : "USB")}  {d.Serial}{(d.Serial == serial ? L.T("  ← 使用中", "  ← in use", "  ← 使用中") : "")}");
         }
         var st = Helper.GetStatus(cfg, serial);
@@ -123,7 +131,9 @@ internal static unsafe class StatusWindow
     }
 
     [UnmanagedCallersOnly]
-    static nint WndProc(nint h, uint msg, nint w, nint l)
+    static nint WndProc(nint h, uint msg, nint w, nint l) => Guard(h, msg, w, l, &WndProcCore);
+
+    static nint WndProcCore(nint h, uint msg, nint w, nint l)
     {
         if (Theme.Handle(h, msg, w, l, out var res)) return res;
         switch (msg)
@@ -133,8 +143,11 @@ internal static unsafe class StatusWindow
                 if (!_busy) EnableWindow(_report, true);
                 return 0;
             case WM_DONE:
+                (int Gen, string Text)? done;
+                lock (_doneGate) { done = _done; _done = null; }
+                if (done is not { } d || d.Gen != w || w != _gen) return 0;
                 _busy = false;
-                SetWindowTextW(_text, _result.Replace("\n", "\r\n").Replace("\r\r\n", "\r\n"));
+                SetWindowTextW(_text, d.Text.Replace("\n", "\r\n").Replace("\r\r\n", "\r\n"));
                 foreach (var b in new[] { _refresh, _install, _grant }) EnableWindow(b, true);
                 if (!_reporting) EnableWindow(_report, true); // 報告を作っている間は押せないまま
                 return 0;
@@ -152,14 +165,17 @@ internal static unsafe class StatusWindow
                         // adb を何度か呼ぶので画面のスレッドでは作らない。作っている間はボタンを押せなくする
                         _reporting = true;
                         EnableWindow(_report, false);
+                        // クリップボードの持ち主は、この画面の一番上の窓（作っている間にメイン画面を閉じられたら、Diag が常駐の窓に替える）
                         var hwnd = _hwnd;
-                        ThreadPool.QueueUserWorkItem(_ => { Diag.CopyAndOpenIssue(hwnd); PostMessageW(hwnd, WM_REPORTED, 0, 0); });
+                        var owner = GetAncestor(hwnd, 2 /* GA_ROOT */);
+                        ThreadPool.QueueUserWorkItem(_ => { Diag.CopyAndOpenIssue(owner); PostMessageW(hwnd, WM_REPORTED, 0, 0); });
                         break;
                 }
                 return 0;
             case WM_DESTROY:
                 _hwnd = 0;
                 _busy = _reporting = false;
+                lock (_doneGate) { _gen++; _done = null; }
                 return 0;
         }
         return DefWindowProcW(h, msg, w, l);

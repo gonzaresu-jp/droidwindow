@@ -40,28 +40,54 @@ internal static partial class Shortcut
 
     /// ピン留めの増減に合わせてスタートメニューのショートカットを作成・削除する。
     /// lang: 固定の名前（「スマホの画面」など）に使う言語。省略すると今の画面の言語（設定で言語を変えた直後は、新しい言語を渡す）
+    /// 作る・消すをまとめて、PowerShell は 1 回だけ起動する
     public static void Sync(IEnumerable<PinnedApp> before, IEnumerable<PinnedApp> after, L.Lang? lang = null)
     {
         var lg = lang ?? L.Current;
+        // 形の正しくないパッケージ名（設定ファイルを手で書き換えたなど）のアプリは、ショートカットを作らない
+        var apps = after.Where(a => Helper.ValidPackage(a.Package)).ToList();
+        var ops = new List<Op>();
         foreach (var gone in before.Where(b => after.All(a => a.Package != b.Package)))
-            Delete(PathFor(gone.Name));
+            ops.Add(Op.Delete(PathFor(gone.Name)));
         // アプリと同じアイコンにする（スマホのヘルパーから取得。繋がっていなければ DroidWindow のアイコンのまま）
         var cfg = Config.Load();
         var serial = Connector.Resolve(cfg, useFallback: cfg.AutoConnectWifi, discover: cfg.AutoConnectWifi); // 画面を見ただけではつなぎに行かない（自動でつなぐ設定がオフのとき）
         // 他の言語の固定名を先に消す（アプリを作った後だと、同じ名前のアプリのショートカットを消してしまうため）。
-        // 存在の確認はしない（MSIX 版ではアプリ本体から本物の場所が見えないことがある。Delete は無ければ何もしない）
-        var appNames = after.Select(a => PathFor(a.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // 存在の確認はしない（MSIX 版ではアプリ本体から本物の場所が見えないことがある。消すときは無ければ何もしない）
+        var appNames = apps.Select(a => PathFor(a.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var names in FixedNames)
-            foreach (var other in names.Where(n => n != L.For(lg, names[0], names[1], names[2])).Select(PathFor).Where(p => !appNames.Contains(p))) Delete(other);
-        foreach (var app in after)
-            Make(PathFor(app.Name), $"app {app.Package}", serial == null ? null : Helper.IconFile(cfg, serial, app.Package));
-        Make(PathFor(L.For(lg, FixedNames[0][0], FixedNames[0][1], FixedNames[0][2])), "");
-        Make(PathFor(L.For(lg, FixedNames[1][0], FixedNames[1][1], FixedNames[1][2])), "tray");
+            foreach (var other in names.Where(n => n != L.For(lg, names[0], names[1], names[2])).Select(PathFor).Where(p => !appNames.Contains(p))) ops.Add(Op.Delete(other));
+        foreach (var app in apps)
+        {
+            string? icon = null;
+            try { if (serial != null) icon = Helper.IconFile(cfg, serial, app.Package); }
+            catch (Exception e) { Diag.Note("shortcut icon: " + e.GetType().Name); } // アイコンが取れなくてもショートカットは作る
+            ops.Add(Op.Make(PathFor(app.Name), $"app {app.Package}", icon));
+        }
+        ops.Add(Op.Make(PathFor(L.For(lg, FixedNames[0][0], FixedNames[0][1], FixedNames[0][2])), ""));
+        ops.Add(Op.Make(PathFor(L.For(lg, FixedNames[1][0], FixedNames[1][1], FixedNames[1][2])), "tray"));
+        Run(ops);
     }
 
     static string PathFor(string name) => PathIn(Folder, name);
-    static string PathIn(string folder, string name) =>
-        Path.Combine(folder, string.Concat(name.Split(Path.GetInvalidFileNameChars())) + ".lnk");
+    static string PathIn(string folder, string name) => Path.Combine(folder, FileName(name) + ".lnk");
+
+    static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+        "COM0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    /// アプリの名前を、ショートカットのファイル名にしてよい形にする。使えない文字を除き、末尾の空白・ピリオドを落とす
+    /// （Windows が黙って落とすので、作る名前と消す名前がずれないように）。空になったら "_"、
+    /// 予約された名前（CON・NUL・COM1 など。"NUL.foo" のように後ろに . が続くものも）なら前に "_" を付ける
+    internal static string FileName(string name)
+    {
+        var s = string.Concat(name.Split(Path.GetInvalidFileNameChars())).Trim().TrimEnd('.', ' ');
+        if (s == "") return "_";
+        return ReservedNames.Contains(s.Split('.')[0].TrimEnd(' ')) ? "_" + s : s;
+    }
 
     /// 旧フォルダー「Phone」が残っていれば、その中の自分のショートカット（リンク先がこの exe・実行エイリアスのもの）だけを
     /// 新しいフォルダーへ移す（旧トレイ名のものは消して、新しい名前で作り直す）。ほかのファイルには触れず、空になったらフォルダーも消す。
@@ -69,16 +95,17 @@ internal static partial class Shortcut
     public static void MigrateOldFolder()
     {
         if (!Directory.Exists(OldFolder)) return;
-        var oldTray = string.Join(",", OldTrayNames.Select(Q));
-        RunPs("$o=" + Q(OldFolder) + ";$n=" + Q(Folder) + ";$exe=" + Q(TargetExe) + ";$old=@(" + oldTray + ");"
+        RunPs("$o=$env:DW_OLDDIR;$n=$env:DW_NEWDIR;$exe=$env:DW_EXE;$old=@($env:DW_OLDNAMES -split [char]10);"
             + "$sh=New-Object -ComObject WScript.Shell;$tray=$false;"
             + "Get-ChildItem -LiteralPath $o -Filter *.lnk -Force | ForEach-Object {"
             + "  if ($sh.CreateShortcut($_.FullName).TargetPath -ieq $exe) {"
             + "    if ($old -contains $_.BaseName) { Remove-Item -LiteralPath $_.FullName -Force; $tray=$true }"
-            + "    else { New-Item -ItemType Directory -Force -Path $n | Out-Null; Move-Item -LiteralPath $_.FullName -Destination (Join-Path $n $_.Name) -Force } } };"
+            + "    else { [void][IO.Directory]::CreateDirectory($n); Move-Item -LiteralPath $_.FullName -Destination (Join-Path $n $_.Name) -Force } } };"
             + "if (-not (Get-ChildItem -LiteralPath $o -Force)) { Remove-Item -LiteralPath $o -Force };"
-            + "if ($tray) { exit 3 }", out var code);
-        if (code == 3) Make(PathFor(L.T(FixedNames[1][0], FixedNames[1][1], FixedNames[1][2])), "tray");
+            + "if ($tray) { exit 3 }",
+            new() { ["DW_OLDDIR"] = OldFolder, ["DW_NEWDIR"] = Folder, ["DW_EXE"] = TargetExe, ["DW_OLDNAMES"] = string.Join('\n', OldTrayNames) },
+            out var code);
+        if (code == 3) Run([Op.Make(PathFor(L.T(FixedNames[1][0], FixedNames[1][1], FixedNames[1][2])), "tray")]);
     }
 
     /// 個人版で、exe の名前を変える前の phonelaunch.exe が同じフォルダーに残っていれば（新しい版を上書きで入れたとき）、
@@ -100,46 +127,90 @@ internal static partial class Shortcut
             Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"),
         };
-        RunPs("$ErrorActionPreference='Stop';$old=" + Q(old) + ";$new=" + Q(exe) + ";$wd=" + Q(Path.GetDirectoryName(exe)!) + ";$sh=New-Object -ComObject WScript.Shell;"
-            + "foreach ($d in @(" + string.Join(",", dirs.Select(Q)) + ")) { if (Test-Path -LiteralPath $d) {"
+        RunPs("$ErrorActionPreference='Stop';$old=$env:DW_OLDEXE;$new=$env:DW_EXE;$wd=$env:DW_WD;$sh=New-Object -ComObject WScript.Shell;"
+            + "foreach ($d in @($env:DW_DIRS -split [char]10)) { if ($d -and (Test-Path -LiteralPath $d)) {"
             + "  Get-ChildItem -LiteralPath $d -Filter *.lnk -Force | ForEach-Object {"
             + "    $l=$sh.CreateShortcut($_.FullName); if ($l.TargetPath -ieq $old) {"
             + "      $l.TargetPath=$new; $l.WorkingDirectory=$wd;"
             + "      if ($l.IconLocation.StartsWith($old + ',', [StringComparison]::OrdinalIgnoreCase)) { $l.IconLocation=$new + ',0' }; $l.Save() } } } };"
-            + "$os=" + Q(OldStartupLnk) + ";$ns=" + Q(StartupLnk) + ";"
-            + "if ((Test-Path -LiteralPath $os) -and -not (Test-Path -LiteralPath $ns) -and ($sh.CreateShortcut($os).TargetPath -ieq $new)) { Move-Item -LiteralPath $os -Destination $ns }", out var code);
+            + "$os=$env:DW_OLDLNK;$ns=$env:DW_NEWLNK;"
+            + "if ((Test-Path -LiteralPath $os) -and -not (Test-Path -LiteralPath $ns) -and ($sh.CreateShortcut($os).TargetPath -ieq $new)) { Move-Item -LiteralPath $os -Destination $ns }",
+            new()
+            {
+                ["DW_OLDEXE"] = old, ["DW_EXE"] = exe, ["DW_WD"] = Path.GetDirectoryName(exe)!, ["DW_DIRS"] = string.Join('\n', dirs),
+                ["DW_OLDLNK"] = OldStartupLnk, ["DW_NEWLNK"] = StartupLnk,
+            },
+            out var code);
         // 向け直しが失敗したとき（PowerShell が動かないなど）は、ショートカットが切れないよう古い exe を残す（次の起動でもう一度試す）。
         // 古いトレイが動いていると消せない。そのときも次に起動したときにもう一度試す
         if (code != 0) return;
         try { File.Delete(old); } catch { }
     }
 
-    static string Q(string s) => "'" + s.Replace("'", "''") + "'";
-
-    static void Make(string lnk, string arguments, string? icon = null)
+    /// ショートカットを作る（Make）か消す（Delete）。Icon: アイコンのファイル（null なら exe のアイコン）
+    readonly record struct Op(bool Create, string Lnk, string Arguments = "", string? Icon = null)
     {
-        var exe = TargetExe;
-        // フォルダー作成も PowerShell 側で行う。MSIX 版ではアプリ本体が AppData に作ったフォルダーは仮想化され、
-        // 本物の場所に現れないため（子プロセスの PowerShell は本物の場所に書ける。実測）
-        var script = "New-Item -ItemType Directory -Force -Path " + Q(Path.GetDirectoryName(lnk)!) + " | Out-Null;"
-                   + "$s=(New-Object -ComObject WScript.Shell).CreateShortcut(" + Q(lnk) + ");"
-                   + "$s.TargetPath=" + Q(exe) + ";$s.Arguments=" + Q(arguments) + ";"
-                   + "$s.WorkingDirectory=" + Q(Path.GetDirectoryName(exe)!) + ";"
-                   + (icon != null ? "$s.IconLocation=" + Q(icon + ",0") + ";" : "") + "$s.Save()";
-        RunPs(script);
+        public static Op Make(string lnk, string arguments, string? icon = null) => new(true, lnk, arguments, icon);
+        public static Op Delete(string lnk) => new(false, lnk);
     }
 
+    static void Make(string lnk, string arguments) => Run([Op.Make(lnk, arguments)]);
+
     /// MSIX 版ではアプリ本体からの削除も仮想化されうるので、作成と同じく PowerShell 側で消す
-    static void Delete(string lnk) => RunPs("Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath " + Q(lnk));
+    static void Delete(string lnk) => Run([Op.Delete(lnk)]);
 
-    static void RunPs(string script) => RunPs(script, out _);
+    /// 作る・消すを、PowerShell 1 回でまとめて行う。名前・パス・引数（アプリの名前やパッケージ名、ユーザーのフォルダー名を含む）は
+    /// スクリプトの文に埋め込まず、環境変数で渡す（Windows PowerShell 5.1 は ’ などの全角の引用符も ' と同じに扱うので、
+    /// 文に埋め込むと、アプリの名前しだいで文が壊れたり、別のコマンドとして動いたりする）。
+    /// フォルダーの作成も PowerShell 側で行う。MSIX 版ではアプリ本体が AppData に作ったフォルダーは仮想化され、
+    /// 本物の場所に現れないため（子プロセスの PowerShell は本物の場所に書ける。実測）。1 つ失敗しても残りは続ける
+    static void Run(IReadOnlyList<Op> ops)
+    {
+        if (ops.Count == 0) return;
+        var exe = TargetExe;
+        var env = new Dictionary<string, string>
+        {
+            ["DW_N"] = ops.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["DW_TARGET"] = exe,
+            ["DW_WD"] = Path.GetDirectoryName(exe)!,
+        };
+        for (int i = 0; i < ops.Count; i++)
+        {
+            env[$"DW_OP_{i}"] = ops[i].Create ? "make" : "del";
+            env[$"DW_LNK_{i}"] = ops[i].Lnk;
+            // 空の値は環境変数として渡らないことがあるので、印（=）を付けて渡し、PowerShell 側で外す
+            env[$"DW_ARGS_{i}"] = "=" + ops[i].Arguments;
+            env[$"DW_ICON_{i}"] = "=" + (ops[i].Icon ?? "");
+        }
+        RunPs("$t=$env:DW_TARGET;$wd=$env:DW_WD;$sh=$null;$fail=0;"
+            + "function V($k) { $v=[Environment]::GetEnvironmentVariable($k); if ($v) { $v.Substring(1) } else { '' } };"
+            + "for ($i=0; $i -lt [int]$env:DW_N; $i++) { try {"
+            + "  $l=[Environment]::GetEnvironmentVariable(\"DW_LNK_$i\");"
+            + "  if ([Environment]::GetEnvironmentVariable(\"DW_OP_$i\") -eq 'del') { Remove-Item -Force -ErrorAction SilentlyContinue -LiteralPath $l }"
+            + "  else {"
+            + "    if ($sh -eq $null) { $sh=New-Object -ComObject WScript.Shell };"
+            + "    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($l));"
+            + "    $s=$sh.CreateShortcut($l); $s.TargetPath=$t; $s.Arguments=(V \"DW_ARGS_$i\"); $s.WorkingDirectory=$wd;"
+            + "    $ic=(V \"DW_ICON_$i\"); if ($ic) { $s.IconLocation=$ic + ',0' }; $s.Save() }"
+            + "} catch { $fail++ } };"
+            + "exit $fail", env, out _);
+    }
 
-    static void RunPs(string script, out int exitCode)
+    /// PowerShell が固まっても待ち続けない（画面を閉じたあともプロセスが残り続けないように）
+    const int PsTimeoutMs = 60000;
+
+    static void RunPs(string script, Dictionary<string, string> env, out int exitCode)
     {
         var psi = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true };
         foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-Command", script }) psi.ArgumentList.Add(a);
+        foreach (var (k, v) in env) psi.Environment[k] = v;
         using var p = Process.Start(psi)!;
-        p.WaitForExit();
+        if (!p.WaitForExit(PsTimeoutMs))
+        {
+            try { p.Kill(entireProcessTree: true); } catch { }
+            exitCode = -1;
+            return;
+        }
         exitCode = p.ExitCode;
     }
 }

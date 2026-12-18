@@ -39,10 +39,18 @@ internal static class Session
     {
         using (p)
         {
+            int pid = p.Id;
             // 引数なしの WaitForExit は出力を読み終えるまで待つ。scrcpy が起こした adb のサーバーが出力の口を受け継ぐと
             // いつまでも読み終わらないので、終わったかだけを見て、出力は少しだけ待つ
-            while (!p.WaitForExit(1000)) { }
+            try { while (!p.WaitForExit(1000)) { } }
+            finally
+            {
+                // 終わったら（見守りが例外で止まっても）、トレイが開いたウィンドウの一覧から必ず外す（Exited が届かなかったときも残さない）
+                Launcher.Forget(pid);
+            }
             if (tail != null) Thread.Sleep(300);
+            // 出力を読むのをやめる（adb のサーバーが出力の口を受け継いでいても、読み続けない）
+            try { p.CancelOutputRead(); p.CancelErrorRead(); } catch (InvalidOperationException) { }
             if (p.ExitCode is ExitFailed or ExitDisconnected)
             {
                 string[] last = [];
@@ -74,9 +82,17 @@ internal static class Session
             Thread.Sleep(RetryEvery);
             cfg = Config.Load(); // つなぎ直している間に「切る」を押されたら、やめる
             if (Phones.IsPaused(cfg, serial)) return;
-            if (Connector.Resolve(cfg) == null) continue;
             // 開いていたのと同じスマホで開き直す（ほかのスマホがつながっていても、そちらで開かない。Wi-Fi のポートが変わっても同じスマホを探す）
             var again = Channel.OnlineSerialOf(cfg, serial);
+            if (again == null)
+            {
+                // 見つからなければ、そのスマホ（製造番号）を同じ Wi-Fi（mDNS）で探してつなぐ。Connector.Resolve は、ほかのスマホが
+                // つながっているとそれを返して探しに行かないので、それだけでは、ポートが変わったこのスマホにつなぎ直せない
+                var hw = Channel.KnownHardware(serial);
+                if (hw != null && (cfg.CurrentPhone == "" || cfg.CurrentPhone == hw)) Connector.ConnectPhone(cfg, hw);
+                else Connector.Resolve(cfg);
+                again = Channel.OnlineSerialOf(cfg, serial);
+            }
             if (again == null) continue;
             Launcher.Launch(Config.Load(), package, record, waitReconnect: false, target: again); // 開き直した分も、また見守る（ここで待ったので、中では待たない）
             return;

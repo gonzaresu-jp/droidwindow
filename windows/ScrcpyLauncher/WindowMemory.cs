@@ -23,8 +23,19 @@ internal static unsafe partial class WindowMemory
     [LibraryImport("user32.dll")] private static partial nint SetThreadDpiAwarenessContext(nint ctx);
     static readonly nint DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4;
 
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool UnhookWinEvent(nint hook);
+
+    static nint _hook;
+
     public static void Install() =>
-        SetWinEventHook(EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND, 0, &OnMoveSizeEnd, 0, 0, WINEVENT_OUTOFCONTEXT);
+        _hook = SetWinEventHook(EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND, 0, &OnMoveSizeEnd, 0, 0, WINEVENT_OUTOFCONTEXT);
+
+    /// トレイを終えるとき（メッセージを回さなくなるスレッドにイベントのフックを残さない）
+    public static void Uninstall()
+    {
+        if (_hook != 0) UnhookWinEvent(_hook);
+        _hook = 0;
+    }
 
     [UnmanagedCallersOnly]
     static void OnMoveSizeEnd(nint hook, uint ev, nint hwnd, int obj, int child, uint thread, uint time)
@@ -59,13 +70,15 @@ internal static unsafe partial class WindowMemory
         });
         if (value == null) return;
 
-        var cfg = Config.Load();
-        if (!cfg.RememberWindow) return;
-        // 同じ名前のアプリが複数あると（デュアルアプリ等）どれのウィンドウか分からないので、記録しない
-        var apps = cfg.PinnedApps.Where(a => a.Name == title).ToList();
-        if (apps.Count != 1 || apps[0].Window == value) return;
-        apps[0].Window = value;
-        cfg.Save();
+        Config.Update(cfg =>
+        {
+            if (!cfg.RememberWindow) return false;
+            // 同じ名前のアプリが複数あると（デュアルアプリ等）どれのウィンドウか分からないので、記録しない
+            var apps = cfg.PinnedApps.Where(a => a.Name == title).ToList();
+            if (apps.Count != 1 || apps[0].Window == value) return false;
+            apps[0].Window = value;
+            return true;
+        });
     }
 
     /// scrcpy が受け付け、画面として意味のある範囲か

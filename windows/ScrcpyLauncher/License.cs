@@ -33,13 +33,19 @@ static class License
     {
         if (Simulated() is { } sim) return sim;
         if (!Shortcut.Packaged) return Full;
-        if (!fresh) { var c0 = Cached(); if (c0.Kind == Kind.Trial && DateTimeOffset.Now >= c0.Expires) fresh = true; } // 覚えている期限を過ぎた
         lock (_gate)
-            if (!fresh && _cache is { } c && DateTime.UtcNow - _cachedAt < CacheFor) return c;
+        {
+            // 覚えている体験版の期限を過ぎたら、10 分たっていなくても Store に聞き直す（Cached は期限切れを Expired に読み替えて返すので、
+            // ここでは読み替える前の値を見る）
+            if (!fresh && _cache is { } c && !PastTrial(c) && DateTime.UtcNow - _cachedAt < CacheFor) return c;
+        }
         var info = Query();
         lock (_gate) { _cache = info; _cachedAt = DateTime.UtcNow; }
-        return info;
+        // Store が答えず、前に覚えた体験版のままのときも、期限を過ぎていれば「終わった」（画面の表示と同じにする）
+        return PastTrial(info) ? info with { Kind = Kind.Expired } : info;
     }
+
+    static bool PastTrial(Info i) => i.Kind == Kind.Trial && DateTimeOffset.Now >= i.Expires;
 
     /// Store に聞かずに分かる分だけ（まだ聞いていなければ「制限なし」として扱う。トレイが起動時に聞きに行く）。
     /// 覚えている体験版の期限を過ぎていたら、聞き直すまでもなく「終わった」
@@ -49,7 +55,7 @@ static class License
         if (!Shortcut.Packaged) return Full;
         Info i;
         lock (_gate) i = _cache ?? Full;
-        return i.Kind == Kind.Trial && DateTimeOffset.Now >= i.Expires ? i with { Kind = Kind.Expired } : i;
+        return PastTrial(i) ? i with { Kind = Kind.Expired } : i;
     }
 
     public static bool Expired => Current().Kind == Kind.Expired;
@@ -103,7 +109,7 @@ static class License
     /// 購入の画面（Store のアプリのこのアプリのページ）を開く。買うとライセンスが変わり、次に開くときから使える
     public static void OpenStore()
     {
-        _cachedAt = DateTime.MinValue; // 戻ってきたら聞き直す
+        lock (_gate) _cachedAt = DateTime.MinValue; // 戻ってきたら聞き直す
         // Store の製品 ID（Partner Center で予約した DroidWindow。windows/msix/AppxManifest.xml）
         var url = Shortcut.Packaged
             ? "ms-windows-store://pdp/?ProductId=" + StoreId

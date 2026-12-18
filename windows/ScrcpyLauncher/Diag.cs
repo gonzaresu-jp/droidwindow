@@ -86,16 +86,19 @@ internal static partial class Diag
         sb.AppendLine($"- DroidWindow: {Helper.BundledVersion} ({(Shortcut.Packaged ? "Microsoft Store" : "installer / build")}{(lic.Kind == License.Kind.Full ? "" : ", " + lic.Kind.ToString().ToLowerInvariant())})");
         sb.AppendLine($"- Windows: {WindowsVersion()} ({RuntimeInformation.OSArchitecture})");
         sb.AppendLine($"- Language: {L.Current}{(cfg.Language == "" ? " (auto)" : "")}");
-        sb.AppendLine($"- scrcpy: {(string.IsNullOrWhiteSpace(cfg.ScrcpyDir) ? "bundled" : "custom folder")}, {FirstLine(Tools.Run(Tools.Scrcpy(cfg), ["--version"], 5000).output)}");
-        sb.AppendLine($"- adb: {AdbVersion(Tools.Run(Tools.Adb(cfg), ["version"], 5000).output)}");
+        // scrcpy・adb が無い（場所の設定が違う）ときこそ報告が要るので、読めなくても続ける
+        sb.AppendLine($"- scrcpy: {(string.IsNullOrWhiteSpace(cfg.ScrcpyDir) ? "bundled" : "custom folder")}, {FirstLine(TryRun(Tools.Scrcpy(cfg), ["--version"]))}");
+        sb.AppendLine($"- adb: {AdbVersion(TryRun(Tools.Adb(cfg), ["version"]))}");
         sb.AppendLine(Tray.InTray ? $"- Tray status: {TrayStatus.Current}" : "- Tray status: (run from the command line)");
 
         sb.AppendLine().AppendLine("#### Phones");
-        var devs = Connector.Online(cfg);
+        List<Connector.Device> devs;
+        try { devs = Connector.Online(cfg); }
+        catch (Exception e) { devs = new(); sb.AppendLine("- adb devices failed: " + e.GetType().Name); }
         if (devs.Count == 0) sb.AppendLine("- (none online)");
         foreach (var d in devs)
         {
-            var info = Tools.Run(Tools.Adb(cfg), ["-s", d.Serial, "shell",
+            var info = Tools.RunOut(Tools.Adb(cfg), ["-s", d.Serial, "shell",
                 "echo $(getprop ro.product.manufacturer)'|'$(getprop ro.product.model)'|'$(getprop ro.build.version.release)'|'$(getprop ro.build.version.sdk)"], 8000).output.Trim().Split('|');
             var desc = info.Length == 4 ? $"{info[0]} {info[1]}, Android {info[2]} (API {info[3]})" : "(could not read)";
             sb.AppendLine($"- {desc}, {(d.Tcp ? "Wi-Fi" : "USB")}, {MaskSerial(d.Serial)}{(Phones.IsPaused(cfg, d.Serial) ? ", paused" : "")}");
@@ -119,6 +122,10 @@ internal static partial class Diag
         sb.AppendLine().AppendLine("#### Recent events");
         string[] events;
         lock (_events) events = _events.ToArray();
+        // 最近のできごとには adb の出力（USB のシリアル番号を含む）が入ることがあるので、知っているスマホの番号を伏せる
+        var serials = devs.Where(d => !d.Tcp).Select(d => d.Serial).Concat(cfg.Phones.Keys).Concat(cfg.PausedPhones)
+            .Append(cfg.CurrentPhone).Where(x => x.Length >= 4).Distinct().OrderByDescending(x => x.Length).ToList();
+        events = events.Select(e => serials.Aggregate(e, (t, x) => t.Replace(x, MaskSerial(x), StringComparison.OrdinalIgnoreCase))).ToArray();
         if (events.Length == 0) sb.AppendLine(Tray.InTray ? "(none)" : "(none — events are kept by the tray process only)");
         else
         {
@@ -127,6 +134,12 @@ internal static partial class Diag
             sb.AppendLine("```");
         }
         return Mask(sb.ToString());
+    }
+
+    static string TryRun(string exe, string[] args)
+    {
+        try { return Tools.Run(exe, args, 5000).output; }
+        catch (Exception e) { return "(could not run: " + e.GetType().Name + ")"; }
     }
 
     static string ArgNames(List<string> args)
@@ -174,27 +187,51 @@ internal static partial class Diag
     /// ユーザーのフォルダー（パス）とユーザー名を伏せる
     public static string Mask(string text)
     {
-        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (profile.Length > 3) text = text.Replace(profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd('\\');
+        if (profile.Length > 3)
+        {
+            // C:\Users\name・C:/Users/name・JSON などで \ を重ねた C:\\Users\\name のどれで書かれていても伏せる
+            foreach (var p in new[] { profile.Replace("\\", "\\\\"), profile, profile.Replace('\\', '/') })
+                text = text.Replace(p, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
+        }
         text = IPv4().Replace(text, m => "x.x.x." + m.Groups[4].Value);
-        text = IPv6().Replace(text, "<ipv6>");
+        text = IPv6Candidate().Replace(text, m => LooksLikeIPv6(m.Value) ? "<ipv6>" : m.Value);
         text = MdnsName().Replace(text, "adb-***");
         text = HostName().Replace(text, "<host>");
-        var user = Environment.UserName;
-        // 短い名前は、ほかの言葉の一部まで置き換えて報告を壊すので、3 文字以上を単語として置き換える
-        if (user.Length >= 3) text = Regex.Replace(text, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(user)}(?![\p{{L}}\p{{N}}])", "<user>", RegexOptions.IgnoreCase);
+        // ユーザー名と、ユーザーのフォルダーの名前（Microsoft アカウントでは、ユーザー名と違うことがある）
+        foreach (var user in new[] { Environment.UserName, Path.GetFileName(profile) }.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            // 短い名前は、ほかの言葉の一部まで置き換えて報告を壊すので、3 文字以上を単語として置き換える
+            if (user.Length >= 3) text = Regex.Replace(text, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(user)}(?![\p{{L}}\p{{N}}])", "<user>", RegexOptions.IgnoreCase);
+        }
         return text;
+    }
+
+    /// IPv6 らしいもの: 書式として正しい IPv6（"fe80::"・"2001:db8::1"・"[fe80::1%wlan0]" など）か、
+    /// 3 つ以上の「:」で区切った 16 進（MAC アドレスのようなもの。時刻の 12:30:45 は当たらない）
+    static bool LooksLikeIPv6(string s)
+    {
+        var v = s.Trim('[', ']');
+        int pct = v.IndexOf('%');
+        if (pct >= 0) v = v[..pct];
+        if (!v.Contains(':')) return false;
+        if (v.Contains("::")) return System.Net.IPAddress.TryParse(v, out var a) && a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6;
+        return HexGroups().IsMatch(v);
     }
 
     [GeneratedRegex(@"\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b")]
     private static partial Regex IPv4();
-    /// 3 つ以上の「:」で区切った 16 進（時刻の 12:30:45 には当たらない）か、「::」を含むもの
-    [GeneratedRegex(@"\[?(?:(?:[0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f]{1,4}|[0-9A-Fa-f:]*::[0-9A-Fa-f:]*[0-9A-Fa-f]+)(?:%[\w.]+)?\]?")]
-    private static partial Regex IPv6();
+    /// IPv6 の候補（英数字や「:」の続きの途中からは始めない。"std::bad_alloc" の "d::bad" を拾わないように）。中身は LooksLikeIPv6 で確かめる
+    [GeneratedRegex(@"(?<![\w:.])\[?[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?:%[\w.]+)?\]?(?![\w:])")]
+    private static partial Regex IPv6Candidate();
+    [GeneratedRegex(@"^(?:[0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f]{1,4}$")]
+    private static partial Regex HexGroups();
     /// Tailscale・ローカルの名前（Windows の版などの普通の文には当たらないよう、よく使う最後の部分だけ）
     [GeneratedRegex(@"\b[\w-]+(?:\.[\w-]+)*\.(?:ts\.net|local|lan|home\.arpa)\b", RegexOptions.IgnoreCase)]
     private static partial Regex HostName();
-    [GeneratedRegex(@"adb-[A-Za-z0-9]+-[A-Za-z0-9]+")]
+    /// mDNS の名前 adb-<製造番号>-<乱数>（製造番号に - や _ が入っていても、最後まで伏せる）。
+    /// "_adb-tls-connect" の "adb-" には当たらない（前が英数字・_ のときは使わない）
+    [GeneratedRegex(@"(?<![\w])adb-[A-Za-z0-9_-]+")]
     private static partial Regex MdnsName();
 
     // ---- クリップボード（文字） ----
@@ -209,11 +246,12 @@ internal static partial class Diag
 
     static unsafe bool SetClipboardText(string text, nint owner)
     {
-        if (owner == 0) owner = Win32.FindWindowW("ScrcpyLauncherTray", null);
         var bytes = (text.Length + 1) * 2;
         for (int i = 0; i < 10; i++)
         {
-            if (!OpenClipboard(owner)) { Thread.Sleep(20); continue; }
+            // 持ち主の窓が無い・もう閉じた（報告を作っている間にメイン画面を閉じた）ときは、常駐の窓を持ち主にする
+            var o = owner != 0 && Win32.IsWindow(owner) ? owner : Win32.FindWindowW("ScrcpyLauncherTray", null);
+            if (!OpenClipboard(o)) { Thread.Sleep(20); continue; }
             try
             {
                 EmptyClipboard();

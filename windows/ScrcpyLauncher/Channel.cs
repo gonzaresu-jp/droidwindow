@@ -27,6 +27,13 @@ internal static class Channel
     /// （同じ名前だと、あとからつないだ PC は入口を作れない）。PC の名前とユーザー名から作り、変わらないようにする
     public static readonly string PcSocket = "droidwindow_pc_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Environment.MachineName + "\\" + Environment.UserName)))[..12].ToLowerInvariant();
     const int MaxSide = 4096, MaxLine = 8192, MaxPng = 64 << 20, MaxConnections = 4;
+    /// 確かめ合う前の行の長さの上限（"SH2 <32 桁> <16 桁>" と HMAC の行。本文の見出しは通知の中身が入るので MaxLine まで）
+    const int MaxHelloLine = 256;
+    /// 確かめ合う（合言葉を知っていると分かる）までに使ってよい時間の合計。1 バイトずつゆっくり送って
+    /// 受け付けの枠（MaxConnections）を占め続ける相手を、ここで切る（ReceiveTimeout は 1 回の読み取りごとの時間なので、それだけでは切れない）
+    static readonly TimeSpan HandshakeLimit = TimeSpan.FromSeconds(5);
+    /// 覚えておく端末の数の上限（Wi-Fi の端末名は IP:ポートで、つなぎ直すたびに変わるので、放っておくと増え続ける）
+    const int MaxRemembered = 64;
     static TcpListener? _listener;
     static readonly object _gate = new();
     static readonly Dictionary<string, (byte[] Token, string Serial)> _tokens = new(); // 合言葉の ID → 合言葉と端末（つないだ端末ごと）
@@ -69,12 +76,12 @@ internal static class Channel
         // （この接続で作ったものだけが消える。ほかの PC の入口には触れない）
         if (sock != SocketName) Tools.Run(Tools.Adb(cfg), ["-s", serial, "reverse", "--remove", "localabstract:" + SocketName]);
         var hw = HardwareSerial(cfg, serial);
-        if (hw != null) lock (_gate) _hardware[serial] = hw;
+        if (hw != null) lock (_gate) { _hardware[serial] = hw; Trim(_hardware); }
         if (code == 0)
         {
             lock (_gate)
             {
-                if (hw != null) _reversed[serial] = hw;
+                if (hw != null) { _reversed[serial] = hw; Trim(_reversed); }
                 // 届いた通知を開く先は、通り道を作れたこの端末（USB と Wi-Fi の両方なら、入口がある方）
                 _tokens[Id(token)] = (token, serial);
             }
@@ -86,7 +93,13 @@ internal static class Channel
         {
             List<string> others;
             lock (_gate) others = _reversed.Where(kv => kv.Key != serial && kv.Value == hw).Select(kv => kv.Key).ToList();
-            if (others.Any(o => Connector.Online(cfg).Any(d => d.Serial == o))) return LinkResult.Shared;
+            if (others.Count > 0)
+            {
+                // adb devices は 1 回だけ。もうつながっていない端末は、覚えている一覧から外す
+                var online = Connector.Online(cfg).Select(d => d.Serial).ToHashSet();
+                lock (_gate) foreach (var gone in others.Where(o => !online.Contains(o))) _reversed.Remove(gone);
+                if (others.Any(online.Contains)) return LinkResult.Shared;
+            }
         }
         if (Interlocked.Exchange(ref _warned, 1) == 0)
         {
@@ -96,6 +109,12 @@ internal static class Channel
         }
         return LinkResult.Failed;
     }
+
+    /// 通り道を作ろうとしたときに分かった、その端末のスマホ本体の製造番号（もうつながっていない端末でも。分からなければ null）
+    public static string? KnownHardware(string serial) { lock (_gate) return _hardware.GetValueOrDefault(serial); }
+
+    /// 覚えている端末が多すぎたら、一度全部忘れる（今つながっている端末は、次に通り道を作るときにまた覚える）
+    static void Trim(Dictionary<string, string> d) { if (d.Count > MaxRemembered) d.Clear(); }
 
     /// serial と同じスマホで、今つながっている端末（USB を抜いて Wi-Fi だけになった・Wi-Fi のポートが変わったときなど）。
     /// 見つからなければ null。どのスマホか分からない（製造番号を覚えていない）ときは、つながっているのが 1 台だけならそれ
@@ -142,7 +161,8 @@ internal static class Channel
 
     internal static string? HardwareSerial(Config cfg, string serial)
     {
-        var (code, output) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "getprop", "ro.serialno"]);
+        // 標準出力だけを見る（adb がサーバーを起こしたときの案内などを、製造番号と取り違えないように）
+        var (code, output) = Tools.RunOut(Tools.Adb(cfg), ["-s", serial, "shell", "getprop", "ro.serialno"]);
         var s = output.Trim();
         // 製造番号を持たない機種は unknown や決まった値を返す。別のスマホを同じとみなさないよう、使わない
         if (s is "unknown" or "0123456789ABCDEF" or "0000000000000000") return null;
@@ -188,8 +208,11 @@ internal static class Channel
     {
         c.ReceiveTimeout = 5000; // 確かめ合うまでは短く
         c.SendTimeout = 5000;
+        // 確かめ合うまでの合計の時間を区切る。過ぎたら接続を閉じる（読んでいる途中でも、閉じれば読み取りが例外で終わる）
+        using var deadline = new CancellationTokenSource(HandshakeLimit);
+        using var _ = deadline.Token.Register(() => { try { c.Close(); } catch (Exception) { } });
         var s = new BufferedStream(c.GetStream());
-        var hello = ReadLine(s).Split(' ');
+        var hello = ReadLine(s, MaxHelloLine).Split(' ');
         if (hello.Length != 3 || hello[0] != "SH2" || hello[1].Length != 32 || !hello[1].All(Uri.IsHexDigit)) return;
         byte[]? token;
         string serial;
@@ -200,9 +223,12 @@ internal static class Channel
         }
         var nonce = hello[1] + ":" + Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         WriteLine(s, Mac(token, "pc:" + nonce) + " " + nonce[33..]);
-        var headLine = ReadLine(s);
-        var proof = Encoding.ASCII.GetBytes(ReadLine(s));
+        var headLine = ReadLine(s, MaxLine);
+        var proof = Encoding.ASCII.GetBytes(ReadLine(s, MaxHelloLine));
         if (!CryptographicOperations.FixedTimeEquals(proof, Encoding.ASCII.GetBytes(Mac(token, "phone:" + nonce + ":" + headLine)))) return;
+        // 合言葉を知っている相手と分かった。ここからは合計の時間で切らない（画像は大きいことがある。読み取りごとの時間だけで見る）
+        deadline.CancelAfter(Timeout.Infinite);
+        if (deadline.IsCancellationRequested) return; // ちょうど時間切れで閉じたところ
 
         c.ReceiveTimeout = 15000; // 本文（画像）は大きいことがある
         var head = headLine.Split(' ');
@@ -271,7 +297,7 @@ internal static class Channel
         var cfg = Config.Load();
         if (!cfg.ForwardNotifications) return true; // 設定でオフにした後に届いた分は出さない
         var (pkg, label, title, text) = (f[0], f[1], f[2], f[3]);
-        if (pkg.Length is 0 or > 255 || !pkg.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_')) return false;
+        if (!Helper.ValidPackage(pkg)) return false;
         Tray.Balloon(title == "" ? label : $"{label}: {title}", text == "" ? " " : text,
             () => Tray.OpenNotice(pkg, label, serial, id), AppIcon(cfg, serial, pkg), diag: false); // 通知の中身は報告に残さない
         return true;
@@ -286,7 +312,7 @@ internal static class Channel
         return t.Wait(2000) ? t.Result : null;
     }
 
-    static string ReadLine(Stream s)
+    static string ReadLine(Stream s, int max)
     {
         var buf = new List<byte>();
         while (true)
@@ -294,7 +320,7 @@ internal static class Channel
             int b = s.ReadByte();
             if (b < 0) throw new EndOfStreamException();
             if (b == '\n') return Encoding.UTF8.GetString(buf.ToArray());
-            if (buf.Count >= MaxLine) throw new InvalidDataException("line too long");
+            if (buf.Count >= max) throw new InvalidDataException("line too long");
             buf.Add((byte)b);
         }
     }

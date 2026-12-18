@@ -36,8 +36,12 @@ internal static unsafe partial class KeyHook
     [LibraryImport("user32.dll")] private static partial nint GetClipboardData(uint fmt);
     [LibraryImport("kernel32.dll")] private static partial nint GlobalLock(nint h);
     [LibraryImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GlobalUnlock(nint h);
+    [LibraryImport("kernel32.dll")] private static partial nuint GlobalSize(nint h);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool IsClipboardFormatAvailable(uint fmt);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool UnhookWinEvent(nint hook);
+    const uint CF_UNICODETEXT = 13;
 
-    static nint _hook;
+    static nint _hook, _winEvent;
     static uint _scrcpyPid;      // 前面にある scrcpy の PID（0 なら scrcpy は前面にない）
     static readonly object _gate = new();
     static bool _shotDown;       // Ctrl+Shift+S を押し続けているあいだ（キーのリピートで何枚も撮らない）
@@ -46,36 +50,43 @@ internal static unsafe partial class KeyHook
     public static void Install()
     {
         _hook = SetWindowsHookExW(WH_KEYBOARD_LL, &OnKey, Win32.HInstance, 0);
-        SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, &OnForeground, 0, 0, WINEVENT_OUTOFCONTEXT);
+        _winEvent = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, &OnForeground, 0, 0, WINEVENT_OUTOFCONTEXT);
         UpdateForeground(GetForegroundWindow());
     }
 
-    /// キーのフックを外す（起動し直すとき。メッセージを回さなくなったスレッドにフックが残ると、全体のキー入力が遅れる）
+    /// キーのフックを外す（トレイを終えるとき・起動し直すとき。メッセージを回さなくなったスレッドにフックが残ると、全体のキー入力が遅れる）
     public static void Uninstall()
     {
         if (_hook != 0) UnhookWindowsHookEx(_hook);
-        _hook = 0;
+        if (_winEvent != 0) UnhookWinEvent(_winEvent);
+        _hook = _winEvent = 0;
         _scrcpyPid = 0;
     }
 
     [UnmanagedCallersOnly]
-    static void OnForeground(nint hook, uint ev, nint hwnd, int obj, int child, uint thread, uint time) => UpdateForeground(hwnd);
+    static void OnForeground(nint hook, uint ev, nint hwnd, int obj, int child, uint thread, uint time)
+    {
+        // ここで例外が漏れるとトレイごと落ちる（NativeAOT）
+        try { UpdateForeground(hwnd); } catch { _scrcpyPid = 0; }
+    }
 
     static void UpdateForeground(nint hwnd)
     {
         _scrcpyPid = 0;
         if (hwnd == 0) return;
         GetWindowThreadProcessId(hwnd, out var pid);
-        try { if (Process.GetProcessById((int)pid).ProcessName.Equals("scrcpy", StringComparison.OrdinalIgnoreCase)) _scrcpyPid = pid; }
+        try { using var p = Process.GetProcessById((int)pid); if (p.ProcessName.Equals("scrcpy", StringComparison.OrdinalIgnoreCase)) _scrcpyPid = pid; }
         catch { return; }
         // scrcpy ではキーをそのままスマホへ送るので、Windows の IME は閉じておく
         if (_scrcpyPid != 0) SetWindowsIme(hwnd, false);
     }
 
+    /// 前面のウィンドウの IME を開く・閉じる。相手（scrcpy）が固まっていても待ち続けない（キーのフックの中からも呼ぶので、
+    /// 待つと Windows 全体のキー入力が止まり、時間切れでフックを外されてしまう）
     static void SetWindowsIme(nint hwnd, bool open)
     {
         var ime = ImmGetDefaultIMEWnd(hwnd);
-        if (ime != 0) Win32.SendMessageW(ime, WM_IME_CONTROL, (nint)IMC_SETOPENSTATUS, open ? 1 : 0);
+        if (ime != 0) Win32.SendMessageTimeoutW(ime, WM_IME_CONTROL, (nint)IMC_SETOPENSTATUS, open ? 1 : 0, 0x2 /* SMTO_ABORTIFHUNG */, 100, out _);
     }
 
     static bool Down(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
@@ -87,59 +98,82 @@ internal static unsafe partial class KeyHook
     public static void MarkMirror(int pid) => _mirrorPids[(uint)pid] = 0;
     public static void UnmarkMirror(int pid) => _mirrorPids.TryRemove((uint)pid, out _);
 
+    /// キーのフック。ここは Windows 全体のキー入力を止めて呼ばれるので、すぐ戻る（既定 300 ミリ秒を超えると、Windows に黙ってフックを外される）。
+    /// クリップボードの中身は読まない（持ち主のアプリが遅れて中身を作る形式だと、読むのに数秒かかることがある）。
+    /// 例外が漏れるとトレイごと落ちる（NativeAOT）ので、全体を受け止め、そのキーはそのまま通す
     [UnmanagedCallersOnly]
     static nint OnKey(int code, nint w, nint l)
     {
-        if (code >= 0 && (w == WM_KEYUP || w == WM_SYSKEYUP) && ((KBDLLHOOKSTRUCT*)l)->vkCode is var up && (up == VK_S || up == 0x20))
+        try
         {
-            if (up == VK_S) _shotDown = false; else _spaceDown = false;
+            if (OnKeyCore(code, w, l)) return 1;
         }
-        if (code >= 0 && _scrcpyPid != 0 && (w == WM_KEYDOWN || w == WM_SYSKEYDOWN))
-        {
-            var k = (KBDLLHOOKSTRUCT*)l;
-            if (k->vkCode == VK_V && Down(VK_CONTROL) && !Down(VK_SHIFT) && !Down(VK_MENU))
-            {
-                var text = ReadClipboard();
-                if (!string.IsNullOrEmpty(text) && _mirrorPids.ContainsKey(_scrcpyPid)) return CallNextHookEx(_hook, code, w, l);
-                var pastePid = _scrcpyPid;
-                if (!string.IsNullOrEmpty(text)) { ThreadPool.QueueUserWorkItem(_ => Paste(text, pastePid)); return 1; }
-                // 文字が無く画像があるときは画像を貼る（読み出しと変換は時間がかかるのでフックの外で）
-                if (ClipboardImage.Available()) { ThreadPool.QueueUserWorkItem(_ => PasteImage(pastePid)); return 1; }
-            }
-            else if (k->vkCode == VK_S && Down(VK_CONTROL) && Down(VK_SHIFT) && !Down(VK_MENU))
-            {
-                // スクリーンショット（Ctrl+Shift+S）。前面の scrcpy のウィンドウを写す。
-                // 前面が切り替わった直後は _scrcpyPid の更新が遅れることがあるので、前面のウィンドウが scrcpy のものか確かめる
-                var fg = GetForegroundWindow();
-                GetWindowThreadProcessId(fg, out var pid);
-                if (pid == _scrcpyPid)
-                {
-                    if (!_shotDown) ThreadPool.QueueUserWorkItem(_ => Capture.Screenshot(fg));
-                    _shotDown = true;
-                    return 1;
-                }
-            }
-            else if (k->vkCode == 0x20 /* VK_SPACE */ && Down(VK_CONTROL) && !Down(VK_SHIFT) && !Down(VK_MENU))
-            {
-                // Ctrl+Space はスマホのキーボードの言語切り替えとしてそのまま通す。
-                // 中国語などの Windows の IME はこれで開いてしまうことがあるので、少し後に閉じ直す
-                // 前面が本当に scrcpy のときだけ（切り替わった直後に、ほかのアプリの IME を閉じないように）
-                var fg = GetForegroundWindow();
-                GetWindowThreadProcessId(fg, out var pid);
-                if (pid == _scrcpyPid && !_spaceDown)
-                    ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(80); SetWindowsIme(fg, false); });
-                _spaceDown = true;
-            }
-            else if (ZenkakuKeys.Contains(k->vkCode))
-            {
-                SetWindowsIme(GetForegroundWindow(), false);
-                var imePid = _scrcpyPid;
-                ThreadPool.QueueUserWorkItem(_ => ToggleImeOnPhone(imePid));
-                return 1; // Windows 側には渡さない
-            }
-        }
+        catch (Exception e) { try { Diag.Note("key hook: " + e.GetType().Name); } catch { } }
         return CallNextHookEx(_hook, code, w, l);
     }
+
+    /// 横取りしたら true（Windows 側には渡さない）
+    static bool OnKeyCore(int code, nint w, nint l)
+    {
+        if (code < 0) return false;
+        var k = (KBDLLHOOKSTRUCT*)l;
+        if ((w == WM_KEYUP || w == WM_SYSKEYUP) && (k->vkCode == VK_S || k->vkCode == 0x20))
+        {
+            if (k->vkCode == VK_S) _shotDown = false; else _spaceDown = false;
+        }
+        var scrcpy = _scrcpyPid;
+        if (scrcpy == 0 || !(w == WM_KEYDOWN || w == WM_SYSKEYDOWN)) return false;
+        // 前面が切り替わった直後は _scrcpyPid の更新が遅れることがあるので、前面のウィンドウが本当に scrcpy のものか確かめる
+        // （ブラウザーやパスワード管理などに切り替えた直後の Ctrl+V・半角/全角を、横取りしないように）
+        var fg = GetForegroundWindow();
+        GetWindowThreadProcessId(fg, out var pid);
+        if (pid != scrcpy) return false;
+
+        if (k->vkCode == VK_V && Down(VK_CONTROL) && !Down(VK_SHIFT) && !Down(VK_MENU))
+        {
+            // 「スマホの画面をそのまま表示」では、文字も画像も横取りせず scrcpy に任せる
+            // （ヘルパーのユーザー補助はアプリを開いたときにしかオンにならないので、そのままの画面ではヘルパーでは貼れない）
+            if (_mirrorPids.ContainsKey(pid)) return false;
+            // 文字があれば文字、無ければ画像を貼る。中身を読むのはフックの外で（形式があるかを見るだけなら待たない）
+            if (IsClipboardFormatAvailable(CF_UNICODETEXT)) { ThreadPool.QueueUserWorkItem(_ => PasteClipboard(pid)); return true; }
+            if (ClipboardImage.Available()) { ThreadPool.QueueUserWorkItem(_ => PasteImage(pid)); return true; }
+        }
+        else if (k->vkCode == VK_S && Down(VK_CONTROL) && Down(VK_SHIFT) && !Down(VK_MENU))
+        {
+            // スクリーンショット（Ctrl+Shift+S）。前面の scrcpy のウィンドウを写す
+            if (!_shotDown) ThreadPool.QueueUserWorkItem(_ => Capture.Screenshot(fg));
+            _shotDown = true;
+            return true;
+        }
+        else if (k->vkCode == 0x20 /* VK_SPACE */ && Down(VK_CONTROL) && !Down(VK_SHIFT) && !Down(VK_MENU))
+        {
+            // Ctrl+Space はスマホのキーボードの言語切り替えとしてそのまま通す。
+            // 中国語などの Windows の IME はこれで開いてしまうことがあるので、少し後に閉じ直す
+            if (!_spaceDown)
+                ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(80); SetWindowsIme(fg, false); });
+            _spaceDown = true;
+        }
+        else if (ZenkakuKeys.Contains(k->vkCode))
+        {
+            // IME を閉じ直すのもフックの外で（相手が固まっていると待たされるため）
+            ThreadPool.QueueUserWorkItem(_ => { SetWindowsIme(fg, false); ToggleImeOnPhone(pid); });
+            return true; // Windows 側には渡さない
+        }
+        return false;
+    }
+
+    /// Ctrl+V: クリップボードの文字を読んで貼る。文字が空なら画像を貼る（フックの外。スレッドプール）
+    static void PasteClipboard(uint pid)
+    {
+        string? text;
+        try { text = ReadClipboard(); }
+        catch (Exception e) { Tools.Error(L.T("貼り付けできませんでした。\n", "Couldn’t paste.\n", "无法粘贴。\n") + e.Message); return; }
+        if (!string.IsNullOrEmpty(text)) Paste(text, pid);
+        else if (ClipboardImage.Available()) PasteImage(pid);
+    }
+
+    /// 貼り付けられる長さ（PasteCore で断る長さ）より十分長く読んでも意味が無いので、読むのはここまで（文字数）
+    const int MaxClipboardChars = 64 * 1024;
 
     static string? ReadClipboard()
     {
@@ -148,11 +182,19 @@ internal static unsafe partial class KeyHook
             if (!OpenClipboard(0)) { Thread.Sleep(10); continue; }
             try
             {
-                var h = GetClipboardData(13); // CF_UNICODETEXT
+                var h = GetClipboardData(CF_UNICODETEXT);
                 if (h == 0) return null;
+                // 終わりの \0 が無いデータでも、確保された大きさの外は読まない
+                var chars = (int)Math.Min((ulong)GlobalSize(h) / 2, MaxClipboardChars + 1);
                 var p = GlobalLock(h);
                 if (p == 0) return null;
-                try { return new string((char*)p); } finally { GlobalUnlock(h); }
+                try
+                {
+                    var span = new ReadOnlySpan<char>((char*)p, chars);
+                    int end = span.IndexOf('\0');
+                    return new string(end >= 0 ? span[..end] : span);
+                }
+                finally { GlobalUnlock(h); }
             }
             finally { CloseClipboard(); }
         }

@@ -23,8 +23,17 @@ internal static partial class Helper
     public static bool IsOutdated(string? version) =>
         version != null && (!Version.TryParse(version, out var v) || v < BundledVersion);
 
+    /// Android のパッケージ名として正しいか（"com.example.app" の形。区切りごとに英字で始まり、英数字と _ だけ。2 つ以上の区切り）。
+    /// パッケージ名は adb shell のコマンド（スマホの sh が解釈する）とファイル名（アイコンの保存先）に入るので、
+    /// 外から受け取る所（コマンドの引数・トレイへの依頼・スマホの通知・設定ファイル）では必ずこれで確かめる
+    public static bool ValidPackage(string? s) => s is { Length: > 0 and <= 255 } && PackageName().IsMatch(s);
+
+    /// adb shell に渡す値を、スマホの sh の 1 つの語として渡す（' で囲む）。adb shell は引数を空白でつないで sh -c で動かすため
+    internal static string ShQuote(string s) => "'" + s.Replace("'", "'\\''") + "'";
+
+    /// 値を読むとき用（標準出力だけ。adb の案内やスマホ側の警告を値に混ぜない）
     static string Shell(Config cfg, string serial, params string[] a) =>
-        Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", .. a], 20000).output.Trim();
+        Tools.RunOut(Tools.Adb(cfg), ["-s", serial, "shell", .. a], 20000).output.Trim();
 
     /// Granted: WRITE_SECURE_SETTINGS があるか（0.9.1 より前のヘルパーは null）。あればユーザー補助は PC で使っている間だけ自動でオンになる
     public sealed record Status(bool Installed, string? Version, bool? Accessibility, string? Trusted, bool WirelessDebug, bool? Granted = null);
@@ -78,55 +87,103 @@ internal static partial class Helper
             return;
         }
         if (!list.Contains(Svc)) list.Add(Svc);
-        Shell(cfg, serial, "settings", "put", "secure", "enabled_accessibility_services", string.Join(':', list));
+        // 内部クラスのサービス（com.a/.Outer$Inner）の $ をスマホの sh が展開して壊さないよう、' で囲んで 1 つの値として渡す
+        Shell(cfg, serial, "settings", "put", "secure", "enabled_accessibility_services", ShQuote(string.Join(':', list)));
         Shell(cfg, serial, "settings", "put", "secure", "accessibility_enabled", "1");
     }
 
     /// アプリのアイコンを .ico にして保存し、そのパスを返す（取れなければ null）
     public static string? IconFile(Config cfg, string serial, string pkg)
     {
+        if (!ValidPackage(pkg) || IconPath(pkg, ".png") is not { } pngPath || IconPath(pkg, ".ico") is not { } path) return null;
         var b64 = Broadcast(cfg, serial, "ICON", "--es", "pkg", pkg);
         if (b64 == null) return null;
         byte[] png;
         try { png = Convert.FromBase64String(b64); } catch (FormatException) { return null; }
-        var dir = IconDir;
-        Directory.CreateDirectory(dir);
-        File.WriteAllBytes(Path.Combine(dir, pkg + ".png"), png); // scrcpy のウィンドウ用（IconDirFor が使う）
-        var path = Path.Combine(dir, pkg + ".ico");
         // ICO は PNG をそのまま 1 枚入れられる（Vista 以降）。幅・高さの 0 は 256 の意味なので 96 を入れる
-        using var f = File.Create(path);
-        using var w = new BinaryWriter(f);
-        w.Write((short)0); w.Write((short)1); w.Write((short)1);           // ICONDIR
-        w.Write((byte)96); w.Write((byte)96); w.Write((byte)0); w.Write((byte)0);
-        w.Write((short)1); w.Write((short)32); w.Write(png.Length); w.Write(6 + 16); // ICONDIRENTRY
-        w.Write(png);
-        return path;
+        var ico = new MemoryStream();
+        using (var w = new BinaryWriter(ico, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write((short)0); w.Write((short)1); w.Write((short)1);           // ICONDIR
+            w.Write((byte)96); w.Write((byte)96); w.Write((byte)0); w.Write((byte)0);
+            w.Write((short)1); w.Write((short)32); w.Write(png.Length); w.Write(6 + 16); // ICONDIRENTRY
+            w.Write(png);
+        }
+        // 同じアプリを同時に開いた・通知と重なったときも落ちないよう、一時ファイルに書いてから置き換える。
+        // 置き換えられなければ（ほかが読んでいる最中など）、前に保存したものを使う
+        try
+        {
+            Directory.CreateDirectory(IconDir);
+            Replace(pngPath, png); // scrcpy のウィンドウ用（IconDirFor が使う）
+            Replace(path, ico.ToArray());
+            return path;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return File.Exists(path) ? path : null; }
+    }
+
+    static void Replace(string path, byte[] data)
+    {
+        var tmp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+        try
+        {
+            File.WriteAllBytes(tmp, data);
+            File.Move(tmp, path, overwrite: true);
+        }
+        finally { try { File.Delete(tmp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     }
 
     /// scrcpy のウィンドウ・タスクバーに出すアイコンのフォルダー（SCRCPY_ICON_DIR に渡す）。
     /// scrcpy 5 はこのフォルダーの scrcpy.png（通常）と disconnected.png（切断時）を読むので、
     /// アプリごとに icons\window\<pkg>\ を作り、アプリのアイコンと scrcpy 同梱の切断アイコンを置く。
-    /// 保存済みならそれを使い、無ければスマホから取る
+    /// 保存済みならそれを使い、無ければスマホから取る。用意できなければ null（scrcpy のアイコンのまま開く）
     public static string? IconDirFor(Config cfg, string serial, string pkg)
     {
-        var png = Path.Combine(IconDir, pkg + ".png");
-        if (!File.Exists(png)) IconFile(cfg, serial, pkg);
-        if (!File.Exists(png)) return null;
-        var dir = Path.Combine(IconDir, "window", pkg);
-        Directory.CreateDirectory(dir);
-        var icon = Path.Combine(dir, "scrcpy.png");
-        if (!File.Exists(icon) || File.GetLastWriteTimeUtc(icon) < File.GetLastWriteTimeUtc(png)) File.Copy(png, icon, true);
-        var disc = Path.Combine(dir, "disconnected.png");
-        var src = Path.Combine(Tools.ScrcpyDir(cfg), "disconnected.png");
-        if (!File.Exists(disc) && File.Exists(src)) File.Copy(src, disc);
-        return dir;
+        if (!ValidPackage(pkg) || IconPath(pkg, ".png") is not { } png || IconPath(Path.Combine("window", SafeName(pkg)), "") is not { } dir) return null;
+        try
+        {
+            if (!File.Exists(png)) IconFile(cfg, serial, pkg);
+            if (!File.Exists(png)) return null;
+            Directory.CreateDirectory(dir);
+            var icon = Path.Combine(dir, "scrcpy.png");
+            if (!File.Exists(icon) || File.GetLastWriteTimeUtc(icon) < File.GetLastWriteTimeUtc(png)) File.Copy(png, icon, true);
+            var disc = Path.Combine(dir, "disconnected.png");
+            var src = Path.Combine(Tools.ScrcpyDir(cfg), "disconnected.png");
+            if (!File.Exists(disc) && File.Exists(src))
+                try { File.Copy(src, disc); } catch (IOException) when (File.Exists(disc)) { /* 同時に開いたほうが先に置いた */ }
+            return dir;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// 保存済みのアプリのアイコン（PNG）。無ければ null（スマホには取りに行かない）
     public static string? CachedIcon(string pkg)
     {
-        var p = Path.Combine(IconDir, pkg + ".png");
-        return File.Exists(p) ? p : null;
+        if (!ValidPackage(pkg)) return null;
+        var p = IconPath(pkg, ".png");
+        return p != null && File.Exists(p) ? p : null;
+    }
+
+    static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+        "COM0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    /// Windows のファイル名にしてよい形にする（"con.example" のように、最初の区切りが予約された名前（CON・NUL など）だと
+    /// "con.example.png" がファイルではなく装置を指すので、前に _ を付ける）
+    internal static string SafeName(string name)
+    {
+        var stem = name.Split('.')[0].TrimEnd(' ');
+        return ReservedNames.Contains(stem) ? "_" + name : name;
+    }
+
+    /// アイコンのフォルダーの中のパス。フォルダーの外を指す（.. や絶対パスが混ざった）ときは null
+    static string? IconPath(string relative, string ext)
+    {
+        var root = Path.GetFullPath(IconDir);
+        var full = Path.GetFullPath(Path.Combine(root, SafeName(relative) + ext));
+        return full.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? full : null;
     }
 
     /// MSIX 版ではアプリ本体の AppData への書き込みが仮想化され、エクスプローラーからアイコンが見えなくなる。
@@ -181,7 +238,7 @@ internal static partial class Helper
     {
         message = "";
         // 入れるのは同時に 1 つだけ（プロセスをまたいでも）。ほかが入れている最中なら今回は見送る
-        using var m = new Mutex(false, @"Local\DroidWindowHelperInstall");
+        using var m = new Mutex(false, InstallMutexName);
         try { if (!m.WaitOne(0)) return false; } catch (AbandonedMutexException) { }
         try
         {
@@ -222,7 +279,25 @@ internal static partial class Helper
             : L.T("スマホとの USB の接続が止まっているようです（スマホから返事がありません）。USB ケーブルを差し直してから、もう一度押してください。直らなければ、スマホの「USB デバッグ」を一度オフにしてオンに戻してください。", "The USB connection to the phone seems stuck (no response). Unplug and replug the USB cable, then press again. If that doesn’t help, turn “USB debugging” off and on again on the phone.", "与手机的 USB 连接似乎卡住了（手机没有响应）。请重新插拔 USB 数据线后再点击一次。如果仍不行，请在手机上关闭再开启“USB 调试”。");
     }
 
+    const string InstallMutexName = @"Local\DroidWindowHelperInstall";
+
+    /// 同梱の APK を入れる（入っていれば更新）。結果を文章で返す。
+    /// 自動の更新（AutoUpdate）やほかの画面が入れている最中なら、重ねて入れずにそう伝える
     public static string Install(Config cfg, string serial)
+    {
+        // AutoUpdate から呼ぶときは同じスレッドがもう持っている（Mutex は同じスレッドなら重ねて取れる）
+        using var m = new Mutex(false, InstallMutexName);
+        bool owned;
+        try { owned = m.WaitOne(0); } catch (AbandonedMutexException) { owned = true; }
+        if (!owned)
+            return L.T("ほかの処理がヘルパーを入れている最中です。終わってから、もう一度押してください。",
+                "The helper app is already being installed. Press again after it finishes.",
+                "其他操作正在安装助手应用。请在完成后再点击一次。");
+        try { return InstallCore(cfg, serial); }
+        finally { m.ReleaseMutex(); }
+    }
+
+    static string InstallCore(Config cfg, string serial)
     {
         // 接続が止まっていると、install は 2 分待ってから失敗する。先に確かめて、すぐ理由を伝える
         if (Unresponsive(cfg, serial) is { } stuck) return stuck;
@@ -251,7 +326,8 @@ internal static partial class Helper
     /// WRITE_SECURE_SETTINGS を付与し（位置情報は 0.9.15 から使わない。Wi-Fi 名を読まなくなったため）、貼り付け用のユーザー補助をオンにする
     public static string Grant(Config cfg, string serial)
     {
-        var r = Shell(cfg, serial, "pm", "grant", Package, "android.permission.WRITE_SECURE_SETTINGS");
+        // 失敗の理由は標準エラーに出るので、こちらは両方を見る（adb がサーバーを起こしたときの案内は Tools.Run が除く）
+        var r = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "pm", "grant", Package, "android.permission.WRITE_SECURE_SETTINGS"], 20000).output.Trim();
         if (r != "") return L.T("権限を付与できませんでした（ヘルパーは入っていますか？）:\n", "Couldn’t grant permissions (is the helper app installed?):\n", "无法授予权限（是否已安装助手应用？）：\n") + r;
         // Android 13 以降: 使用中の常駐の通知を出すため（12 以前は権限が無く、失敗しても構わない）
         Shell(cfg, serial, "pm", "grant", Package, "android.permission.POST_NOTIFICATIONS");
@@ -262,7 +338,12 @@ internal static partial class Helper
     [GeneratedRegex("result=0, data=\"([^\"]*)\"")]
     private static partial Regex Result();
 
-    // "com.a/.Svc" のような、ユーザー補助のサービス 1 つ（パッケージ/クラス。クラス名には英数字以外の文字も許す）
-    [GeneratedRegex(@"^[A-Za-z0-9_.]+/[^\s/:]+$")]
+    // "com.a/.Svc" のような、ユーザー補助のサービス 1 つ（パッケージ/クラス。クラス名は英数字・_・.・内部クラスの $ だけ）。
+    // これ以外の文字（sh が解釈する ; | & ` ' " など）が入っていたら、書き戻さない
+    // 末尾は \z（$ だと "…\n" のような末尾の改行も通してしまう）
+    [GeneratedRegex(@"^[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+\z")]
     private static partial Regex A11yService();
+
+    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+\z")]
+    private static partial Regex PackageName();
 }

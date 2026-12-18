@@ -19,12 +19,19 @@ internal static unsafe partial class Picker
     static List<PinnedApp> _pinned = new();  // 右（PC で開くアプリ、並び順どおり）
     static string _phone = "";               // _pinned がどのスマホの一覧か（開いている間に使うスマホを変えたら、保存しない）
     static string? _loadError;
+    /// 窓を作るたびに増やす。閉じて開き直したあとに届いた、古い窓で始めた一覧の取得の結果を使わないため
+    static volatile int _gen;
+    static (int Gen, List<PinnedApp> Apps, string? Error)? _loaded;
+    static readonly object _loadGate = new();
     internal static readonly object SyncLock = new(); // 続けて保存したときに、ショートカットの作り直しが重ならないように
 
     /// メイン画面の「アプリを選ぶ」タブの中身を parent の中に作る（作ったパネルを返す。表示はメイン画面がする）
     public static nint Create(nint parent, int x, int y)
     {
         if (!_registered) { RegisterClass("ScrcpyLauncherPicker", &WndProc); _registered = true; }
+        lock (_loadGate) { _gen++; _loaded = null; }
+        _loading = false;
+        _all = new();
         _hwnd = Panel(parent, "ScrcpyLauncherPicker", x, y, MainWindow.ContentWidth, MainWindow.ContentHeight);
         Theme.Title(Child(_hwnd, "STATIC", L.T("スマホのアプリ", "Apps on the phone", "手机上的应用"), 0, 16, 16, 176, 26, 0));
         // スマホに新しく入れたアプリを出すため（一覧はタブを開いたときに一度だけ取る）
@@ -63,13 +70,15 @@ internal static unsafe partial class Picker
         _loadError = null;
         SetWindowTextW(_status, L.T("スマホからアプリ一覧を取得しています…", "Getting the app list from the phone…", "正在从手机获取应用列表…"));
         var hwnd = _hwnd;
+        int gen = _gen;
         ThreadPool.QueueUserWorkItem(_ =>
         {
             List<PinnedApp> all; string? error;
             try { all = LoadApps(Config.Load(), out error); }
             catch (Exception e) { all = new(); error = e.Message; }
-            _all = all; _loadError = error;
-            PostMessageW(hwnd, WM_LOADED, 0, 0);
+            // 一覧は画面のスレッドで受け取る（裏で _all を差し替えると、表示中の一覧と食い違う）。窓が変わっていたら渡さない
+            lock (_loadGate) { if (gen != _gen) return; _loaded = (gen, all, error); }
+            PostMessageW(hwnd, WM_LOADED, gen, 0);
         });
     }
 
@@ -80,6 +89,7 @@ internal static unsafe partial class Picker
         if (serial == null) { error = L.T("スマホが見つかりません。USB で繋ぐか、ワイヤレスデバッグをオンにしてから、このタブを開き直してください。", "Phone not found. Connect it by USB or turn on Wireless debugging, then open this tab again.", "找不到手机。请用 USB 连接或开启无线调试后重新打开此标签页。"); return new(); }
         var (_, o) = Tools.Run(Tools.Scrcpy(cfg), ["-s", serial, "--list-apps"], 60000);
         var apps = ParseAppList(o)
+            .Where(a => Helper.ValidPackage(a.Package)) // パッケージ名として正しいものだけ（adb shell・ファイル名に入るため）
             .GroupBy(a => a.Package).Select(g => g.First())
             .OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         if (apps.Count == 0) error = L.T("アプリ一覧を取得できませんでした。", "Couldn’t get the app list.", "无法获取应用列表。");
@@ -155,28 +165,37 @@ internal static unsafe partial class Picker
 
     static void Save()
     {
-        var cfg = Config.Load();
-        if (cfg.CurrentPhone != _phone)
+        List<PinnedApp> before = new(), after = new();
+        bool phoneChanged = false;
+        try
         {
-            // 開いている間に使うスマホを変えた。前のスマホの一覧を新しいスマホに書かない
-            SetWindowTextW(_status, L.T("使うスマホが変わったので保存しませんでした。「元に戻す」で今のスマホの一覧を読み直してください。", "The phone in use changed, so nothing was saved. Press “Revert” to load this phone’s list.", "使用的手机已更改，因此未保存。请点击“还原”重新读取当前手机的列表。"));
-            return;
+            Config.Update(cfg =>
+            {
+                // 開いている間に使うスマホを変えた。前のスマホの一覧を新しいスマホに書かない
+                if (cfg.CurrentPhone != _phone) { phoneChanged = true; return false; }
+                before = cfg.PinnedApps.ToList();
+                // 画面の形・ウィンドウの位置は、この画面を開いている間にトレイが書き換えていることがあるので、今のファイルの値を引き継ぐ
+                foreach (var p in _pinned)
+                    if (before.FirstOrDefault(b => b.Package == p.Package) is { } cur) { p.Size = cur.Size; p.Window = cur.Window; }
+                cfg.PinnedApps = after = _pinned.ToList();
+                return true;
+            });
         }
-        var before = cfg.PinnedApps.ToList();
-        // 画面の形・ウィンドウの位置は、この画面を開いている間にトレイが書き換えていることがあるので、今のファイルの値を引き継ぐ
-        foreach (var p in _pinned)
-            if (before.FirstOrDefault(b => b.Package == p.Package) is { } cur) { p.Size = cur.Size; p.Window = cur.Window; }
-        cfg.PinnedApps = _pinned.ToList();
-        try { cfg.Save(); }
         catch (Exception e)
         {
             SetWindowTextW(_status, L.T("保存できませんでした: ", "Couldn’t save: ", "无法保存：") + e.Message);
             return;
         }
+        if (phoneChanged)
+        {
+            SetWindowTextW(_status, L.T("使うスマホが変わったので保存しませんでした。「元に戻す」で今のスマホの一覧を読み直してください。", "The phone in use changed, so nothing was saved. Press “Revert” to load this phone’s list.", "使用的手机已更改，因此未保存。请点击“还原”重新读取当前手机的列表。"));
+            return;
+        }
         // ショートカット作成（アイコン取得を含む）は数秒かかるので別スレッドで。
         // 単独で開いたとき（DroidWindow setup）にすぐ画面を閉じてもプロセスが終わる前に済むよう、前景のスレッドにする
-        new Thread(() => { try { lock (SyncLock) Shortcut.Sync(before, cfg.PinnedApps); } catch (Exception e) { System.Diagnostics.Debug.WriteLine("shortcut sync: " + e); } }) { IsBackground = false }.Start();
-        _pinned = cfg.PinnedApps.ToList();
+        // （PowerShell は 1 回だけ起動し、時間を区切って待つ。Shortcut.Sync）
+        new Thread(() => { try { lock (SyncLock) Shortcut.Sync(before, after); } catch (Exception e) { System.Diagnostics.Debug.WriteLine("shortcut sync: " + e); } }) { IsBackground = false }.Start();
+        _pinned = after.ToList();
         UpdateStatus();
         SetWindowTextW(_status, GetText(_status) + L.T("  — 保存しました", "  — Saved", "  — 已保存"));
         MainWindow.PinnedChanged();
@@ -193,12 +212,19 @@ internal static unsafe partial class Picker
     }
 
     [UnmanagedCallersOnly]
-    static nint WndProc(nint h, uint msg, nint w, nint l)
+    static nint WndProc(nint h, uint msg, nint w, nint l) => Guard(h, msg, w, l, &WndProcCore);
+
+    static nint WndProcCore(nint h, uint msg, nint w, nint l)
     {
         if (Theme.Handle(h, msg, w, l, out var res)) return res;
         switch (msg)
         {
             case WM_LOADED:
+                (int Gen, List<PinnedApp> Apps, string? Error)? loaded;
+                lock (_loadGate) { loaded = _loaded; _loaded = null; }
+                if (loaded is not { } r || r.Gen != w || w != _gen) return 0;
+                _all = r.Apps;
+                _loadError = r.Error;
                 _loading = false;
                 EnableWindow(_ok, true);
                 if (_loadError != null) SetWindowTextW(_status, _loadError);
@@ -222,7 +248,9 @@ internal static unsafe partial class Picker
                 return 0;
             case WM_DESTROY:
                 _hwnd = 0;
-                _all.Clear();
+                _all = new();
+                _loading = false; // 取得の途中で閉じても、次に開いたときに取り直せるように
+                lock (_loadGate) { _gen++; _loaded = null; }
                 return 0;
         }
         return DefWindowProcW(h, msg, w, l);
