@@ -209,7 +209,7 @@ internal static unsafe partial class MainWindow
         Theme.Card(_home, 16, 16, 608, 56);
         Theme.Dot(_home, 34, 38, 12, () => TrayStatus.Connected ? Theme.Green : TrayStatus.Current is TrayStatus.State.Checking or TrayStatus.State.Reconnecting ? Theme.BorderStrong : Theme.Danger);
         // 右に「スマホ…」（使うスマホを選ぶ・切る・つなぐ・新しいスマホをつなぐ・一覧から外す）
-        _conn = Theme.Title(Child(_home, "STATIC", "", 0x200 /* SS_ENDELLIPSIS */, 58, 31, 380, 26, 0));
+        _conn = Theme.Title(Child(_home, "STATIC", "", 0x4000 /* SS_ENDELLIPSIS */, 58, 31, 380, 26, 0));
         _phone = Child(_home, "BUTTON", L.T("スマホ…", "Phones…", "手机…"), WS_TABSTOP, 448, 26, 164, 36, ID_PHONE);
         _appsLabel = Theme.Title(Child(_home, "STATIC", L.T("PC で開くアプリ", "Apps to open on the PC", "在电脑上打开的应用"), 0x4000 /* SS_ENDELLIPSIS */, 16, 92, 608, 26, 0));
         // Store 版の体験中・体験期間が終わったときだけ、右に「購入…」（UpdateBuy）
@@ -303,11 +303,13 @@ internal static unsafe partial class MainWindow
             else psi.ArgumentList.Add("mirror");
             System.Diagnostics.Process.Start(psi);
         }
-        catch (Exception e) { Tools.Error(e.Message); }
+        catch (Exception e) { Tools.Error(_hwnd, e.Message); }
     }
 
     [UnmanagedCallersOnly]
-    static nint HomeProc(nint h, uint msg, nint w, nint l)
+    static nint HomeProc(nint h, uint msg, nint w, nint l) => Guard(h, msg, w, l, &HomeProcCore);
+
+    static nint HomeProcCore(nint h, uint msg, nint w, nint l)
     {
         if (Theme.Handle(h, msg, w, l, out var res)) return res;
         switch (msg)
@@ -329,7 +331,9 @@ internal static unsafe partial class MainWindow
     }
 
     [UnmanagedCallersOnly]
-    static nint WndProc(nint h, uint msg, nint w, nint l)
+    static nint WndProc(nint h, uint msg, nint w, nint l) => Guard(h, msg, w, l, &WndProcCore);
+
+    static nint WndProcCore(nint h, uint msg, nint w, nint l)
     {
         if (msg == 0x000F /* WM_PAINT */) { PaintSidebar(h); return 0; }
         if (Theme.Handle(h, msg, w, l, out var res)) return res;

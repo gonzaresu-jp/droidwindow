@@ -11,6 +11,33 @@ internal static partial class Launcher
     /// 貼り付け・入力の切り替え・通知を開く先を、前面のウィンドウのもの（そのスマホの、その画面）にするため
     public static readonly System.Collections.Concurrent.ConcurrentDictionary<int, (string Serial, int Display)> Windows = new();
 
+    /// トレイが開いた scrcpy のプロセスの起動時刻（PID が別のプロセスに使い回されたときに、取り違えて閉じないため）
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<int, DateTime> _started = new();
+
+    /// 終わった scrcpy を一覧から外す（Exited と Session.Watch の両方から呼ぶ）
+    public static void Forget(int pid)
+    {
+        Windows.TryRemove(pid, out _);
+        _started.TryRemove(pid, out _);
+        KeyHook.UnmarkMirror(pid);
+    }
+
+    /// pid が、トレイが開いてまだ動いている scrcpy ならそのプロセス（使い終わったら Dispose）。違えば null
+    public static Process? OurProcess(int pid)
+    {
+        Process? p = null;
+        try
+        {
+            p = Process.GetProcessById(pid);
+            // 起動時刻を覚えられなかったときは、名前だけで確かめる
+            if (p.ProcessName.Equals("scrcpy", StringComparison.OrdinalIgnoreCase)
+                && (!_started.TryGetValue(pid, out var at) || p.StartTime == at)) { var r = p; p = null; return r; }
+            return null;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return null; }
+        finally { p?.Dispose(); }
+    }
+
     /// 開いた結果（通知から開くときに、どの端末のどの画面に開いたかを知るため）
     public sealed class Opened { public string? Serial; public int Pid; }
 
@@ -30,6 +57,12 @@ internal static partial class Launcher
     /// target: この端末で開く（通知を押したとき・開き直すとき。つながっていなければ見つかりませんにする）
     public static int Launch(Config cfg, string? package, bool record = false, string? title = null, bool waitReconnect = true, string? target = null, Opened? opened = null)
     {
+        // パッケージ名は scrcpy・adb shell の引数とアイコンのファイル名に入る。どこから来ても（設定ファイルを手で書き換えたなど）形を確かめる
+        if (package != null && !Helper.ValidPackage(package))
+        {
+            Tools.Error(L.T($"アプリのパッケージ名が正しくありません: {package}", $"Invalid app package name: {package}", $"应用包名无效：{package}"), diag: false);
+            return 1;
+        }
         // target は、Wi-Fi のポートが変わって別の名前でつなぎ直していても、同じスマホを探す（Channel.OnlineSerialOf）
         // Store 版の体験期間が終わっていたら開かない（買ったばかりかもしれないので、Store に聞き直してから）。
         // Session の開き直し（waitReconnect: false）では案内を出さない（つなぎ直すたびに出ないように）
@@ -140,9 +173,13 @@ internal static partial class Launcher
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Tools.ScrcpyDir(cfg),
         };
         foreach (var x in a) psi.ArgumentList.Add(x);
-        // ウィンドウとタスクバーのアイコンを、scrcpy のものではなくスマホのアプリのアイコンにする
-        if (package != null && Helper.IconDirFor(cfg, serial, package) is { } icons)
-            psi.Environment["SCRCPY_ICON_DIR"] = icons;
+        // ウィンドウとタスクバーのアイコンを、scrcpy のものではなくスマホのアプリのアイコンにする（用意できなくても開く）
+        try
+        {
+            if (package != null && Helper.IconDirFor(cfg, serial, package) is { } icons)
+                psi.Environment["SCRCPY_ICON_DIR"] = icons;
+        }
+        catch (Exception e) { Diag.Note("app icon: " + e.GetType().Name); }
         // トレイで開くときは scrcpy の出力の終わりの数行を取っておき、開けなかったときに理由を出す（Session）。
         // トレイの外では誰も読まないので、つながない（読まないと scrcpy が出力で止まる）
         Queue<string>? tail = Tray.InTray ? new() : null;
@@ -155,29 +192,30 @@ internal static partial class Launcher
         if (proc != null && tail != null)
         {
             int pid = proc.Id;
+            try { _started[pid] = proc.StartTime; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
             Windows[pid] = (serial, -1);
+            // そのままの画面では、文字の貼り付けを scrcpy に任せる（KeyHook）
+            bool mirror = package == null;
+            if (mirror) KeyHook.MarkMirror(pid);
+            // 終わったら外す。Exited は EnableRaisingEvents より前に付ける（すぐ終わったときに取りこぼさないように）。
+            // Session.Watch も終わったときに外す（こちらが届かなくても残らないように）
+            proc.Exited += (_, _) => Forget(pid);
             proc.EnableRaisingEvents = true;
-            proc.Exited += (_, _) => Windows.TryRemove(pid, out _);
             DataReceivedEventHandler keep = (_, e) =>
             {
                 if (string.IsNullOrWhiteSpace(e.Data)) return;
-                // scrcpy は作った仮想ディスプレイの番号を出す（例 "[server] INFO: New display: 1080x2400/420 (id=115)"）
-                if (NewDisplay().Match(e.Data) is { Success: true } m && int.TryParse(m.Groups[1].Value, out var id))
-                    Windows[pid] = (serial, id);
+                // scrcpy は作った仮想ディスプレイの番号を出す（例 "[server] INFO: New display: 1080x2400/420 (id=115)"）。
+                // 終わって外したあとに遅れて届いた行で、登録し直さない（TryUpdate はまだあるときだけ書き換える）
+                if (NewDisplay().Match(e.Data) is { Success: true } m && int.TryParse(m.Groups[1].Value, out var id)
+                    && Windows.TryGetValue(pid, out var cur))
+                    Windows.TryUpdate(pid, (serial, id), cur);
                 lock (tail) { tail.Enqueue(e.Data); while (tail.Count > 12) tail.Dequeue(); }
             };
             proc.OutputDataReceived += keep;
             proc.ErrorDataReceived += keep;
             proc.BeginOutputReadLine();
             proc.BeginErrorReadLine();
-        }
-        if (proc != null && package == null && Tray.InTray)
-        {
-            // そのままの画面では、文字の貼り付けを scrcpy に任せる（KeyHook）。閉じたら外す
-            int mirrorPid = proc.Id;
-            KeyHook.MarkMirror(mirrorPid);
-            proc.EnableRaisingEvents = true;
-            proc.Exited += (_, _) => KeyHook.UnmarkMirror(mirrorPid);
+            if (proc.HasExited) Forget(pid);
         }
         // トレイで開いたときは、トレイが見守る（スマホとの通り道・切れたときのつなぎ直し）
         if (opened != null) { opened.Serial = serial; opened.Pid = proc?.Id ?? 0; }

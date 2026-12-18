@@ -82,13 +82,15 @@ internal static unsafe class Tray
         if (welcome) MainWindow.Open(MainWindow.Tab.Welcome);
         // Tab や Enter をダイアログとして処理する（メイン画面・ペアリング画面のうち、前面にあるものを優先する）
         RunLoop(MainWindow.DialogWindow);
-        RemoveIcon();
+        // メッセージを回さなくなったスレッドにキーのフックが残ると、Windows 全体のキー入力が 1 打ごとに遅れる。
+        // 後片付け（Channel.Goodbye は adb を呼ぶので数秒かかる）より前に、必ず外す。トレイのアイコンは WM_DESTROY で消した
+        KeyHook.Uninstall();
+        WindowMemory.Uninstall();
         try { Channel.Goodbye(Config.Load()); } catch { }
         if (_restart)
         {
             // このプロセスは、保存の後始末のスレッド（ショートカットの作り直しなど）が終わるまで残ることがある。
-            // その間に古い画面やキーのフックが残らないよう、ここで片付ける
-            KeyHook.Uninstall();
+            // その間に古い画面が残らないよう、ここで片付ける
             if (MainWindow.Current != 0) DestroyWindow(MainWindow.Current);
             // 起動し直す（言語を変えたとき）。トレイのウィンドウはもう無く、ここでミューテックスも手放してから新しいトレイを起動するので、
             // 新しいトレイが「すでに常駐中」と思って終わることはない
@@ -164,11 +166,12 @@ internal static unsafe class Tray
     /// Forward で届いた依頼。コマンドとパッケージ名の形だけ受け付ける（同じユーザーのプロセスからしか届かない）
     static bool Accept(COPYDATASTRUCT* cds)
     {
-        if (cds->dwData != 0x53434C31 || cds->cbData > 1024 || cds->cbData % 2 != 0) return false;
+        // 中身の無い・ポインタの無い依頼は読まない（読みに行くとトレイごと落ちる）
+        if (cds == null || cds->dwData != 0x53434C31 || cds->cbData == 0 || cds->lpData == 0 || cds->cbData > 1024 || cds->cbData % 2 != 0) return false;
         var parts = new string((char*)cds->lpData, 0, (int)cds->cbData / 2).Split('\t');
         if (parts.Length != 2) return false;
         string? pkg = parts[1] == "" ? null : parts[1];
-        if (pkg != null && (pkg.Length > 255 || !pkg.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_'))) return false;
+        if (pkg != null && !Helper.ValidPackage(pkg)) return false;
         switch (parts[0])
         {
             case "mirror" when pkg == null: Background(null); return true;
@@ -272,7 +275,7 @@ internal static unsafe class Tray
     }
 
     static int _autoUpdating;
-    static bool _autoUpdateFailed;
+    static volatile bool _autoUpdateFailed;
 
     /// つながったら、ヘルパーが古ければ裏で更新する。失敗したら（署名違いなど）このトレイの間は繰り返さず、更新の画面へ案内する
     static void StartAutoUpdate()
@@ -286,18 +289,22 @@ internal static unsafe class Tray
                 var serial = Connector.Resolve(cfg, useFallback: false, discover: cfg.AutoConnectWifi);
                 if (serial == null || !Helper.AutoUpdate(cfg, serial, out var msg)) return;
                 TrayStatus.Relink(); // 入れ直したあとは念のため通り道を作り直す（通知の転送のオン・オフもヘルパーへ伝え直す）
-                bool ok = !Helper.IsOutdated(Helper.GetStatus(cfg, serial).Version);
+                // 版が読めない（入れられなかった・途中で切れた）ときも失敗とする（IsOutdated(null) は false なので、そのままだと「更新しました」と出る）
+                var version = Helper.GetStatus(cfg, serial).Version;
+                bool ok = version != null && !Helper.IsOutdated(version);
                 if (!ok) _autoUpdateFailed = true;
                 var title = ok ? L.T($"スマホのヘルパーを {Helper.BundledVersion} に更新しました", $"Updated the phone helper app to {Helper.BundledVersion}", $"已将手机助手应用更新到 {Helper.BundledVersion}")
                                : L.T("スマホのヘルパーを更新できませんでした", "Couldn’t update the phone helper app", "无法更新手机助手应用");
-                _pendingBalloon = (title, ok ? "" : msg);
+                _pendingBalloon = new(title, ok ? "" : msg);
                 PostMessageW(_hwnd, WM_AUTOUPDATED, 0, 0);
             }
             catch (Exception e) { System.Diagnostics.Debug.WriteLine("helper auto-update: " + e); }
             finally { Interlocked.Exchange(ref _autoUpdating, 0); }
         }) { IsBackground = true }.Start();
     }
-    static (string Title, string Text) _pendingBalloon;
+    /// 裏のスレッドが作り、トレイのスレッドが出す通知（2 つの文を一度に差し替える。途中の組み合わせを読まないように）
+    sealed record PendingBalloon(string Title, string Text);
+    static volatile PendingBalloon? _pendingBalloon;
 
     static void AddIcon() => Shell_NotifyIconW(NIM_ADD, IconData());
     static void RemoveIcon() => Shell_NotifyIconW(NIM_DELETE, IconData());
@@ -455,15 +462,14 @@ internal static unsafe class Tray
         }
     }
 
-    static void SetSize(string package, string size)
+    static void SetSize(string package, string size) => Config.Update(cfg =>
     {
-        var cfg = Config.Load();
         var app = cfg.PinnedApps.FirstOrDefault(p => p.Package == package);
-        if (app == null) return;
+        if (app == null) return false;
         app.Size = size;
         app.Window = ""; // 形が変わると前の大きさは合わないので、覚えた大きさは捨てる
-        cfg.Save();
-    }
+        return true;
+    });
 
     /// 接続は数秒かかることがあるので、メニューを固めないよう別スレッドで
     static void Background(string? package, bool record = false) => ThreadPool.QueueUserWorkItem(_ =>
@@ -473,7 +479,9 @@ internal static unsafe class Tray
     });
 
     [UnmanagedCallersOnly]
-    static nint WndProc(nint h, uint msg, nint w, nint l)
+    static nint WndProc(nint h, uint msg, nint w, nint l) => Guard(h, msg, w, l, &WndProcCore);
+
+    static nint WndProcCore(nint h, uint msg, nint w, nint l)
     {
         // 左クリックはメイン画面（ホーム）、右クリックはすぐ使う項目のメニュー
         if (msg == WM_TRAY && (uint)l == WM_LBUTTONUP) { OpenHome(); return 0; }
@@ -487,7 +495,8 @@ internal static unsafe class Tray
         if (msg == _helperUpdate && _helperUpdate != 0) { ShowHelperUpdate(); return 0; }
         if (msg == WM_AUTOUPDATED)
         {
-            var (title, text) = _pendingBalloon;
+            if (Interlocked.Exchange(ref _pendingBalloon, null) is not { } pending) return 0;
+            var (title, text) = (pending.Title, pending.Text);
             Balloon(title, text == "" ? L.T("新しい機能が使えます。", "New features are ready.", "新功能已可使用。") : text, text == "" ? null : OpenHome);
             MainWindow.StatusChanged();
             return 0;
@@ -495,7 +504,8 @@ internal static unsafe class Tray
         if (msg == WM_STATUS) { StatusChanged((TrayStatus.State)w, (TrayStatus.State)l); return 0; }
         if (msg == WM_COPYDATA) return Accept((COPYDATASTRUCT*)l) ? 1 : 0;
         if (msg == _taskbarCreated && _taskbarCreated != 0) { AddIcon(); return 0; } // Explorer 再起動時に戻す
-        if (msg == WM_DESTROY) { PostQuitMessage(0); return 0; }
+        // アイコンは窓が消える前に消す（消えたあとでは Windows が窓を見つけられず、タスクバーに幽霊のアイコンが残る）
+        if (msg == WM_DESTROY) { RemoveIcon(); PostQuitMessage(0); return 0; }
         return DefWindowProcW(h, msg, w, l);
     }
 }

@@ -134,14 +134,14 @@ internal static unsafe class SettingsWindow
         langChanged = false;
         if (!int.TryParse(Text(_timeout).Trim(), out var minutes) || minutes < 1 || minutes > 24 * 60)
         {
-            Tools.Error(L.T("画面のタイムアウトは 1〜1440 分で入れてください。", "Enter a screen timeout between 1 and 1440 minutes.", "请输入 1 到 1440 分钟之间的屏幕超时。"));
+            Tools.Error(_hwnd, L.T("画面のタイムアウトは 1〜1440 分で入れてください。", "Enter a screen timeout between 1 and 1440 minutes.", "请输入 1 到 1440 分钟之间的屏幕超时。"));
             return false;
         }
         var dir = Text(_dir).Trim().Trim('"');
         var check = dir == "" ? Tools.BundledScrcpyDir : dir;
         if (!File.Exists(Path.Combine(check, "scrcpy.exe")) || !File.Exists(Path.Combine(check, "adb.exe")))
         {
-            Tools.Error(dir == ""
+            Tools.Error(_hwnd, dir == ""
                 ? L.T("このアプリには scrcpy が同梱されていません。scrcpy のフォルダーを指定してください。", "scrcpy is not bundled with this app. Please specify the scrcpy folder.", "此应用未附带 scrcpy。请指定 scrcpy 文件夹。")
                 : L.T($"このフォルダーに scrcpy.exe と adb.exe がありません:\n{dir}", $"scrcpy.exe and adb.exe are not in this folder:\n{dir}", $"此文件夹中没有 scrcpy.exe 和 adb.exe：\n{dir}"));
             return false;
@@ -150,30 +150,41 @@ internal static unsafe class SettingsWindow
         var bad = hosts.FirstOrDefault(h => !h.Contains(':'));
         if (bad != null)
         {
-            Tools.Error(L.T($"接続先は「アドレス:ポート」の形で入れてください:\n{bad}", $"Enter addresses in the form address:port:\n{bad}", $"请以“地址:端口”的格式输入地址：\n{bad}"), diag: false);
+            Tools.Error(_hwnd, L.T($"接続先は「アドレス:ポート」の形で入れてください:\n{bad}", $"Enter addresses in the form address:port:\n{bad}", $"请以“地址:端口”的格式输入地址：\n{bad}"), diag: false);
             return false;
         }
 
         // 画面に無い項目（選んだアプリ・キーコードなど）は、今のファイルの値をそのまま残す
-        var c = Config.Load();
-        bool notifyWas = c.ForwardNotifications;
-        c.KeepPhoneScreenOff = Checked(_keepOff);
-        c.ShowNavigationBar = Checked(_navbar);
-        c.RememberWindow = Checked(_remember);
-        c.AutoReconnect = Checked(_reconnect);
-        c.AutoConnectWifi = Checked(_autoWifi);
-        c.ForwardNotifications = Checked(_notify);
-        c.Keyboard = SendMessageW(_keyboard, CB_GETCURSEL, 0, 0) == 1 ? "sdk" : "";
-        var langWas = c.Language.Trim().ToLowerInvariant();
+        // （読んでから書くまでの間に、ほかのスレッド・プロセスが書いた変更を消さないよう Config.Update で）
+        bool keepOff = Checked(_keepOff), navbar = Checked(_navbar), remember = Checked(_remember), reconnect = Checked(_reconnect),
+            autoWifi = Checked(_autoWifi), notify = Checked(_notify);
+        var keyboard = SendMessageW(_keyboard, CB_GETCURSEL, 0, 0) == 1 ? "sdk" : "";
         int li = (int)SendMessageW(_lang, CB_GETCURSEL, 0, 0);
-        c.Language = li >= 1 && li <= LangCodes.Length ? LangCodes[li - 1] : "";
-        langChanged = c.Language != langWas;
-        c.ScreenOffTimeoutSeconds = minutes * 60;
-        c.ScrcpyDir = dir;
-        c.FallbackHosts = hosts;
-        c.ScrcpyArgs = SplitArgs(Text(_args));
-        c.AppArgs = SplitArgs(Text(_appArgs));
-        c.Save();
+        var language = li >= 1 && li <= LangCodes.Length ? LangCodes[li - 1] : "";
+        List<string> scrcpyArgs = SplitArgs(Text(_args)), appArgs = SplitArgs(Text(_appArgs));
+        Config c = null!;
+        bool notifyWas = false, changedLang = false;
+        Config.Update(cur =>
+        {
+            notifyWas = cur.ForwardNotifications;
+            cur.KeepPhoneScreenOff = keepOff;
+            cur.ShowNavigationBar = navbar;
+            cur.RememberWindow = remember;
+            cur.AutoReconnect = reconnect;
+            cur.AutoConnectWifi = autoWifi;
+            cur.ForwardNotifications = notify;
+            cur.Keyboard = keyboard;
+            changedLang = language != cur.Language.Trim().ToLowerInvariant();
+            cur.Language = language;
+            cur.ScreenOffTimeoutSeconds = minutes * 60;
+            cur.ScrcpyDir = dir;
+            cur.FallbackHosts = hosts;
+            cur.ScrcpyArgs = scrcpyArgs;
+            cur.AppArgs = appArgs;
+            c = cur;
+            return true;
+        });
+        langChanged = changedLang;
         // 通知の転送を切り替えたら、つながっているスマホにすぐ伝える（adb を呼ぶので画面を固めないよう別スレッドで）。
         // 画面だけを開いたとき（DroidWindow settings）は保存のすぐ後に閉じてプロセスが終わることがあるので、終わる前に伝え終えるよう前景のスレッドにする
         if (c.ForwardNotifications != notifyWas) new Thread(() => Channel.ApplyNotifySetting(c)) { IsBackground = false }.Start();
@@ -207,7 +218,7 @@ internal static unsafe class SettingsWindow
         // 初めの scrcpy の場所を聞く流れ（Saved がある）では、閉じた後に先へ進むので開き直さない
         Tray.RequestRestart();
         try { Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "settings") { UseShellExecute = false }); }
-        catch (Exception e) { Tools.Error(e.Message); return; }
+        catch (Exception e) { Tools.Error(_hwnd, e.Message); return; }
         DestroyWindow(MainWindow.Current);
     }
 
@@ -255,17 +266,25 @@ internal static unsafe class SettingsWindow
             else
                 Process.Start(new ProcessStartInfo(L.T("https://droidwindow.app/licenses.html", "https://droidwindow.app/en/licenses.html", "https://droidwindow.app/zh/licenses.html")) { UseShellExecute = true });
         }
-        catch (Exception e) { Tools.Error(e.Message); }
+        catch (Exception e) { Tools.Error(_hwnd, e.Message); }
     }
 
     static void OpenFile()
     {
-        if (!File.Exists(Config.FilePath)) Config.Load().Save();
-        Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { Config.FilePath }, UseShellExecute = false });
+        try
+        {
+            if (!File.Exists(Config.FilePath)) Config.Load().Save();
+            // メモ帳が無い Windows（Windows 11 で外せる）では、.json に関連付けられたアプリで開く
+            try { Process.Start(new ProcessStartInfo("notepad.exe") { ArgumentList = { Config.FilePath }, UseShellExecute = false })?.Dispose(); }
+            catch (System.ComponentModel.Win32Exception) { Process.Start(new ProcessStartInfo(Config.FilePath) { UseShellExecute = true })?.Dispose(); }
+        }
+        catch (Exception e) { Tools.Error(_hwnd, e.Message); }
     }
 
     [System.Runtime.InteropServices.UnmanagedCallersOnly]
-    static nint WndProc(nint h, uint msg, nint w, nint l)
+    static nint WndProc(nint h, uint msg, nint w, nint l) => Guard(h, msg, w, l, &WndProcCore);
+
+    static nint WndProcCore(nint h, uint msg, nint w, nint l)
     {
         if (Theme.Handle(h, msg, w, l, out var res)) return res;
         switch (msg)
@@ -288,7 +307,9 @@ internal static unsafe class SettingsWindow
                     case ID_CANCEL: Load(); SetWindowTextW(_saved, ""); break;
                     case ID_OPENFILE: OpenFile(); break;
                     case ID_LICENSES: OpenLicenses(); break;
-                    case ID_STARTUP when Shortcut.Packaged: Shortcut.OpenStartupSettings(); break;
+                    case ID_STARTUP when Shortcut.Packaged:
+                        try { Shortcut.OpenStartupSettings(); } catch (Exception e) { Tools.Error(h, e.Message); }
+                        break;
                 }
                 return 0;
             case WM_DESTROY:

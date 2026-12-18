@@ -30,6 +30,14 @@ try
     }
     if (!File.Exists(Config.FilePath)) cfg.Save();
 
+    // パッケージ名は adb shell のコマンドとアイコンのファイル名に入る。形が正しくなければ、トレイに任せる前にも自分で開く前にも止める
+    // （トレイが断ったのを「トレイが無い」と取り違えて、確かめないまま自分で開かないように）
+    if (cmd is "app" or "record" && args.Length > 1 && !Helper.ValidPackage(args[1]))
+    {
+        Tools.Error(L.T($"アプリのパッケージ名が正しくありません: {args[1]}", $"Invalid app package name: {args[1]}", $"应用包名无效：{args[1]}"), diag: false);
+        return 2;
+    }
+
     switch (cmd)
     {
         case "mirror" when firstRun:

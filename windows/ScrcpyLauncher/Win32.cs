@@ -71,6 +71,8 @@ internal static unsafe partial class Win32
     [LibraryImport("user32.dll")] public static partial nuint SetTimer(nint h, nuint id, uint ms, nint proc);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool KillTimer(nint h, nuint id);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool IsWindowVisible(nint h);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool IsWindow(nint h);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool IsChild(nint parent, nint h);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool IsIconic(nint h);
     [LibraryImport("user32.dll")] public static partial nint GetAncestor(nint h, uint flags);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool EnableWindow(nint h, [MarshalAs(UnmanagedType.Bool)] bool on);
@@ -102,10 +104,25 @@ internal static unsafe partial class Win32
     [LibraryImport("shell32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool Shell_NotifyIconW(uint msg, in NOTIFYICONDATAW d);
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial nint ExtractIconW(nint inst, string file, uint index);
     [LibraryImport("kernel32.dll")] public static partial nint GetModuleHandleW(nint name);
+    [LibraryImport("kernel32.dll")] public static partial uint GetACP();
+    [LibraryImport("kernel32.dll")]
+    public static partial int WideCharToMultiByte(uint cp, uint flags, char* wide, int wideLen, byte* mb, int mbLen, nint defChar, int* usedDefault);
     [LibraryImport("gdi32.dll", StringMarshalling = StringMarshalling.Utf16)]
     public static partial nint CreateFontW(int h, int w, int esc, int ori, int weight, uint italic, uint under, uint strike, uint charset, uint outp, uint clip, uint quality, uint pitch, string face);
 
     public static nint HInstance => GetModuleHandleW(0);
+
+    /// 文字（サロゲートペアなら 2 文字）が、システムの ANSI コードページ（日本語版なら 932）で表せるか。
+    /// ACP が UTF-8（65001）なら、すべて表せる
+    public static bool InAnsiCodePage(ReadOnlySpan<char> s)
+    {
+        const uint CP_ACP = 0, WC_NO_BEST_FIT_CHARS = 0x400;
+        if (s.IsEmpty || GetACP() == 65001) return true;
+        int used = 0;
+        byte* buf = stackalloc byte[16];
+        fixed (char* p = s)
+            return WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, p, s.Length, buf, 16, 0, &used) > 0 && used == 0;
+    }
 
     public static string GetText(nint h)
     {
@@ -176,6 +193,24 @@ internal static unsafe partial class Win32
     /// メイン画面の中に置く子パネル（各画面の中身）。WS_EX_CONTROLPARENT で、Tab キーがパネルの中のコントロールにも移るようにする
     public static nint Panel(nint parent, string cls, int x, int y, int w, int h) =>
         CreateWindowExW(WS_EX_CONTROLPARENT, cls, null, WS_CHILD | WS_CLIPCHILDREN, Scale(x), Scale(y), Scale(w), Scale(h), parent, 0, HInstance, 0);
+
+    /// [UnmanagedCallersOnly] のウィンドウプロシージャの中身を呼ぶ。例外が外へ漏れると NativeAOT ではプロセスごと即座に終わるので、
+    /// ここで受け止める。ボタンなどの操作（WM_COMMAND）・自前のメッセージ（WM_APP 以降）なら理由を出す。
+    /// 描画などでは出さない（出すとまた描画が来て、ダイアログが続けて出るため）。続きは Windows の既定の処理に任せる
+    public static nint Guard(nint h, uint msg, nint w, nint l, delegate*<nint, uint, nint, nint, nint> proc)
+    {
+        try { return proc(h, msg, w, l); }
+        catch (Exception e)
+        {
+            try { Diag.Note($"ui error (0x{msg:X}): {e.GetType().Name}: {e.Message}"); } catch { }
+            if (msg == WM_COMMAND || msg >= WM_APP)
+            {
+                try { Tools.Error(h, e.Message, diag: false); } catch { }
+                return 0;
+            }
+            try { return DefWindowProcW(h, msg, w, l); } catch { return 0; }
+        }
+    }
 
     public static void RunLoop(Func<nint>? dialog = null)
     {

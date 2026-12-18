@@ -20,16 +20,18 @@ internal static unsafe class WelcomeWindow
     static nint _hwnd, _install, _pick, _refresh;
     static readonly nint[] _state = new nint[Steps];
     static bool _registered, _busy;
-    static string[] _result = new string[Steps];
-    static bool _canInstall, _canPick;
-    static string _actionMessage = "";
+    /// 裏の調べの結果。調べるたびに作り、どの窓（_gen）で始めたものかを付けて渡す
+    /// （窓を閉じて開き直したあとも古い調べが動いていることがあり、静的な欄に書くと新しい窓の結果と混ざるため）
+    sealed record Result(int Gen, string[] Lines, bool CanInstall, bool CanPick, string ActionMessage);
+    static Result? _done;
+    static readonly object _doneGate = new();
     /// いま表示している文（定期の調べ直しで、変わったところだけ書き直すため）
     static readonly string[] _shown = new string[Steps];
     static Func<Config, string, string>? _pending;
     static bool _hasPending;
     static string? _pendingHint;
     /// 窓を作り直すたびに増やす。古い窓で始めた調べの結果（WM_DONE）を捨てるため
-    static int _gen;
+    static volatile int _gen;
 
     /// メイン画面の「はじめに」タブの中身を parent の中に作る（作ったパネルを返す。表示はメイン画面がする）。作ったらすぐ調べる
     public static nint Create(nint parent, int x, int top)
@@ -103,10 +105,11 @@ internal static unsafe class WelcomeWindow
         var gen = _gen;
         ThreadPool.QueueUserWorkItem(_ =>
         {
-            // 前の操作の失敗の文が、あとの調べ直しで出ないように、先に空にする
-            _actionMessage = "";
-            try { Check(action); }
-            catch (Exception e) { _result = [L.T("エラー: ", "Error: ", "错误：") + e.Message, "", "", "", ""]; _canInstall = _canPick = false; }
+            Result r;
+            try { r = Check(gen, action); }
+            catch (Exception e) { r = new(gen, [L.T("エラー: ", "Error: ", "错误：") + e.Message, "", "", "", ""], false, false, ""); }
+            // 窓が変わっていたら渡さない（新しい窓の結果を古い結果で上書きしない）
+            lock (_doneGate) { if (gen != _gen) return; _done = r; }
             PostMessageW(hwnd, WM_DONE, gen, 0);
         });
     }
@@ -117,7 +120,7 @@ internal static unsafe class WelcomeWindow
         for (int i = 0; i < Steps; i++) { _shown[i] = i == 0 ? L.T("調べています…", "Checking…", "正在检查…") : i == 2 && hint != null ? hint : ""; SetWindowTextW(_state[i], _shown[i]); }
     }
 
-    static void Check(Func<Config, string, string>? action)
+    static Result Check(int gen, Func<Config, string, string>? action)
     {
         var cfg = Config.Load();
         var r = new string[Steps];
@@ -126,7 +129,8 @@ internal static unsafe class WelcomeWindow
         // USB のスマホを先に（Wi-Fi でつながっているスマホがあっても、いま USB でつないだスマホを準備する。使うスマホを選んでいても、新しいスマホを準備できるよう全部から）
         var online = Connector.Online(cfg);
         var serial = (online.FirstOrDefault(d => !d.Tcp && !d.Emulator) ?? online.FirstOrDefault(d => d.Tcp) ?? online.FirstOrDefault())?.Serial;
-        _actionMessage = serial != null && action != null ? action(cfg, serial) : "";
+        var actionMessage = serial != null && action != null ? action(cfg, serial) : "";
+        bool canInstall, canPick;
 
         if (serial == null)
         {
@@ -135,11 +139,11 @@ internal static unsafe class WelcomeWindow
                 ? L.T("→ スマホで「USB デバッグを許可」を押してください（出ていなければケーブルを抜き差し）", "→ Tap “Allow” for USB debugging on the phone (if not shown, replug the cable)", "→ 请在手机上允许 USB 调试（如未出现，请重新插拔数据线）")
                 : L.T("→ スマホが見つかりません。つなぐと、ここの表示が自動で変わります", "→ Phone not found. This updates automatically once it’s connected", "→ 找不到手机。连接后此处会自动更新");
             r[2] = r[3] = r[4] = "";
-            _canInstall = _canPick = false;
+            canInstall = canPick = false;
         }
         else
         {
-            var model = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "getprop", "ro.product.model"]).output.Trim();
+            var model = Tools.RunOut(Tools.Adb(cfg), ["-s", serial, "shell", "getprop", "ro.product.model"]).output.Trim();
             r[0] = L.T("✓ オンになっています", "✓ It’s on", "✓ 已开启");
             r[1] = L.T($"✓ つながっています（{model}）", $"✓ Connected ({model})", $"✓ 已连接（{model}）");
             var st = Helper.GetStatus(cfg, serial);
@@ -149,35 +153,41 @@ internal static unsafe class WelcomeWindow
                 : st.Accessibility == false && st.Granted == true ? L.T($"✓ 入っています（{st.Version}）。ユーザー補助は PC でアプリを開いている間だけ自動でオンになります", $"✓ Installed ({st.Version}). Accessibility turns on automatically only while an app is open on the PC", $"✓ 已安装（{st.Version}）。仅在电脑上打开应用期间自动开启无障碍服务")
                 : st.Accessibility == false ? L.T($"→ 入っています（{st.Version}）が、ユーザー補助を自動でオンにする許可がありません。「ヘルパーを入れる」を押すと許可します", $"→ Installed ({st.Version}), but it can’t turn on accessibility automatically. Press “Install helper app” to allow it", $"→ 已安装（{st.Version}），但没有自动开启无障碍服务的权限。点击“安装助手应用”即可授权")
                 : L.T($"✓ 入っています（{st.Version}）", $"✓ Installed ({st.Version})", $"✓ 已安装（{st.Version}）");
-            _canInstall = true;
-            _canPick = true;
+            canInstall = true;
+            canPick = true;
             var hw = Phones.HardwareOf(cfg, serial);
             r[4] = Connector.Online(cfg).Any(d => d.Tcp && (d.Serial == serial || (hw != null && Phones.HardwareOf(cfg, d.Serial) == hw))) ? L.T("✓ Wi-Fi でもつながっています", "✓ Also connected over Wi-Fi", "✓ 也已通过 Wi-Fi 连接") : L.T("（あとからでもできます）", "(You can do this later)", "（也可以稍后再做）");
         }
         r[3] = cfg.PinnedApps.Count > 0 ? L.T($"✓ {cfg.PinnedApps.Count} 個のアプリを選んでいます", (cfg.PinnedApps.Count == 1 ? "✓ 1 app chosen" : $"✓ {cfg.PinnedApps.Count} apps chosen"), $"✓ 已选择 {cfg.PinnedApps.Count} 个应用") : serial == null ? "" : L.T("→「アプリを選ぶ…」を押してください", "→ Press “Choose apps…”", "→ 请点击“选择应用…”");
-        _result = r;
+        return new(gen, r, canInstall, canPick, actionMessage);
     }
 
     [UnmanagedCallersOnly]
-    static nint WndProc(nint h, uint msg, nint w, nint l)
+    static nint WndProc(nint h, uint msg, nint w, nint l) => Guard(h, msg, w, l, &WndProcCore);
+
+    static nint WndProcCore(nint h, uint msg, nint w, nint l)
     {
         if (Theme.Handle(h, msg, w, l, out var res)) return res;
         switch (msg)
         {
             case WM_DONE:
                 if (w != _gen) return 0; // 作り直す前の窓で始めた調べの結果は使わない
+                Result? done;
+                lock (_doneGate) { done = _done; _done = null; }
+                if (done == null || done.Gen != w) return 0;
                 _busy = false;
-                var message = _actionMessage;
+                var message = done.ActionMessage;
                 // 変わったところだけ書き直す（定期の調べ直しでちらつかないように）。保留のボタン操作があるときは、
                 // すぐそれを始めるので書き直さない（押したときの「調べています…」や案内を消さないため）
-                if (!_hasPending) for (int i = 0; i < Steps; i++) if (_shown[i] != (_result[i] ?? "")) { _shown[i] = _result[i] ?? ""; SetWindowTextW(_state[i], _shown[i]); }
-                EnableWindow(_install, _canInstall);
-                EnableWindow(_pick, _canPick);
+                if (!_hasPending) for (int i = 0; i < Steps; i++) if (_shown[i] != (done.Lines[i] ?? "")) { _shown[i] = done.Lines[i] ?? ""; SetWindowTextW(_state[i], _shown[i]); }
+                EnableWindow(_install, done.CanInstall);
+                EnableWindow(_pick, done.CanPick);
                 EnableWindow(_refresh, true);
                 if (_hasPending) { _hasPending = false; var a = _pending; _pending = null; Work(a, hint: _pendingHint); _pendingHint = null; }
                 // うまくいったときは状態の表示で分かるので、失敗したときだけ理由を出す。ボタンと保留を片付けてから
                 // （ダイアログの間も WM_TIMER は届くが、保留を走らせていれば _busy で飛ばされる）
-                if (message != "" && !message.StartsWith(Helper.InstalledMessage)) Tools.Error(message);
+                // 持ち主をこの画面にして、出ている間はこの画面を操作できなくする（続けて押す・表示中に閉じるのを防ぐ）
+                if (message != "" && !message.StartsWith(Helper.InstalledMessage)) Tools.Error(h, message);
                 return 0;
             case WM_COMMAND:
                 switch ((int)(w & 0xFFFF))
@@ -199,7 +209,7 @@ internal static unsafe class WelcomeWindow
                 return 0;
             case WM_DESTROY:
                 KillTimer(h, PollTimer);
-                _gen++;
+                lock (_doneGate) { _gen++; _done = null; }
                 _hwnd = 0;
                 _hasPending = false;
                 _pending = null;

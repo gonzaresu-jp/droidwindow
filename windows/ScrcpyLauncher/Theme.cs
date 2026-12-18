@@ -86,8 +86,10 @@ internal static unsafe partial class Theme
     /// Win32.Child から。作ったあとで、テーマ（スクロールバー）・描画の準備をする
     public static void Attach(nint parent, nint c, Kind k, Rc outer)
     {
-        // 消えたウィンドウのハンドルが使い回されたときに、前の部品の扱い（薄い文字・状態の色・一覧）を引き継がないように
+        // 消えたウィンドウのハンドルが使い回されたときに、前の部品の扱い（薄い文字・状態の色・一覧）を引き継がないように。
+        // もう無いウィンドウの分も、ここで片付ける
         _muted.Remove(c); _status.Remove(c); _lists.Remove(c);
+        Forget(x => !IsWindow(x));
         switch (k)
         {
             case Kind.Button or Kind.Primary or Kind.Toggle:
@@ -106,6 +108,13 @@ internal static unsafe partial class Theme
             default:
                 break;
         }
+    }
+
+    static void Forget(Predicate<nint> gone)
+    {
+        _muted.RemoveWhere(gone);
+        _status.RemoveWhere(gone);
+        _lists.RemoveWhere(gone);
     }
 
     /// 角の丸いカード（中の文字の背景もカードの色になる）。座標は Child と同じ（96 dpi のとき）
@@ -228,6 +237,9 @@ internal static unsafe partial class Theme
                 return false;
             case WM_DESTROY:
                 _decos.Remove(h);
+                // この窓の中の文字・一覧の扱いも忘れる（子はこのあとで消える。画面を開き直すたびに増え続けないように）。
+                // ボタンは自分が消えるとき（ButtonProc の WM_NCDESTROY）に外す
+                Forget(x => x == h || IsChild(h, x));
                 return false;
         }
         return false;
@@ -507,18 +519,24 @@ internal static unsafe partial class Gp
     struct StartupInput { public uint Version; public nint Callback; public int NoThread; public int NoCodecs; }
 
     static nint _token;
-    static int _state; // 0 = 未初期化、1 = 使える、-1 = 使えない
+    static volatile int _state; // 0 = 未初期化、1 = 使える、-1 = 使えない
+    static readonly object _startGate = new();
 
+    /// 画面のスレッド（描画）と通知のスレッド（IconFromPng）から同時に初めて呼ばれても、GdiplusStartup は 1 回だけ
     static bool Ready()
     {
         if (_state != 0) return _state > 0;
-        try
+        lock (_startGate)
         {
-            var input = new StartupInput { Version = 1 };
-            _state = GdiplusStartup(out _token, ref input, 0) == 0 ? 1 : -1;
+            if (_state != 0) return _state > 0;
+            try
+            {
+                var input = new StartupInput { Version = 1 };
+                _state = GdiplusStartup(out _token, ref input, 0) == 0 ? 1 : -1;
+            }
+            catch { _state = -1; }
+            return _state > 0;
         }
-        catch { _state = -1; }
-        return _state > 0;
     }
 
     static uint Argb(int rgb) => 0xFF000000u | ((uint)rgb & 0xFFFFFF);
@@ -571,6 +589,7 @@ internal static unsafe partial class Gp
     }
 
     static readonly Dictionary<string, (DateTime Stamp, nint Image)> _images = new();
+    const int MaxImages = 48;
 
     /// PNG を読み、高品質に縮小して描く。読めなければ false。
     /// 読んだ画像はメモリ上のビットマップに写してから元を閉じる（ファイルを開いたままにすると、アイコンを取り直すときに書き込めない）。
@@ -583,6 +602,12 @@ internal static unsafe partial class Gp
         {
             if (e.Image != 0) GdipDisposeImage(e.Image);
             _images.Remove(path);
+            // 選んだアプリを入れ替えていくと、もう出さないアイコンが残り続けるので、多くなったら一度全部捨てる（出ているものは次の描画で読み直す）
+            if (_images.Count >= MaxImages)
+            {
+                foreach (var (_, old) in _images) GdipDisposeImage(old.Image);
+                _images.Clear();
+            }
             var copy = LoadCopy(path);
             if (copy == 0) return false;
             _images[path] = e = (stamp, copy);

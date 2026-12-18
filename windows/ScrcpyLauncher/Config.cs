@@ -80,6 +80,7 @@ public sealed class Config
         try
         {
             var c = JsonSerializer.Deserialize(text, ConfigJson.Default.Config) ?? new Config();
+            c.Normalize();
             c.SelectPhone();
             return c;
         }
@@ -91,6 +92,49 @@ public sealed class Config
             LoadError = e.Message; // 文は Program が作る（Config.Load は L を使わない。L が言語を読むのに Config.Load を呼ぶため）
             return new Config();
         }
+    }
+
+    /// ファイルに "phones": null や "pinnedApps": [null] のように null が書いてあっても落ちないよう、既定の値に直す
+    /// （System.Text.Json は null をそのまま入れるので、読んだあとで直す。直さないと起動のたびに落ちる）
+    void Normalize()
+    {
+        ScrcpyDir ??= "";
+        CurrentPhone ??= "";
+        Keyboard ??= "";
+        Language ??= "";
+        FallbackHosts = Strings(FallbackHosts);
+        ScrcpyArgs = Strings(ScrcpyArgs);
+        AppArgs = Strings(AppArgs);
+        PausedPhones = Strings(PausedPhones);
+        PinnedApps = Apps(PinnedApps) ?? new();
+        var phones = new Dictionary<string, PhoneInfo>();
+        foreach (var (hw, p) in Phones ?? new())
+            if (hw != null) phones[hw] = new PhoneInfo { Name = p?.Name ?? "", PinnedApps = Apps(p?.PinnedApps) };
+        Phones = phones;
+
+        static List<string> Strings(List<string>? l) => l?.Where(s => s != null).ToList() ?? new();
+        static List<PinnedApp>? Apps(List<PinnedApp>? l) => l?.Where(a => a != null).Select(a =>
+        {
+            a.Name ??= ""; a.Package ??= ""; a.Size ??= ""; a.Window ??= "";
+            return a;
+        }).ToList();
+    }
+
+    /// 設定を読み、change で直して（直したら true を返す）保存する。ほかのスレッド・プロセスの Update と重ならないよう、
+    /// 読んでから保存するまでの間は名前付きのミューテックスで守る（読み直す前に書かれた変更を、古い設定で上書きしないように）。
+    /// change の中では時間のかかること（adb など）をしない
+    public static void Update(Func<Config, bool> change)
+    {
+        using var m = new Mutex(false, @"Local\DroidWindowConfig");
+        bool owned;
+        // 持ち主が固まっていても、設定を保存できないままにはしない（5 秒待ったら守らずに進める）
+        try { owned = m.WaitOne(5000); } catch (AbandonedMutexException) { owned = true; }
+        try
+        {
+            var c = Load();
+            if (change(c)) c.Save();
+        }
+        finally { if (owned) m.ReleaseMutex(); }
     }
 
     public void Save()
