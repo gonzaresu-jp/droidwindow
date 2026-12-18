@@ -162,6 +162,7 @@ public final class MainActivity extends Activity {
         toggle.setThumbTintList(new ColorStateList(st, new int[] { getColor(R.color.primary), 0xFFB8BBC0 }));
         toggle.setTrackTintList(new ColorStateList(st, new int[] { 0x993DDA81, 0xFF3A3B40 }));
         toggle.setOnCheckedChangeListener((v, on) -> {
+            if (syncingToggle) return; // refresh が表示を合わせただけ（利用者の操作ではない）
             Restorer.prefs(this).edit().putBoolean("enabled", on).apply();
             Restorer.registerNetworkTrigger(this);
             refresh();
@@ -236,10 +237,11 @@ public final class MainActivity extends Activity {
         scroll.setClipToPadding(false);
         scroll.setBackgroundColor(getColor(R.color.bg));
         scroll.addView(root);
-        // edge-to-edge（targetSdk 35 以上）でもバーに隠れないように
+        // edge-to-edge（targetSdk 35 以上）でもバーと画面の切り欠き（横向きのカメラの穴など）に隠れないように
         scroll.setOnApplyWindowInsetsListener((v, ins) -> {
-            v.setPadding(ins.getSystemWindowInsetLeft(), ins.getSystemWindowInsetTop(),
-                    ins.getSystemWindowInsetRight(), ins.getSystemWindowInsetBottom());
+            android.graphics.Insets i = ins.getInsets(android.view.WindowInsets.Type.systemBars()
+                    | android.view.WindowInsets.Type.displayCutout());
+            v.setPadding(i.left, i.top, i.right, i.bottom);
             return ins;
         });
         setContentView(scroll);
@@ -405,16 +407,23 @@ public final class MainActivity extends Activity {
     /** PC の返事（"usb" か "wifi"。返事が無ければ null）。HELLO は別のスレッドで送り、返ってきたら表示し直す */
     private volatile String helloVia;
     private volatile boolean asking;
+    /** 画面を離れる（onPause）たびに増やす。離れる前に送った HELLO の返事は使わない */
+    private int askGeneration;
+    /** refresh がスイッチの表示を合わせている間（リスナーを動かさない） */
+    private boolean syncingToggle;
 
     private void ask() {
         if (asking) return;
         asking = true;
+        final int gen = askGeneration;
         android.content.Context app = getApplicationContext();
         new Thread(() -> {
             String r = Channel.request(app, "HELLO", null);
             String via = r != null && r.startsWith("OK ") ? ("wifi".equals(r.substring(3)) ? "wifi" : "usb") : null;
             runOnUiThread(() -> {
                 asking = false;
+                // 待っている間に画面を離れていたら、古い返事なので捨てる（開き直したとき「つながっています」と出さない）
+                if (gen != askGeneration) return;
                 boolean changed = via == null ? helloVia != null : !via.equals(helloVia);
                 helloVia = via;
                 if (changed && !isFinishing() && !isDestroyed()) refresh();
@@ -434,6 +443,7 @@ public final class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         ticker.removeCallbacks(tick);
+        askGeneration++; // 送ったままの HELLO の返事も使わない
         helloVia = null; // 開き直したとき、前の返事で「つながっています」と出さない
     }
 
@@ -445,7 +455,9 @@ public final class MainActivity extends Activity {
     }
 
     private void refresh() {
-        toggle.setChecked(Restorer.isEnabled(this));
+        // 表示を合わせるだけ。リスナーが動くと、見張りの張り直しと refresh をもう一度してしまう
+        syncingToggle = true;
+        try { toggle.setChecked(Restorer.isEnabled(this)); } finally { syncingToggle = false; }
         String ssid = Restorer.currentNetwork(this);
         Set<String> trusted = Restorer.trusted(this);
         boolean perm = Restorer.hasPermission(this);

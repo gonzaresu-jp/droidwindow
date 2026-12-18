@@ -46,6 +46,10 @@ final class Restorer {
         return Settings.Global.getInt(c.getContentResolver(), KEY, 0) == 1;
     }
 
+    /**
+     * 既定のネットワークが Wi-Fi か。VPN を使っているときは既定のネットワークが VPN になるが、
+     * VPN は下にあるネットワークの種類（Wi-Fi など）も持つので、Wi-Fi の上の VPN なら true になる（それでよい）
+     */
     static boolean defaultIsWifi(Context c) {
         ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
         Network n = cm.getActiveNetwork();
@@ -53,18 +57,28 @@ final class Restorer {
         return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
     }
 
-    /** つながっている Wi-Fi のネットワーク。既定のネットワークが Wi-Fi ならそれ、でなければ Wi-Fi のネットワークのどれか */
+    /** VPN ではない、本物の Wi-Fi のネットワークか（VPN も下にある Wi-Fi の種類を持つので、VPN を除く） */
+    private static boolean isPhysicalWifi(NetworkCapabilities caps) {
+        return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+                && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN);
+    }
+
+    /**
+     * つながっている Wi-Fi のネットワーク。既定のネットワークが Wi-Fi ならそれ、でなければ Wi-Fi のネットワークのどれか。
+     * VPN は選ばない（VPN の範囲やルーターを読むと、どの Wi-Fi でも同じに見えて、信頼しない Wi-Fi を信頼してしまう）
+     */
     static Network wifiNetwork(Context c) {
         ConnectivityManager cm = c.getSystemService(ConnectivityManager.class);
         Network n = cm.getActiveNetwork();
         NetworkCapabilities caps = n == null ? null : cm.getNetworkCapabilities(n);
-        if (caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return n;
+        if (isPhysicalWifi(caps)) return n;
         // モバイル通信から Wi-Fi に切り替えた直後は、Wi-Fi につながっていても、まだ既定のネットワークになっていない
-        // （インターネットの確認が済むまで）。Wi-Fi のネットワークがあれば、それを使う
+        // （インターネットの確認が済むまで）。VPN を使っているときは既定のネットワークが VPN になる。
+        // どちらも、本物の Wi-Fi のネットワークがあれば、それを使う
         //noinspection deprecation getAllNetworks は API 31 で非推奨だが、代わりの方法はコールバックしかない
         for (Network w : cm.getAllNetworks()) {
-            NetworkCapabilities wc = cm.getNetworkCapabilities(w);
-            if (wc != null && wc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return w;
+            if (isPhysicalWifi(cm.getNetworkCapabilities(w))) return w;
         }
         return null;
     }
@@ -156,28 +170,34 @@ final class Restorer {
     /**
      * 信頼するネットワークではワイヤレスデバッグをオンに、それ以外ではオフにする。
      * ネットワークが読めないときは「信頼しない」扱い（安全側に倒す）。
+     * つないだ直後でまだ決められない（経路が載っていない・既定のネットワークになっていない）ときは何も変えずに true を返す。
+     * 呼んだ側が少し待って呼び直す（RestoreReceiver）。Wi-Fi の見張り（PendingIntent）は、つながったときの 1 回しか届かず、
+     * 経路が載ったときや既定のネットワークになったときには届かないため
      */
-    static void apply(Context c, String why) {
-        if (!isEnabled(c) || !hasPermission(c) || !onWifi(c)) return;
+    static boolean apply(Context c, String why) {
+        if (!isEnabled(c) || !hasPermission(c) || !onWifi(c)) return false;
         // 信頼する Wi-Fi を一度も設定していない間は何も変えない（更新直後に勝手にオフにして接続を切らないため）
-        if (!configured(c)) return;
+        if (!configured(c)) return false;
         String ssid = currentNetwork(c);
         // Wi-Fi が既定のネットワークでない（切り替え直後や、IoT 機器の設定用の Wi-Fi だけにつながっている）ときに名前が読めなければ、
-        // 何も変えない（オフにすると、USB や信頼する Wi-Fi で使っている最中の接続を切ってしまうため）
-        if (ssid == null && !defaultIsWifi(c)) return;
+        // 今は何も変えない（オフにすると、USB や信頼する Wi-Fi で使っている最中の接続を切ってしまうため）
+        if (ssid == null && !defaultIsWifi(c)) return true;
         // つないだ直後は、IPv4 のアドレスが付いても既定の経路（ルーター）がまだ載っていないことがある。
-        // そのときにオフにすると、信頼する Wi-Fi でも接続を切ってしまうので、何も変えない（経路が載ると、また呼ばれる）
-        if (ssid == null && hasIpv4(c)) return;
+        // そのときにオフにすると、信頼する Wi-Fi でも接続を切ってしまうので、今は何も変えない
+        if (ssid == null && hasIpv4(c)) return true;
         boolean want = ssid != null && trusted(c).contains(ssid);
-        if (isWifiDebugOn(c) == want) return;
+        if (isWifiDebugOn(c) == want) return false;
         try {
             Settings.Global.putInt(c.getContentResolver(), KEY, want ? 1 : 0);
             Log.i(TAG, "wireless debugging " + (want ? "on" : "off") + " on " + (ssid == null ? "unknown Wi-Fi" : ssid) + " (" + why + ")");
+            // 受信側の Context は選んだ表示言語になっていない（Android 12 まで）ので、ここで合わせる
+            Context l = Lang.wrap(c);
             prefs(c).edit().putLong("lastRestore", System.currentTimeMillis())
-                    .putString("lastAction", c.getString(R.string.last_action, c.getString(want ? R.string.on : R.string.off), ssid == null ? c.getString(R.string.ssid_unknown_short) : ssid)).apply();
+                    .putString("lastAction", l.getString(R.string.last_action, l.getString(want ? R.string.on : R.string.off), ssid == null ? l.getString(R.string.ssid_unknown_short) : ssid)).apply();
         } catch (SecurityException e) {
             Log.w(TAG, "apply failed", e);
         }
+        return false;
     }
 
     /**
@@ -194,6 +214,21 @@ final class Restorer {
                 .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                 .build();
         cm.registerNetworkCallback(req, pi);
+    }
+
+    /** 決められなかったときの、少し間を空けた見直し（RestoreReceiver が受ける）。何回目かを extra で持つ */
+    static final String ACTION_RECHECK = "jp.yuzuki17.droidwindow.RECHECK";
+    static final String EXTRA_ATTEMPT = "attempt";
+
+    /** 見直しを delayMs 後に予約する（同じものは 1 つだけ。前の予約は置き換える） */
+    static void scheduleRecheck(Context c, int attempt, long delayMs) {
+        android.app.AlarmManager am = c.getSystemService(android.app.AlarmManager.class);
+        if (am == null) return;
+        Intent i = new Intent(c, RestoreReceiver.class).setAction(ACTION_RECHECK).putExtra(EXTRA_ATTEMPT, attempt);
+        PendingIntent pi = PendingIntent.getBroadcast(c, 1, i,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        // 正確な時刻は要らない（SCHEDULE_EXACT_ALARM を使わない）。スリープ中でも、Wi-Fi が変わったあとは起きて見直す
+        am.set(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, android.os.SystemClock.elapsedRealtime() + delayMs, pi);
     }
 
     private static PendingIntent networkIntent(Context c) {

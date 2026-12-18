@@ -13,8 +13,9 @@ import android.util.Log;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * スマホの通知を PC の通知にも出す（Channel の NTF）。PC の設定で「スマホの通知を PC にも出す」をオンにしたときだけ。
@@ -39,12 +40,17 @@ public final class NotifyService extends NotificationListenerService {
     };
     // プロセスが作り直されても前の番号と重ならないよう、起動時刻から始める（PC に残った古い通知を押して、別の通知を開かないように）
     private static int nextId = (int) ((System.currentTimeMillis() / 1000) & 0x3FFFFFFF) + 1;
-    private static NotifyService current;
+    private static volatile NotifyService current;
 
     @Override public void onListenerConnected() { current = this; }
     @Override public void onListenerDisconnected() { if (current == this) current = null; }
 
-    private final ExecutorService pool = Executors.newSingleThreadExecutor();
+    /**
+     * 送るのは 1 件ずつ。応答しない PC があると 1 件ごとに待たされるので、待っている通知は最近の 20 件までにし、
+     * あふれたら古いものから捨てる（ためておいて後で送ることはしない、と同じ考え）
+     */
+    private final ThreadPoolExecutor pool = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(20), new ThreadPoolExecutor.DiscardOldestPolicy());
     /** 最後に送った内容（通知のキー → 題名と本文のハッシュ）。古いものから捨てる */
     private final Map<String, Integer> sent = new LinkedHashMap<String, Integer>(64, 0.75f, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<String, Integer> e) { return size() > 200; }
@@ -60,10 +66,12 @@ public final class NotifyService extends NotificationListenerService {
         CharSequence x = n.extras.getCharSequence(Notification.EXTRA_TEXT);
         if (t == null && x == null) return;
         boolean hidden = hidden(sbn);
+        // 同じ内容かどうかは、隠す前の内容で見る（隠したあとの文は毎回同じなので、同じ通知の 2 通目以降が送られなくなる）。
+        // ハッシュはこのプロセスの中だけに持ち、PC へは送らない
+        Integer h = (hidden + "\n" + limit(t, 100) + "\n" + limit(x, 300)).hashCode();
+        if (h.equals(sent.put(sbn.getKey(), h))) return;
         String title = hidden ? "" : limit(t, 100);
         String text = hidden ? getString(R.string.notify_hidden) : limit(x, 300);
-        Integer h = (title + "\n" + text).hashCode();
-        if (h.equals(sent.put(sbn.getKey(), h))) return;
         String line = "NTF " + Channel.b64(pkg) + " " + Channel.b64(label(pkg)) + " " + Channel.b64(title) + " " + Channel.b64(text);
         Integer id = null; // 番号を受け取れる PC があるときだけ作る（受け取れない PC には付けない: Channel.sendNotice）
         if (Channel.anyNoticeId(this)) {
@@ -89,7 +97,8 @@ public final class NotifyService extends NotificationListenerService {
     }
 
     /**
-     * 通知の番号 id の contentIntent を、scrcpy の仮想ディスプレイ（display。無ければいちばん新しいもの）で開く。結果は "ok" か "error=..."。
+     * 通知の番号 id の contentIntent を、scrcpy の仮想ディスプレイ（display。指定が無い（0 以下、古い PC）ときはいちばん新しいもの）で開く。
+     * 指定した仮想ディスプレイが無ければ開かない（ほかの PC・ほかのウィンドウに割り込まないように）。結果は "ok" か "error=..."。
      * 開くのはヘルパー（裏で動いている）なので、Android 14 以降は送る側として裏からの起動を許すと明示する。
      * それでも Android が許すのは、ヘルパーに裏から開く権利があるとき（PC でアプリを使っている間はユーザー補助がオンで、その権利がある）
      */
@@ -101,7 +110,10 @@ public final class NotifyService extends NotificationListenerService {
         for (Display d : c.getSystemService(DisplayManager.class).getDisplays()) {
             if (!"scrcpy".equals(d.getName())) continue;
             // PC が開いた仮想ディスプレイを指定してきたら、それに開く（ほかの PC・ほかのウィンドウに割り込まないように）
-            if (d.getDisplayId() == display) { target = d; break; }
+            if (display > 0) {
+                if (d.getDisplayId() == display) { target = d; break; }
+                continue;
+            }
             if (target == null || d.getDisplayId() > target.getDisplayId()) target = d;
         }
         if (target == null) return "error=nodisplay";
@@ -150,6 +162,7 @@ public final class NotifyService extends NotificationListenerService {
 
     @Override
     public void onDestroy() {
+        if (current == this) current = null;
         pool.shutdownNow();
         super.onDestroy();
     }

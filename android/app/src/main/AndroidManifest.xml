@@ -38,8 +38,9 @@
             </intent-filter>
         </activity>
 
-        <!-- 常駐サービスは持たない。起動完了とネットワーク変化のイベントでだけ起きる -->
-        <receiver android:name=".RestoreReceiver" android:exported="true">
+        <!-- 常駐サービスは持たない。起動完了とネットワーク変化のイベントでだけ起きる。
+             公開しない（起動完了・更新はシステムから、ネットワーク変化と見直しはこのアプリの PendingIntent から届く） -->
+        <receiver android:name=".RestoreReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
@@ -87,9 +88,11 @@
                 <action android:name="jp.yuzuki17.droidwindow.BYE" />
             </intent-filter>
         </receiver>
-        <!-- 共有メニューの「PC にコピー」（画像を PC のクリップボードへ）。画面は出さない -->
+        <!-- 共有メニューの「PC にコピー」（画像を PC のクリップボードへ）。画面は出さない。
+             送っている途中に回転などで作り直されると二重に送るので、作り直させない -->
         <activity android:name=".ShareActivity" android:exported="true"
             android:label="@string/label_share"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:excludeFromRecents="true">
             <intent-filter>

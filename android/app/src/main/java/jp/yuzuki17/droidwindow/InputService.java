@@ -166,7 +166,9 @@ public final class InputService extends AccessibilityService {
             // オフが反映される前に resetWatchdog が来ても立て直せず watchdog が死んだままになる
             cancelFailsafeAlarm();
         } else {
-            // オフにできなかった（権限なし等）。「オフにした」とは言わず、間隔を空けて再挑戦する
+            // オフにできなかった（権限なし等）。「オフにした」とは言わず、間隔を空けて再挑戦する。
+            // 権限が無いときは、スリープ中に権限が付くことはないので、端末を起こすアラームは張らない
+            // （張ると 5 分ごとに起こし続けて電池を減らす）。画面が点いたときとディスプレイが変わったときにだけ見直す
             Log.w(Restorer.TAG, "a11y watchdog: no scrcpy display, but could not turn self off"
                     + " (WRITE_SECURE_SETTINGS=" + Restorer.hasPermission(this) + "), will retry");
             displayAbsentSince = SystemClock.elapsedRealtime();
@@ -180,6 +182,9 @@ public final class InputService extends AccessibilityService {
 
     private void scheduleFailsafeAlarm(long delayMs) {
         if (alarmManager == null) return;
+        // 権限が無ければ自分をオフにできない（A11yToggle）。起こしても無駄なのでアラームは張らない。
+        // 判定は画面点灯とディスプレイの変化で続ける（あとから権限が付けば、そのときにオフにできる）
+        if (!Restorer.hasPermission(this)) { cancelFailsafeAlarm(); return; }
         if (failsafeIntent == null) {
             Intent i = new Intent(ACTION_FAILSAFE).setPackage(getPackageName());
             failsafeIntent = PendingIntent.getBroadcast(this, 0, i,
@@ -214,8 +219,14 @@ public final class InputService extends AccessibilityService {
         if (node == null) { Log.w(Restorer.TAG, "paste: no focused input"); return false; }
         CharSequence cur = node.isShowingHintText() || node.getText() == null ? "" : node.getText();
         int s = node.getTextSelectionStart(), e = node.getTextSelectionEnd();
-        if (s < 0 || s > cur.length()) s = cur.length();
-        if (e < s || e > cur.length()) e = s;
+        if (s < 0 || s > cur.length()) {
+            s = e = cur.length(); // カーソルの位置が分からなければ末尾に足す
+        } else if (e < 0 || e > cur.length()) {
+            e = s;
+        } else if (s > e) {
+            // 右から左へ選んだとき（Shift+← など）は、始まりが終わりより後ろになる。選んだ範囲を置き換えるよう入れ替える
+            int t = s; s = e; e = t;
+        }
         String next = cur.subSequence(0, s) + text + cur.subSequence(e, cur.length());
 
         Bundle a = new Bundle();
