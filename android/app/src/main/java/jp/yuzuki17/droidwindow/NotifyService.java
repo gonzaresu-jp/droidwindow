@@ -29,6 +29,11 @@ import java.util.concurrent.TimeUnit;
  *  - PC が対応していると伝えてきたとき（CHANNEL の ntfid）だけ、6 つ目に通知の番号を付ける（古い PC は 5 つでないと捨てるため）。
  *    PC で通知を押すと、PC はアプリを scrcpy の仮想ディスプレイで開いてから InfoReceiver の OPEN_NOTICE でこの番号を送る。
  *    ヘルパーは覚えておいた通知の contentIntent（スマホで通知を押したときに開く画面）をその仮想ディスプレイで開く（open）
+ *  - 電話の着信（0.9.20 以降）: 鳴っている間の着信の通知は「続いている通知」なので、上の決まりでは送られず、
+ *    通話が終わってから「不在着信」の通知で初めて PC に出ていた。着信の通知（isIncomingCall）だけは続いている通知でも拾い、
+ *    鳴り始めたら CALL RING、通知が消えた・通話中の通知に変わったら CALL END を送る（PC は鳴っている間だけ知らせる）。
+ *    0.9.19 までの PC には、ふつうの通知として 1 回だけ送る。新しい権限は使わない（通知へのアクセスの範囲だけ）。
+ *    内容の扱い（ロック画面で隠す通知はアプリ名だけ）はふつうの通知と同じ。ログには内容も番号も出さない
  */
 public final class NotifyService extends NotificationListenerService {
     /** Android 12 まで: 選んだ表示言語にする（Lang） */
@@ -41,6 +46,9 @@ public final class NotifyService extends NotificationListenerService {
     // プロセスが作り直されても前の番号と重ならないよう、起動時刻から始める（PC に残った古い通知を押して、別の通知を開かないように）
     private static int nextId = (int) ((System.currentTimeMillis() / 1000) & 0x3FFFFFFF) + 1;
     private static volatile NotifyService current;
+    /** 鳴っている着信の通知（通知のキー → 着信の番号）。PC へ「終わった」を送るため。通知のコールバック（メインスレッド）だけが触る */
+    private final Map<String, Integer> ringing = new java.util.HashMap<>();
+    private static int nextRing = (int) ((System.currentTimeMillis() / 1000) & 0x3FFFFFFF) + 1;
 
     @Override public void onListenerConnected() { current = this; }
     @Override public void onListenerDisconnected() { if (current == this) current = null; }
@@ -58,9 +66,13 @@ public final class NotifyService extends NotificationListenerService {
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
-        if (!Channel.anyNotify(this)) return;
         Notification n = sbn.getNotification();
         String pkg = sbn.getPackageName();
+        boolean call = !pkg.equals(getPackageName()) && isIncomingCall(n);
+        // 着信の通知が通話中の通知に変わった（出た）ら、鳴り終わり（同じキーのまま出し直される）
+        if (!call) endCall(sbn.getKey());
+        if (!Channel.anyNotify(this)) return;
+        if (call) { ringCall(sbn, n, pkg); return; }
         if (pkg.equals(getPackageName()) || sbn.isOngoing() || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
         CharSequence t = n.extras.getCharSequence(Notification.EXTRA_TITLE);
         CharSequence x = n.extras.getCharSequence(Notification.EXTRA_TEXT);
@@ -73,26 +85,67 @@ public final class NotifyService extends NotificationListenerService {
         String title = hidden ? "" : limit(t, 100);
         String text = hidden ? getString(R.string.notify_hidden) : limit(x, 300);
         String line = "NTF " + Channel.b64(pkg) + " " + Channel.b64(label(pkg)) + " " + Channel.b64(title) + " " + Channel.b64(text);
-        Integer id = null; // 番号を受け取れる PC があるときだけ作る（受け取れない PC には付けない: Channel.sendNotice）
-        if (Channel.anyNoticeId(this)) {
-            id = 0; // 0 = 開く画面が無い（PC はアプリだけ開く）
-            if (n.contentIntent != null) {
-                synchronized (intents) {
-                    id = nextId++;
-                    if (nextId <= 0) nextId = 1;
-                    intents.put(id, new Object[]{sbn.getKey(), n.contentIntent, (n.flags & Notification.FLAG_AUTO_CANCEL) != 0});
-                }
-            }
-        }
         final String head = line;
-        final Integer fid = id;
+        final Integer fid = noticeId(sbn, n);
         // 内容はログに出さない
         pool.execute(() -> Log.i(Restorer.TAG, "notify: forwarded=" + Channel.sendNotice(getApplicationContext(), head, fid)));
+    }
+
+    /**
+     * 通知の番号（PC で押したときに開く画面）。番号を受け取れる PC があるときだけ作る（受け取れない PC には付けない: Channel.sendNotice）。
+     * 0 = 開く画面が無い（PC はアプリだけ開く）
+     */
+    private Integer noticeId(StatusBarNotification sbn, Notification n) {
+        if (!Channel.anyNoticeId(this)) return null;
+        if (n.contentIntent == null) return 0;
+        synchronized (intents) {
+            int id = nextId++;
+            if (nextId <= 0) nextId = 1;
+            intents.put(id, new Object[]{sbn.getKey(), n.contentIntent, (n.flags & Notification.FLAG_AUTO_CANCEL) != 0});
+            return id;
+        }
+    }
+
+    /** 鳴っている電話の着信の通知か（見分け方は CallGate）。機種ごとの電話アプリの作りは実機で確かめる */
+    static boolean isIncomingCall(Notification n) {
+        boolean typed = android.os.Build.VERSION.SDK_INT >= 31 && n.extras.containsKey(CallGate.EXTRA_CALL_TYPE);
+        return CallGate.isIncoming(n.category, typed, typed ? n.extras.getInt(CallGate.EXTRA_CALL_TYPE) : 0, n.fullScreenIntent != null);
+    }
+
+    /** 着信が鳴り始めた: PC へ CALL RING を送る。同じ着信の通知が出し直されたとき（連絡先の名前が読めたなど）は送り直さない */
+    private void ringCall(StatusBarNotification sbn, Notification n, String pkg) {
+        String key = sbn.getKey();
+        if (ringing.containsKey(key)) return;
+        int ring = nextRing++;
+        if (nextRing <= 0) nextRing = 1;
+        ringing.put(key, ring);
+        CharSequence t = n.extras.getCharSequence(Notification.EXTRA_TITLE);
+        CharSequence x = n.extras.getCharSequence(Notification.EXTRA_TEXT);
+        // ロック画面で内容を隠す通知は、ふつうの通知と同じくアプリ名だけ（かけてきた人の名前・番号を出さない）
+        boolean hidden = hidden(sbn);
+        String title = hidden ? "" : limit(t, 100);
+        String text = hidden ? getString(R.string.notify_hidden) : limit(x, 300);
+        String label = label(pkg);
+        Integer id = noticeId(sbn, n);
+        // CALL RING <着信の番号> <パッケージ> <アプリ名> <題名> <本文> <通知の番号>（番号の他は UTF-8 の base64）
+        final String callLine = "CALL RING " + ring + " " + Channel.b64(pkg) + " " + Channel.b64(label) + " " + Channel.b64(title) + " " + Channel.b64(text) + " " + (id == null ? 0 : id);
+        final String ntfLine = "NTF " + Channel.b64(pkg) + " " + Channel.b64(label) + " " + Channel.b64(title) + " " + Channel.b64(text);
+        // 内容はログに出さない。同じ 1 本の送り出しに並べるので、鳴り始めと終わりの順は入れ替わらない
+        pool.execute(() -> Log.i(Restorer.TAG, "notify: call ring forwarded=" + Channel.sendCall(getApplicationContext(), callLine, ntfLine, id)));
+    }
+
+    /** 鳴っていた着信が終わった（出た・切れた・拒否した）: PC へ CALL END を送る。鳴っていなければ何もしない */
+    private void endCall(String key) {
+        Integer ring = ringing.remove(key);
+        if (ring == null) return;
+        final String line = "CALL END " + ring;
+        pool.execute(() -> Log.i(Restorer.TAG, "notify: call end forwarded=" + Channel.sendCallEnd(getApplicationContext(), line)));
     }
 
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn) {
         sent.remove(sbn.getKey());
+        endCall(sbn.getKey());
         synchronized (intents) { intents.values().removeIf(e -> e[0].equals(sbn.getKey())); }
     }
 

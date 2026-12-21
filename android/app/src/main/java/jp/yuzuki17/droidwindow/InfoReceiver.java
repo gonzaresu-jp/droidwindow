@@ -16,6 +16,7 @@ import java.io.ByteArrayOutputStream;
  *   STATUS          → 結果データに "version=..;a11y=..;trusted=a|b;grant=true|false"（grant は 0.9.1 以降）
  *   CHANNEL extra notify → 通知の転送のオン・オフを覚え、結果データに PC への通り道の合言葉 "token=<hex>"（Channel）
  *           extra ntfid（0.9.3 以降の PC）→ 通知に番号を付けて送ってよい（NotifyService）
+ *           extra call（0.9.20 以降の PC）→ 電話の着信を CALL で送ってよい（鳴っている間だけ PC でも知らせる。NotifyService）
  *   OPEN_NOTICE extra id（extra display: 開く仮想ディスプレイ。0.9.17 以降の PC）→ その番号の通知を押したときの画面を scrcpy の仮想ディスプレイで開く。結果データは "ok" か "error=..."
  *   BYE extra sock  → PC のトレイが終わる。その PC を忘れる（0.9.17 以降）
  *   TRUST           → 今の Wi-Fi のネットワークを信頼し、"ssid=<ネットワーク>"（読めなければ空）を返す（0.9.9 以降。0.9.15 から Wi-Fi 名ではなくネットワークの範囲とルーター）
@@ -44,7 +45,8 @@ public final class InfoReceiver extends BroadcastReceiver {
             } else if (action.endsWith(".CHANNEL")) {
                 String sock = intent.getStringExtra("sock");
                 // 覚えた名前（使えない文字を含む名前は共通の名前に直される）を返す。受け取ったままの名前は返さない
-                String saved = Channel.register(c, sock, intent.getBooleanExtra("notify", false), intent.getBooleanExtra("ntfid", false), intent.getBooleanExtra("dropLegacy", false));
+                String saved = Channel.register(c, sock, intent.getBooleanExtra("notify", false), intent.getBooleanExtra("ntfid", false),
+                        intent.getBooleanExtra("call", false), intent.getBooleanExtra("dropLegacy", false));
                 // sock: 覚えた入口の名前（PC はこれが自分の名前と同じなら、PC ごとの入口を使う）。anyNotify: どれかの PC が通知を受けるか
                 setResult(0, "token=" + Channel.token(c) + (sock != null ? ";sock=" + saved : "")
                         + ";anyNotify=" + Channel.anyNotify(c), null);

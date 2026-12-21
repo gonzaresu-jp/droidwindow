@@ -11,6 +11,7 @@ namespace ScrcpyLauncher;
 ///  - HELLO: ヘルパーの画面を開いている間（5 秒ごと）の「PC とつながっていますか？」。"OK usb" か "OK wifi" を返す
 ///  - NTF: スマホの通知を PC の通知に出す（設定でオンにしたときだけ）。アプリのアイコン付き。押すとそのアプリを PC で開き、
 ///         通知の番号があればヘルパーに通知の開く画面（LINE ならそのトーク）を PC のウィンドウで開いてもらう（Tray.OpenNotice）
+///  - CALL: 電話の着信。鳴っている間だけ PC でも知らせる（通知の転送がオンのときだけ。Ringer）。押すと電話のアプリを PC で開く
 /// しくみ: トレイが 127.0.0.1 の空いているポートで待ち、アプリを開くたびに
 /// adb reverse localabstract:<この PC 用の名前（PcSocket）> tcp:<ポート> でスマホ側の入口を作る（adb がつながっている間残る。PC ごとに名前を変えるので、複数の PC がそれぞれ受け取れる）。
 /// ヘルパーは用があるときだけそこへつなぐ（常時接続・ポーリングなし）。
@@ -254,6 +255,7 @@ internal static class Channel
         {
             "IMG" => Image(s, head),
             "NTF" => Notice(head, serial),
+            "CALL" => Call(head, serial, hello[2]),
             _ => false,
         };
         WriteLine(s, ok ? "OK" : "NG");
@@ -300,6 +302,32 @@ internal static class Channel
         if (!Helper.ValidPackage(pkg)) return false;
         Tray.Balloon(title == "" ? label : $"{label}: {title}", text == "" ? " " : text,
             () => Tray.OpenNotice(pkg, label, serial, id), AppIcon(cfg, serial, pkg), diag: false); // 通知の中身は報告に残さない
+        return true;
+    }
+
+    /// "CALL RING <着信の番号> <パッケージ> <アプリ名> <題名> <本文> <通知の番号>"（着信の番号と通知の番号の他は UTF-8 の base64）か
+    /// "CALL END <着信の番号>"。0.9.20 以降のヘルパーが、この PC が受け取れると知っているとき（ChannelToken の call）だけ送る。
+    /// phone: どのスマホからか（合言葉の ID。USB と Wi-Fi のどちらで届いても同じ）。着信の番号はスマホごとなので、組にして覚える。
+    /// 終わり（END）は、通知の転送をオフにしたあとでも受け取る（鳴っているなら止める）
+    static bool Call(string[] head, string serial, string phone)
+    {
+        if (head.Length == 3 && head[1] == "END" && int.TryParse(head[2], out var end))
+        {
+            Ringer.End(phone + ":" + end);
+            return true;
+        }
+        if (head.Length != 8 || head[1] != "RING" || !int.TryParse(head[2], out var ring) || !int.TryParse(head[7], out var id) || id < 0) return false;
+        string[] f;
+        try { f = head[3..7].Select(x => Encoding.UTF8.GetString(Convert.FromBase64String(x))).ToArray(); }
+        catch (FormatException) { return false; }
+        var cfg = Config.Load();
+        if (!cfg.ForwardNotifications) return true; // 設定でオフにした後に届いた分は出さない
+        var (pkg, label, title, text) = (f[0], f[1], f[2], f[3]);
+        if (!Helper.ValidPackage(pkg)) return false;
+        // 通知の中身（かけてきた人）は報告に残さない（Ringer が diag: false で出す）
+        Ringer.Ring(phone + ":" + ring, cfg.RingOnIncomingCall, title == "" ? label : $"{label}: {title}",
+            text == "" ? L.T("着信中", "Incoming call", "来电") : text,
+            () => Tray.OpenNotice(pkg, label, serial, id), AppIcon(cfg, serial, pkg));
         return true;
     }
 

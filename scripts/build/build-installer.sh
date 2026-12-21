@@ -8,7 +8,7 @@ OUT="$ROOT/build/installer"
 ISCC="${ISCC:-/c/Program Files (x86)/Inno Setup 6/ISCC.exe}"
 [ -x "$ISCC" ] || { echo "Inno Setup 6 の ISCC.exe が見つかりません（ISCC で場所を渡せます）" >&2; exit 1; }
 # scrcpy と自前ビルドの adb（mDNS 入り。build-msix.sh と同じもの）を同梱する（入れる PC に scrcpy が無くても動くように）
-SCRCPY_BUNDLE_DIR="${SCRCPY_BUNDLE_DIR:-D:/tools/scrcpy-win64-v5.0.1}"
+SCRCPY_BUNDLE_DIR="${SCRCPY_BUNDLE_DIR:-D:/tools/scrcpy-win64-v5.1}"
 ADB_BUNDLE_DIR="${ADB_BUNDLE_DIR:-D:/gtmp/adb-mdns-built}"
 [ -f "$SCRCPY_BUNDLE_DIR/scrcpy.exe" ] || { echo "SCRCPY_BUNDLE_DIR に scrcpy の Windows 版を展開したフォルダーを渡してください（今: $SCRCPY_BUNDLE_DIR）" >&2; exit 1; }
 [ -f "$ADB_BUNDLE_DIR/adb.exe" ] || { echo "ADB_BUNDLE_DIR に build-adb の成果物を展開したフォルダーを渡してください（今: $ADB_BUNDLE_DIR）" >&2; exit 1; }

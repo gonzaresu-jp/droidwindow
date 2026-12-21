@@ -45,11 +45,11 @@ PC 版（Windows のトレイ常駐アプリ）が adb でスマホとつなが�
 
 | パス | 内容 |
 |---|---|
-| `android/` | スマホのヘルパー（Java。画面は `MainActivity`、PC からの指示は `InfoReceiver`・`PasteReceiver`、常駐は `KeepAwakeService`（PC で使用中）と `WifiWatchService`（信頼する Wi-Fi の自動切替がオンのとき）、通知は `NotifyService`、信頼する Wi-Fi は `Restorer`） |
+| `android/` | スマホのヘルパー（Java。画面は `MainActivity`、PC からの指示は `InfoReceiver`・`PasteReceiver`、常駐は `KeepAwakeService`（PC で使用中）と `WifiWatchService`（信頼する Wi-Fi の自動切替がオンのとき）、通知は `NotifyService`（電話の着信の見分け方は `CallGate`）、信頼する Wi-Fi は `Restorer`） |
 | `windows/installer/` | 個人版のインストーラー（Inno Setup。`scripts/build/build-installer.sh` が作る） |
 | `windows/msix/` | Microsoft Store 用の MSIX のマニフェストとアイコン（`docs/MSIX.md`） |
-| `windows/ScrcpyLauncher/` | PC 版（C# NativeAOT・Win32 直呼び）。画面は `MainWindow.cs` の 1 枚（左のタブ＋右の中身）。タブの中身は各クラスが子パネル（`Win32.Panel`・WS_EX_CONTROLPARENT）として作る: ホーム＝`MainWindow`（接続状態・アプリのボタン）＋`StatusWindow`（ヘルパーの状態）、アプリを選ぶ＝`Picker`、設定＝`SettingsWindow`、はじめに＝`WelcomeWindow`。`PairWindow` だけは別のダイアログ。2 台以上のスマホ（使うスマホの選択・切る・つなぐ・一覧から外す）は `Phones.cs`、トレイの接続の見張りは `TrayStatus.cs`。Microsoft Store 版の体験版（Store のライセンスを読み、期限が来たらアプリを開かない・通知と「PC にコピー」を受け取らない）は `License.cs`（Store を通さない版は制限なし。試すときは環境変数 `DROIDWINDOW_LICENSE_SIM` に `trial:3` か `expired`。Store 版では `expired` だけが効く）。Tab/Enter は `MainWindow.DialogWindow` を `RunLoop` に渡して処理。トレイは `Tray.cs`（左クリックでメイン画面）。ダークテーマ（色・フォント・自前で描くボタン/スイッチ/タブ/カード）は `Theme.cs`: `Win32.Child` が作るときに自動で合わせ、各ウィンドウプロシージャは最初に `Theme.Handle` を呼ぶ |
-| `windows/scrcpy-bundle/` | 同梱する scrcpy（v5.0.1）に入っているライブラリのライセンス文・版とソースの入手先・照合用の SHA-256（`dotnet publish` が `scrcpy\` に入れる。STORE.md（非公開の内部文書） §4-2） |
+| `windows/ScrcpyLauncher/` | PC 版（C# NativeAOT・Win32 直呼び）。画面は `MainWindow.cs` の 1 枚（左のタブ＋右の中身）。タブの中身は各クラスが子パネル（`Win32.Panel`・WS_EX_CONTROLPARENT）として作る: ホーム＝`MainWindow`（接続状態・アプリのボタン）＋`StatusWindow`（ヘルパーの状態）、アプリを選ぶ＝`Picker`、設定＝`SettingsWindow`、はじめに＝`WelcomeWindow`。`PairWindow` だけは別のダイアログ。2 台以上のスマホ（使うスマホの選択・切る・つなぐ・一覧から外す）は `Phones.cs`、トレイの接続の見張りは `TrayStatus.cs`。Microsoft Store 版の体験版（Store のライセンスを読み、期限が来たらアプリを開かない・通知と「PC にコピー」を受け取らない）は `License.cs`（Store を通さない版は制限なし。試すときは環境変数 `DROIDWINDOW_LICENSE_SIM` に `trial:3` か `expired`。Store 版では `expired` だけが効く）。Tab/Enter は `MainWindow.DialogWindow` を `RunLoop` に渡して処理。トレイは `Tray.cs`（左クリックでメイン画面）、電話の着信を鳴っている間だけ知らせるのは `Ringer.cs`。ダークテーマ（色・フォント・自前で描くボタン/スイッチ/タブ/カード）は `Theme.cs`: `Win32.Child` が作るときに自動で合わせ、各ウィンドウプロシージャは最初に `Theme.Handle` を呼ぶ |
+| `windows/scrcpy-bundle/` | 同梱する scrcpy（v5.1）に入っているライブラリのライセンス文・版とソースの入手先・照合用の SHA-256（`dotnet publish` が `scrcpy\` に入れる。STORE.md（非公開の内部文書） §4-2） |
 | `scripts/hooks/` | Git フック（pre-push） |
 | `scripts/ops/` | 運用スクリプト（worktree 作成など） |
 | `scripts/ci/` | CI とフックが共通で呼ぶ検査 |
@@ -72,7 +72,7 @@ PC 版（Windows のトレイ常駐アプリ）が adb でスマホとつなが�
 | `DROIDWINDOW_LANG` | テスト用: 画面の言語（ja / en / zh） | いいえ | 設定の言語、なければ Windows の表示言語 |
 | `DROIDWINDOW_TEST_WORKH` | テスト用: 作業領域の高さを小さく見せる（メイン画面のスクロールを確かめる） | いいえ | 実際の作業領域 |
 | `DROIDWINDOW_LICENSE_SIM` | テスト用: Store 版の体験版の状態を試す（`trial:3`＝体験中・残り 3 日（1〜30）、`expired`＝体験期間が終わった）。Store 版では `expired` だけが効く（`License.cs`） | いいえ | 本当のライセンス（Store を通さない版は制限なし） |
-| `ADB_BUNDLE_DIR` / `SCRCPY_BUNDLE_DIR` | インストーラー・MSIX に同梱する adb（`build-adb.sh` の出力）/ scrcpy のフォルダー（`build-installer.sh`・`build-msix.sh`） | いいえ | `D:/gtmp/adb-mdns-built` / `D:/tools/scrcpy-win64-v5.0.1` |
+| `ADB_BUNDLE_DIR` / `SCRCPY_BUNDLE_DIR` | インストーラー・MSIX に同梱する adb（`build-adb.sh` の出力）/ scrcpy のフォルダー（`build-installer.sh`・`build-msix.sh`） | いいえ | `D:/gtmp/adb-mdns-built` / `D:/tools/scrcpy-win64-v5.1` |
 | `ISCC` | Inno Setup 6 の `ISCC.exe` の場所（`build-installer.sh`） | いいえ | `C:\Program Files (x86)\Inno Setup 6\ISCC.exe` |
 | `MAKEAPPX` | Windows SDK の `makeappx.exe` の場所（`build-msix.sh`） | いいえ | Windows Kits 10 の最新の版の `x64\makeappx.exe` |
 

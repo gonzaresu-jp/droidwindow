@@ -114,7 +114,7 @@ internal static partial class Diag
         sb.AppendLine($"- known phones: {cfg.Phones.Count}, paused: {cfg.PausedPhones.Count}, chosen: {(cfg.CurrentPhone == "" ? "auto" : "fixed")}");
 
         sb.AppendLine().AppendLine("#### Settings");
-        sb.AppendLine($"- pinned apps: {cfg.PinnedApps.Count}, auto-connect Wi-Fi: {cfg.AutoConnectWifi}, auto-reconnect: {cfg.AutoReconnect}, notifications: {cfg.ForwardNotifications}");
+        sb.AppendLine($"- pinned apps: {cfg.PinnedApps.Count}, auto-connect Wi-Fi: {cfg.AutoConnectWifi}, auto-reconnect: {cfg.AutoReconnect}, notifications: {cfg.ForwardNotifications}, ring on call: {cfg.RingOnIncomingCall}");
         sb.AppendLine($"- keep phone screen off: {cfg.KeepPhoneScreenOff}, screen-off timeout: {cfg.ScreenOffTimeoutSeconds}s, nav bar: {cfg.ShowNavigationBar}, remember window: {cfg.RememberWindow}, keyboard: {(cfg.Keyboard == "" ? "default" : cfg.Keyboard)}");
         // 追加の引数は値（シリアル・パス・アドレス）を含むことがあるので、オプションの名前だけ出す
         sb.AppendLine($"- extra scrcpy args: {ArgNames(cfg.ScrcpyArgs)} / for apps: {ArgNames(cfg.AppArgs)}, fallback hosts: {cfg.FallbackHosts.Count}");

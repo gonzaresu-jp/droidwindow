@@ -86,6 +86,11 @@
       "default": false,
       "description": "スマホの通知を PC の通知にも出す（ヘルパー 0.8.0 以降、トレイ常駐中。通知の内容が PC に表示される）"
     },
+    "ringOnIncomingCall": {
+      "type": "boolean",
+      "default": true,
+      "description": "通知の転送がオンのとき、スマホに電話がかかってきて鳴っている間は PC でも着信音（Windows の Ring01.wav）を繰り返し鳴らす（ヘルパー 0.9.20 以降）。オフなら着信の通知を 1 回出すだけ"
+    },
     "language": {
       "type": "string",
       "enum": [
