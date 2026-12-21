@@ -52,11 +52,14 @@ final class Channel {
         return t;
     }
 
-    /** 覚えている PC 1 台分 */
+    /**
+     * 覚えている PC 1 台分。call: 着信を「鳴っている間だけ」知らせる CALL を受け取れる PC（0.9.20 以降。CHANNEL の call）。
+     * 0.9.19 までのヘルパーが書いた 4 つの項目の登録も読む（call は false）
+     */
     static final class Pc {
-        final String sock; final boolean notify, ntfid; final long seen;
-        Pc(String sock, boolean notify, boolean ntfid, long seen) { this.sock = sock; this.notify = notify; this.ntfid = ntfid; this.seen = seen; }
-        String encode() { return sock + "|" + notify + "|" + ntfid + "|" + seen; }
+        final String sock; final boolean notify, ntfid, call; final long seen;
+        Pc(String sock, boolean notify, boolean ntfid, boolean call, long seen) { this.sock = sock; this.notify = notify; this.ntfid = ntfid; this.call = call; this.seen = seen; }
+        String encode() { return sock + "|" + notify + "|" + ntfid + "|" + seen + "|" + call; }
     }
 
     /**
@@ -72,14 +75,14 @@ final class Channel {
         long now = System.currentTimeMillis();
         if (!p.contains("pcs")) {
             // 0.9.15 までは 1 台分（共通の名前）だけ覚えていた
-            if (p.contains("notify")) list.add(new Pc(SOCKET, p.getBoolean("notify", false), p.getBoolean("ntfid", false), now));
+            if (p.contains("notify")) list.add(new Pc(SOCKET, p.getBoolean("notify", false), p.getBoolean("ntfid", false), false, now));
             return list;
         }
         for (String e : p.getStringSet("pcs", new HashSet<>())) {
             String[] f = e.split("\\|");
-            if (f.length != 4) continue;
+            if (f.length != 4 && f.length != 5) continue;
             try {
-                Pc pc = new Pc(f[0], Boolean.parseBoolean(f[1]), Boolean.parseBoolean(f[2]), Long.parseLong(f[3]));
+                Pc pc = new Pc(f[0], Boolean.parseBoolean(f[1]), Boolean.parseBoolean(f[2]), f.length == 5 && Boolean.parseBoolean(f[4]), Long.parseLong(f[3]));
                 if (now - pc.seen <= FORGET_MS && pc.seen <= now + 60000) list.add(pc);
             } catch (NumberFormatException ignored) { }
         }
@@ -103,10 +106,10 @@ final class Channel {
      * dropLegacy: この PC が更新前に共通の名前を使っていた（PC が自分の接続にその入口を見つけた）。共通の名前の登録を消す。
      * 覚えた名前を返す（PC への返事にはこちらを使う。受け取ったままの名前を返すと、使っていない名前を伝えてしまう）
      */
-    static synchronized String register(Context c, String sock, boolean notify, boolean ntfid, boolean dropLegacy) {
+    static synchronized String register(Context c, String sock, boolean notify, boolean ntfid, boolean call, boolean dropLegacy) {
         if (sock == null || !sock.matches("[a-z0-9_]{1,64}")) sock = SOCKET;
         Set<String> out = new HashSet<>();
-        out.add(new Pc(sock, notify, ntfid, System.currentTimeMillis()).encode());
+        out.add(new Pc(sock, notify, ntfid, call, System.currentTimeMillis()).encode());
         for (Pc pc : pcs(c)) {
             if (pc.sock.equals(sock)) continue;
             // 更新前の同じ PC が共通の名前で登録していたら消す（同じ PC へ二重に送らないため。ほかの古い PC の登録は残す）
@@ -163,6 +166,27 @@ final class Channel {
         List<Pc> to = new ArrayList<>();
         for (Pc pc : pcs(c)) if (pc.notify) to.add(pc);
         return requestAll(c, to, pc -> pc.ntfid && id != null ? line + " " + id : line, null).contains("OK");
+    }
+
+    /**
+     * 電話の着信が鳴り始めたことを、通知を受け取る設定の PC のそれぞれへ送る。
+     * CALL を受け取れる PC には callLine（鳴っている間だけ PC でも知らせる）、受け取れない PC（0.9.19 まで）には
+     * ふつうの通知の行 ntfLine を 1 回だけ送る（id は sendNotice と同じ通知の番号）
+     */
+    static boolean sendCall(Context c, String callLine, String ntfLine, Integer id) {
+        List<Pc> to = new ArrayList<>();
+        for (Pc pc : pcs(c)) if (pc.notify) to.add(pc);
+        return requestAll(c, to, pc -> pc.call ? callLine : pc.ntfid && id != null ? ntfLine + " " + id : ntfLine, null).contains("OK");
+    }
+
+    /**
+     * 着信が終わった（出た・切れた・拒否した）ことを、CALL を受け取れる PC のそれぞれへ送る。
+     * 鳴っている間に PC が通知の転送をオフにしても止められるよう、転送の設定は見ない（PC は鳴らしていなければ何もしない）
+     */
+    static boolean sendCallEnd(Context c, String line) {
+        List<Pc> to = new ArrayList<>();
+        for (Pc pc : pcs(c)) if (pc.call) to.add(pc);
+        return requestAll(c, to, pc -> line, null).contains("OK");
     }
 
     /** head と body を、覚えている PC へ送り、最初に返ってきた返事（1 行）を返す。どこにもつながらないときは null */

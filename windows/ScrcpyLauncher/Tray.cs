@@ -22,9 +22,10 @@ internal static unsafe class Tray
     static uint _taskbarCreated, _helperUpdate;
     static bool _updateShown;
     static volatile Action? _balloonClick;
-    const uint NIF_INFO = 0x10, NIM_MODIFY = 1, NIIF_INFO = 1, NIIF_USER = 4, NIIF_LARGE_ICON = 0x20, NIN_BALLOONUSERCLICK = 0x405;
+    const uint NIF_INFO = 0x10, NIM_MODIFY = 1, NIIF_INFO = 1, NIIF_USER = 4, NIIF_NOSOUND = 0x10, NIIF_LARGE_ICON = 0x20, NIN_BALLOONUSERCLICK = 0x405;
     static readonly object _balloonGate = new();
     static nint _balloonIcon; // 出している通知のアイコン。次の通知を出したら消す
+    static object? _balloonOwner; // 出している通知の印（ClearBalloon で、その通知がまだ最後の通知のときだけ消すため）
     const string HelperUpdateMessage = "ScrcpyLauncherHelperUpdate";
     static List<PinnedApp> _menuApps = new();
     static List<(string Hw, string Name)> _menuPhones = new();
@@ -209,14 +210,16 @@ internal static unsafe class Tray
     /// トレイの通知を出す。onClick は通知を押したときに（トレイのスレッドで）呼ぶ。トレイのプロセスからだけ呼べる。
     /// Windows の「通知を押した」には、どの通知かの情報が無い。押して動くのは最後に出した通知だけ（前の通知を押しても最後の通知の動きになる）。
     /// icon: 通知に大きく出す画像（PNG。スマホのアプリのアイコン）。読めなければ DroidWindow のアイコン
-    /// diag: 不具合の報告（Diag）に残すか。スマホの通知の中身やスマホの名前は残さない
-    public static void Balloon(string title, string text, Action? onClick, string? icon = null, bool diag = true)
+    /// diag: 不具合の報告（Diag）に残すか。スマホの通知の中身やスマホの名前は残さない。
+    /// silent: Windows の通知の音を鳴らさない（着信音を鳴らしているとき。Ringer）。owner: あとで ClearBalloon で消すときの印
+    public static void Balloon(string title, string text, Action? onClick, string? icon = null, bool diag = true, bool silent = false, object? owner = null)
     {
         if (_hwnd == 0) return; // トレイ以外のプロセス（ショートカットから開いたとき）では出さない
         if (diag) Diag.Note($"notice: {title} / {text}".Replace('\n', ' '));
         lock (_balloonGate)
         {
             _balloonClick = onClick;
+            _balloonOwner = owner;
             var d = IconData();
             d.uFlags = NIF_INFO;
             d.dwInfoFlags = NIIF_INFO;
@@ -226,12 +229,29 @@ internal static unsafe class Tray
                 d.dwInfoFlags = NIIF_USER | NIIF_LARGE_ICON;
                 d.hBalloonIcon = h;
             }
+            if (silent) d.dwInfoFlags |= NIIF_NOSOUND;
             for (int i = 0; i < Math.Min(title.Length, 63); i++) d.szInfoTitle[i] = title[i];
             for (int i = 0; i < Math.Min(text.Length, 255); i++) d.szInfo[i] = text[i];
             Shell_NotifyIconW(NIM_MODIFY, d);
             // 前の通知のアイコンは、次の通知に置き換わってから消す（Windows は出す時に写しを取るが、念のため出している間は残す）
             if (_balloonIcon != 0) DestroyIcon(_balloonIcon);
             _balloonIcon = h;
+        }
+    }
+
+    /// owner の印で出した通知が、まだ最後に出した通知なら消す（着信が終わったとき。Ringer）。
+    /// あとから別の通知が出ていれば、そちらは消さない。Windows の通知センターに残った分が消えるかは Windows による
+    public static void ClearBalloon(object? owner)
+    {
+        if (_hwnd == 0 || owner == null) return;
+        lock (_balloonGate)
+        {
+            if (!ReferenceEquals(_balloonOwner, owner)) return;
+            _balloonOwner = null;
+            _balloonClick = null;
+            var d = IconData();
+            d.uFlags = NIF_INFO; // 本文を空にすると、出ている通知が消える（Shell_NotifyIcon の決まり）
+            Shell_NotifyIconW(NIM_MODIFY, d);
         }
     }
 
