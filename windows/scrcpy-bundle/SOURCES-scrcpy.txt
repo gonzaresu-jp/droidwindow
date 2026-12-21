@@ -1,34 +1,39 @@
-同梱の scrcpy（Windows 版 v5.0.1）に入っているライブラリの、版・ライセンス・ソースの入手先
+同梱の scrcpy（Windows 版 v5.1）に入っているライブラリの、版・ライセンス・ソースの入手先
 
-scrcpy 5.0.1（Apache License 2.0。ライセンス文は同じフォルダーの LICENSE.txt）
-  ソース: https://github.com/Genymobile/scrcpy/tree/v5.0.1（コミット a0c27ff382c411af1301dcc1cd8205c9aeb81996）
+scrcpy 5.1（Apache License 2.0。ライセンス文は同じフォルダーの LICENSE.txt）
+  ソース: https://github.com/Genymobile/scrcpy/tree/v5.1（コミット 3d624f8bab1295f3e8afc104296024128f62189a）
+  配布物: https://github.com/Genymobile/scrcpy/releases/download/v5.1/scrcpy-win64-v5.1.zip
+          SHA-256 c605b06a5875f54dcceecc499dcee0eca0e3102ecfacf738660c12dbcbdc78d4（同じリリースの SHA256SUMS.txt と一致）
   依存ライブラリのビルド手順: 上のソースの app/deps/*.sh と release/build_windows.sh
   （adb.exe・AdbWinApi.dll・AdbWinUsbApi.dll は scrcpy のものを使わず、AOSP のソースからビルドしたものに差し替えている。SOURCES.txt を参照）
 
-FFmpeg 9.0.2（avcodec-63.dll・avformat-63.dll・avutil-61.dll・swresample-7.dll）
+FFmpeg 9.1（avcodec-63.dll・avformat-63.dll・avutil-61.dll・swresample-7.dll）
   ライセンス: GNU LGPL 2.1 以降（--enable-gpl なしでビルドされている。licenses/ffmpeg/）
-  ソース: https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz
-          SHA-256 8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
-  ビルドの設定: scrcpy v5.0.1 の app/deps/ffmpeg.sh（各 DLL の中にも configure の引数が残っている）
+  ソース: https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+          SHA-256 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
+  ビルドの設定: scrcpy v5.1 の app/deps/ffmpeg.sh（各 DLL の中にも configure の引数が残っている）
   avcodec-63.dll に静的に組み込まれているもの:
-    dav1d 1.5.4（BSD 2-Clause。licenses/dav1d/）
-      ソース: https://downloads.videolan.org/pub/videolan/dav1d/1.5.4/dav1d-1.5.4.tar.xz
-              SHA-256 686616b7c69eb88d44459391ab25cac13b6647a3b288835c5784e71c1514a5c5
-    zlib 1.3.1（zlib License。licenses/zlib/）
+    dav1d 1.5.5（BSD 2-Clause。licenses/dav1d/）
+      ソース: https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz
+              SHA-256 ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e
+  avcodec-63.dll・avformat-63.dll に静的に組み込まれているもの:
+    zlib 1.3.1（zlib License。licenses/zlib/。DLL の中の「inflate 1.3.1」の表示で確認）
       ソース: https://github.com/madler/zlib/releases/tag/v1.3.1
 
-SDL 3.4.18（SDL3.dll）
+SDL 3.4.22（SDL3.dll）
   ライセンス: zlib License（licenses/sdl/）
   SDL3.dll に組み込まれている hidapi は、BSD 形式か元の HIDAPI ライセンスで使う（licenses/sdl/hidapi/）
-  ソース: https://github.com/libsdl-org/SDL/archive/refs/tags/release-3.4.18.tar.gz
-          SHA-256 c4b08b950bd29d83caae0ab8d884298d27046a9d30700fb42841c50992665c90
+  ソース: https://github.com/libsdl-org/SDL/archive/refs/tags/release-3.4.22.tar.gz
+          SHA-256 57f2e10625fcc9190e3393d1c28dc9162e86c72414c50fff679d3e3c3519c349
 
 libusb 1.0.30（libusb-1.0.dll）
   ライセンス: GNU LGPL 2.1 以降（licenses/libusb/）
   ソース: https://github.com/libusb/libusb/archive/refs/tags/v1.0.30.tar.gz
           SHA-256 2ae28adb0bb9558c86135c4e1c11b320b0805461e207a64a6e520a114094bf07
 
-コンパイラーの実行時ライブラリ（GCC 13 の libgcc・mingw-w64 の CRT）が静的に組み込まれている。
+コンパイラーの実行時ライブラリ（libgcc・mingw-w64 の CRT）が静的に組み込まれている。
+  v5.1 の各ファイルには「GCC: (GNU) 15-win32」と「GCC: (GNU) 13-win32」の両方の痕跡がある（v5.0.1 は 13 だけ）。
+  GCC と mingw-w64 の正確な版は未確認（scrcpy のリリースは GitHub Actions の ubuntu-latest で、Ubuntu の mingw-w64 パッケージでビルドしている）。
   mingw-w64 の CRT のライセンスと表示: licenses/mingw-w64/COPYING.MinGW-w64-runtime.txt
   （https://github.com/mingw-w64/mingw-w64 の COPYING.MinGW-w64-runtime/。コミット 6bbf64ca2c67b4571e8bd46024f6cdfe2f9c4875 のもの。
   scrcpy のビルドに使った mingw-w64 の版のものと同じかは未確認）
@@ -38,8 +43,8 @@ LGPL のライブラリ（FFmpeg・libusb）は DLL のまま入れている。�
 設定の「scrcpy のフォルダー」に指定すると、同梱のものの代わりにそれを使う（Store 版のインストール先は書き換えられないため）。
 
 ライセンス文の入手先（各プロジェクトの、上の版のタグ）:
-  licenses/ffmpeg/COPYING.LGPLv2.1・LICENSE.md  https://github.com/FFmpeg/FFmpeg/tree/n9.0.2
-  licenses/dav1d/COPYING                         https://github.com/videolan/dav1d/tree/1.5.4
+  licenses/ffmpeg/COPYING.LGPLv2.1・LICENSE.md  https://github.com/FFmpeg/FFmpeg/tree/n9.1
+  licenses/dav1d/COPYING                         https://github.com/videolan/dav1d/tree/1.5.5
   licenses/zlib/LICENSE                          https://github.com/madler/zlib/tree/v1.3.1
-  licenses/sdl/LICENSE.txt                       https://github.com/libsdl-org/SDL/tree/release-3.4.18
+  licenses/sdl/LICENSE.txt・hidapi/              https://github.com/libsdl-org/SDL/tree/release-3.4.22
   licenses/libusb/COPYING                        https://github.com/libusb/libusb/tree/v1.0.30

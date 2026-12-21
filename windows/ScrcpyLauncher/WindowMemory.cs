@@ -86,7 +86,9 @@ internal static unsafe partial class WindowMemory
         x is >= -32768 and <= 32767 && y is >= -32768 and <= 32767 && w is >= 50 and <= 16384 && h is >= 50 and <= 16384;
 
     /// 覚えた位置と大きさを scrcpy の引数にする。上端の中央（タイトルバーのあたり）がどの画面にも入らないとき
-    /// （モニターを外した等で、つかんで動かせなくなる）は使わない
+    /// （モニターを外した等で、つかんで動かせなくなる）は使わない。
+    /// 大きさは物理画素で覚えて渡す。scrcpy 5.1 から --window-width/-height は物理画素になったが（#7122）、
+    /// Windows の SDL3 はもともと窓の大きさ＝画素数（pixel density 1.0）なので、5.0.1 でも 5.1 でも同じ意味になる
     public static List<string> Args(Config cfg, PinnedApp? app)
     {
         if (!cfg.RememberWindow || app == null || app.Window == "") return [];

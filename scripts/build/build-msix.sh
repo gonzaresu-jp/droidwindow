@@ -8,7 +8,7 @@ OUT="$ROOT/build/msix"
 MAKEAPPX="${MAKEAPPX:-$(ls -d "/c/Program Files (x86)/Windows Kits/10/bin/"10.*/x64/makeappx.exe 2>/dev/null | sort -V | tail -1 || true)}"
 [ -x "$MAKEAPPX" ] || { echo "makeappx.exe が見つかりません（Windows SDK を入れるか、MAKEAPPX で場所を渡してください）" >&2; exit 1; }
 # scrcpy と自前ビルドの adb（mDNS 入り）を同梱する（docs/STORE.md §4 は非公開の内部文書）
-SCRCPY_BUNDLE_DIR="${SCRCPY_BUNDLE_DIR:-D:/tools/scrcpy-win64-v5.0.1}"
+SCRCPY_BUNDLE_DIR="${SCRCPY_BUNDLE_DIR:-D:/tools/scrcpy-win64-v5.1}"
 ADB_BUNDLE_DIR="${ADB_BUNDLE_DIR:-D:/gtmp/adb-mdns-built}"
 [ -f "$SCRCPY_BUNDLE_DIR/scrcpy.exe" ] || { echo "SCRCPY_BUNDLE_DIR に scrcpy の Windows 版を展開したフォルダーを渡してください（今: $SCRCPY_BUNDLE_DIR）" >&2; exit 1; }
 [ -f "$ADB_BUNDLE_DIR/adb.exe" ] || { echo "ADB_BUNDLE_DIR に build-adb の成果物を展開したフォルダーを渡してください（今: $ADB_BUNDLE_DIR）" >&2; exit 1; }
