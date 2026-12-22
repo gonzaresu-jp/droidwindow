@@ -119,7 +119,7 @@ public final class ShareActivity extends Activity {
         bmp.compress(Bitmap.CompressFormat.PNG, 100, png);
         final Bitmap img = bmp;
         final int w = img.getWidth(), h = img.getHeight();
-        return Channel.send(a, "IMG " + w + " " + h + " " + png.size(), out -> {
+        return Channel.sendImage(a, "IMG " + w + " " + h + " " + png.size(), out -> {
             png.writeTo(out);
             // 1 行ずつ BGRA にして流す（画像全体の画素の配列を作らない）
             int[] row = new int[w];

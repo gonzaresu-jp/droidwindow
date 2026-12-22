@@ -207,9 +207,10 @@ internal static partial class Helper
     {
         // ntfid: この PC は通知の番号（6 つ目）を受け取れる（0.9.3 より前のヘルパーは無視する）
         // call: この PC は電話の着信を CALL で受け取れる（鳴っている間だけ知らせる。0.9.20 より前のヘルパーは無視する）
+        // imgsha: この PC は画像の本文の SHA-256 を確かめる（付いていない画像は受け取らない。知らないヘルパーは無視する）
         // この接続に共通の名前の入口があれば、更新前のこの PC が作ったもの。ヘルパーに共通の名前の登録を消してもらう（同じ PC へ二重に届かないように）
         bool legacy = Tools.Run(Tools.Adb(cfg), ["-s", serial, "reverse", "--list"]).output.Contains("localabstract:" + Channel.SocketName + " ");
-        var data = Broadcast(cfg, serial, "CHANNEL", "--ez", "notify", notify ? "true" : "false", "--ez", "ntfid", "true", "--ez", "call", "true", "--es", "sock", sock, "--ez", "dropLegacy", legacy ? "true" : "false");
+        var data = Broadcast(cfg, serial, "CHANNEL", "--ez", "notify", notify ? "true" : "false", "--ez", "ntfid", "true", "--ez", "call", "true", "--ez", "imgsha", "true", "--es", "sock", sock, "--ez", "dropLegacy", legacy ? "true" : "false");
         if (data == null || !data.StartsWith("token=")) return null;
         var kv = data.Split(';').Select(p => p.Split('=', 2)).Where(p => p.Length == 2).GroupBy(p => p[0]).ToDictionary(g => g.Key, g => g.First()[1]);
         if (!kv.TryGetValue("token", out var token)) return null;
@@ -319,6 +320,9 @@ internal static partial class Helper
         // 古い名前のヘルパーが残っていれば消す（ユーザー補助・通知の転送が二重に動かないように）。設定は引き継げない（別のアプリのため）
         if (OldInstalled(cfg, serial) && Shell(cfg, serial, "pm", "uninstall", OldPackage).Contains("Success"))
             msg += "\n" + L.T("古い名前のヘルパーを消しました。", "Removed the helper app with the old name.", "已删除旧名称的助手应用。");
+        // 新しいヘルパーに、この PC が受け取れるもの（imgsha など）をすぐ伝え直す（待つと最大 5 分、「PC にコピー」が断られることがある）。
+        // 画面を途中で閉じても伝わるよう、ボタンの画面（ホーム・はじめに）ではなくここで呼ぶ
+        TrayStatus.Relink();
         return msg;
     }
 

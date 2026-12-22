@@ -19,7 +19,7 @@ namespace ScrcpyLauncher;
 ///   ヘルパー → "SH2 <ヘルパーの乱数> <合言葉の ID>"
 ///   PC      → "HMAC(合言葉, pc:<ヘルパーの乱数>:<PC の乱数>) <PC の乱数>"
 ///   ヘルパーが確かめてから → 本文の見出し 1 行と HMAC(合言葉, phone:<両方の乱数>:<見出し>)、続けて本文
-/// 両方の乱数を入れるので、やりとりを一度見られても使い回せない。合言葉はヘルパーが作って持ち、
+/// 両方の乱数を入れるので、やりとりを一度見られても使い回せない。画像の本文は HMAC の外を流れるので、本文の SHA-256 を見出しに入れて一緒に確かめる。合言葉はヘルパーが作って持ち、
 /// PC は adb（shell だけが呼べる窓口）の出力で受け取る。コマンドの引数には出さない
 internal static class Channel
 {
@@ -37,7 +37,7 @@ internal static class Channel
     const int MaxRemembered = 64;
     static TcpListener? _listener;
     static readonly object _gate = new();
-    static readonly Dictionary<string, (byte[] Token, string Serial)> _tokens = new(); // 合言葉の ID → 合言葉と端末（つないだ端末ごと）
+    internal static readonly Dictionary<string, (byte[] Token, string Serial)> _tokens = new(); // 合言葉の ID → 合言葉と端末（つないだ端末ごと）
     static int _active;
     static int _warned;
     static readonly Dictionary<string, string> _hardware = new(); // 通り道を作ろうとした端末 → スマホ本体の製造番号（つなぎ直したあと同じスマホを探すため）
@@ -173,7 +173,7 @@ internal static class Channel
     static string Id(byte[] token) => Convert.ToHexString(SHA256.HashData(token))[..16].ToLowerInvariant();
     static string Mac(byte[] token, string msg) => Convert.ToHexString(HMACSHA256.HashData(token, Encoding.UTF8.GetBytes(msg))).ToLowerInvariant();
 
-    static void AcceptLoop(TcpListener l)
+    internal static void AcceptLoop(TcpListener l)
     {
         while (true)
         {
@@ -261,29 +261,68 @@ internal static class Channel
         WriteLine(s, ok ? "OK" : "NG");
     }
 
-    /// "IMG <幅> <高さ> <PNG のバイト数>" の後に PNG と、上から下の BGRA の画素が続く
+    /// 送られた画像を、本文を確かめてから PC のクリップボードに入れる（本文の形は ReadImage）
     static bool Image(Stream s, string[] head)
     {
-        if (head.Length != 4 || !int.TryParse(head[1], out var w) || !int.TryParse(head[2], out var h) || !int.TryParse(head[3], out var len)
-            || w is < 1 or > MaxSide || h is < 1 or > MaxSide || len is < 1 or > MaxPng) return false;
-        var png = new byte[len];
-        s.ReadExactly(png);
-        int stride = w * 4;
-        var dib = new byte[40 + stride * h];
-        // CF_DIB は下から上の向きで置く（上から下を逆さに貼るアプリがあるため）
-        for (int y = 0; y < h; y++) s.ReadExactly(dib.AsSpan(40 + (h - 1 - y) * stride, stride));
-        BinaryPrimitives.WriteInt32LittleEndian(dib, 40);
-        BinaryPrimitives.WriteInt32LittleEndian(dib.AsSpan(4), w);
-        BinaryPrimitives.WriteInt32LittleEndian(dib.AsSpan(8), h);
-        BinaryPrimitives.WriteInt16LittleEndian(dib.AsSpan(12), 1);
-        BinaryPrimitives.WriteInt16LittleEndian(dib.AsSpan(14), 32);
-        if (!ClipboardImage.Write(dib, png))
+        // 本文の SHA-256 を付けないヘルパー（0.9.20 まで）からの画像は、本文を確かめられないので受け取らない。
+        // 受け取ると、ヘルパーに「この PC は SHA-256 を確かめられる」と伝わらないようにするだけで、確かめを避けられてしまう
+        if (head.Length == 4)
+        {
+            Tray.Balloon(L.T("スマホの画像をコピーできませんでした", "Couldn’t copy the image from the phone", "无法复制手机上的图片"), L.T("スマホのヘルパーが古いため、画像を受け取れません。ホームでヘルパーを更新してから、もう一度試してください。", "The phone’s helper app is out of date. Update it from Home, then try again.", "手机助手应用版本过旧，无法接收图片。请在主页更新后重试。"), null);
+            return false;
+        }
+        if (!ImageHead(head, out var w, out var h, out _, out _)) return false;
+        if (ReadImage(s, head) is not { } image)
+        {
+            Tray.Balloon(L.T("スマホの画像をコピーできませんでした", "Couldn’t copy the image from the phone", "无法复制手机上的图片"), L.T("届いた画像が、スマホから送ったものと一致しませんでした。もう一度試してください。", "The image received didn’t match the one sent from the phone. Please try again.", "收到的图片与手机发送的不一致。请重试。"), null);
+            return false;
+        }
+        if (!ClipboardImage.Write(image.Dib, image.Png))
         {
             Tray.Balloon(L.T("スマホの画像をコピーできませんでした", "Couldn’t copy the image from the phone", "无法复制手机上的图片"), L.T("PC のクリップボードを使っているアプリがあります。もう一度試してください。", "Another app is using the PC clipboard. Please try again.", "有其他应用正在使用电脑剪贴板。请重试。"), null);
             return false;
         }
         Tray.Balloon(L.T("スマホの画像をコピーしました", "Copied the image from the phone", "已复制手机上的图片"), L.T($"{w}×{h}。PC のアプリに Ctrl+V で貼り付けられます。", $"{w}×{h}. Paste it into a PC app with Ctrl+V.", $"{w}×{h}。可在电脑应用中按 Ctrl+V 粘贴。"), null);
         return true;
+    }
+
+    /// 画像の見出し "IMG <幅> <高さ> <PNG のバイト数> <本文の SHA-256（16 進 64 桁）>" を読む。形や大きさがおかしければ false
+    static bool ImageHead(string[] head, out int w, out int h, out int len, out byte[] digest)
+    {
+        w = h = len = 0;
+        digest = [];
+        if (head.Length != 5 || !int.TryParse(head[1], out w) || !int.TryParse(head[2], out h) || !int.TryParse(head[3], out len)
+            || w is < 1 or > MaxSide || h is < 1 or > MaxSide || len is < 1 or > MaxPng
+            || head[4].Length != 64 || !head[4].All(char.IsAsciiHexDigit)) return false;
+        digest = Convert.FromHexString(head[4]);
+        return true;
+    }
+
+    /// 見出しの後に続く本文（PNG と、上から下の BGRA の画素）を読み、全体の SHA-256 が見出しのものと同じときだけ返す（違えば null）。
+    /// 見出しは HMAC で確かめてあるので、これで PNG と画素の両方が、合言葉を知っている相手の送ったものと分かる
+    internal static (byte[] Dib, byte[] Png)? ReadImage(Stream s, string[] head)
+    {
+        if (!ImageHead(head, out var w, out var h, out var len, out var digest)) return null;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var png = new byte[len];
+        s.ReadExactly(png);
+        hash.AppendData(png);
+        int stride = w * 4;
+        var dib = new byte[40 + stride * h];
+        // CF_DIB は下から上の向きで置く（上から下を逆さに貼るアプリがあるため）。SHA-256 は届いた順（上から下）に計算する
+        for (int y = 0; y < h; y++)
+        {
+            var row = dib.AsSpan(40 + (h - 1 - y) * stride, stride);
+            s.ReadExactly(row);
+            hash.AppendData(row);
+        }
+        if (!CryptographicOperations.FixedTimeEquals(hash.GetHashAndReset(), digest)) return null;
+        BinaryPrimitives.WriteInt32LittleEndian(dib, 40);
+        BinaryPrimitives.WriteInt32LittleEndian(dib.AsSpan(4), w);
+        BinaryPrimitives.WriteInt32LittleEndian(dib.AsSpan(8), h);
+        BinaryPrimitives.WriteInt16LittleEndian(dib.AsSpan(12), 1);
+        BinaryPrimitives.WriteInt16LittleEndian(dib.AsSpan(14), 32);
+        return (dib, png);
     }
 
     /// "NTF <パッケージ> <アプリ名> <題名> <本文> [<通知の番号>]"（番号の他は UTF-8 の base64）。
