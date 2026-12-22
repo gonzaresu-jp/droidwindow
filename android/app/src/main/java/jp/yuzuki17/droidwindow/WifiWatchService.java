@@ -119,10 +119,19 @@ public final class WifiWatchService extends Service {
             NetworkRequest wifi = new NetworkRequest.Builder()
                     .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                     .build();
-            // 張った直後に、いまつながっている Wi-Fi についても onAvailable が届く（ここで一度合わせる）
-            cm.registerNetworkCallback(wifi, wifiCallback, handler);
-            cm.registerDefaultNetworkCallback(defaultCallback, handler);
+            // 片方だけ張れたときも onDestroy で外すように、張る前に立てる（張れていない方を外しても、そこで無視する）
             registered = true;
+            try {
+                // 張った直後に、いまつながっている Wi-Fi についても onAvailable が届く（ここで一度合わせる）
+                cm.registerNetworkCallback(wifi, wifiCallback, handler);
+                cm.registerDefaultNetworkCallback(defaultCallback, handler);
+            } catch (RuntimeException e) {
+                // コールバックの数の上限などで張れなかった。ここで落ちると、画面を開くたびに落ちて手での切り替えもできなくなるので、
+                // 常駐だけをやめる。PendingIntent の見張りだけで動く
+                Log.w(Restorer.TAG, "wifi watch: cannot register callbacks", e);
+                stopSelf();
+                return START_NOT_STICKY;
+            }
             Log.i(Restorer.TAG, "wifi watch: start");
         }
         // 止められたら、システムが開き直す（開き直せなければ上の catch で止まり、PendingIntent の見張りだけになる）

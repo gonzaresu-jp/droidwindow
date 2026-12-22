@@ -254,7 +254,13 @@ final class Restorer {
         NetworkRequest req = new NetworkRequest.Builder()
                 .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                 .build();
-        cm.registerNetworkCallback(req, pi);
+        try {
+            cm.registerNetworkCallback(req, pi);
+        } catch (RuntimeException e) {
+            // コールバックの数の上限などで張れなかった。ここで落ちると画面も開けなくなるので、控えの見張りなしで続ける
+            // （次に画面を開いたとき・再起動のときにまた張る）。cm が取れないときの NullPointerException もここで受ける
+            Log.w(TAG, "network trigger: cannot register", e);
+        }
     }
 
     /** 決められなかったときの、少し間を空けた見直し（RestoreReceiver が受ける）。何回目かを extra で持つ */
