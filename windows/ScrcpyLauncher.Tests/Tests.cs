@@ -1,0 +1,205 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using ScrcpyLauncher;
+
+/// トレイへの依頼（WM_COPYDATA）と、スマホとの通り道（Channel）の受け取り側のテスト。
+/// クリップボードには触れない（受け取りに成功する画像は ReadImage だけで確かめ、つないで送るのは断られる画像だけ）
+static unsafe class Tests
+{
+    const string Serial = "TEST";
+    static readonly byte[] Token = RandomNumberGenerator.GetBytes(32);
+    static int _failed, _port;
+
+    static int Main()
+    {
+        Channel._tokens[Hex(SHA256.HashData(Token))[..16]] = (Token, Serial);
+        var l = new TcpListener(IPAddress.Loopback, 0);
+        l.Start();
+        _port = ((IPEndPoint)l.LocalEndpoint).Port;
+        new Thread(() => Channel.AcceptLoop(l)) { IsBackground = true }.Start();
+
+        Run("トレイへの依頼: おかしいものは読まない", CopyData);
+        Run("画像: 本文が見出しの SHA-256 と同じなら受け取る", ImageAccepted);
+        Run("画像: PNG・画素・SHA-256 のどれが違っても受け取らない", ImageTampered);
+        Run("画像: 見出しの形がおかしければ受け取らない", ImageBadHead);
+        Run("通り道: 正しい相手には答える", Hello);
+        Run("通り道: 合言葉を知らない相手には答えない", BadProof);
+        Run("通り道: 確かめ合う前の長い行はすぐ切る", LongLine);
+        Run("通り道: 本文の違う画像・SHA-256 の無い画像は断る", ImageRefused);
+        Run("通り道: 確かめ合いは合計の時間で切り、本文は切らない", Deadline);
+        Console.WriteLine(_failed == 0 ? "OK" : $"失敗: {_failed} 件");
+        return _failed == 0 ? 0 : 1;
+    }
+
+    static void Run(string name, Action test)
+    {
+        var t = Stopwatch.StartNew();
+        try { test(); Console.WriteLine($"  ok  {name}（{t.ElapsedMilliseconds} ms）"); }
+        catch (Exception e) { _failed++; Console.WriteLine($"  NG  {name}: {e}"); }
+    }
+
+    static void Check(bool ok, string what) { if (!ok) throw new Exception(what); }
+
+    // ---- トレイへの依頼 ----
+
+    static void CopyData()
+    {
+        const nint Magic = 0x53434C31;
+        var buf = new char[600];
+        "home\t".CopyTo(buf);
+        fixed (char* p = buf)
+        {
+            string? Read(nint magic, uint bytes, nint data)
+            {
+                var c = new Tray.COPYDATASTRUCT { dwData = magic, cbData = bytes, lpData = data };
+                return Tray.RequestText(&c);
+            }
+            Check(Tray.RequestText(null) == null, "構造体が無い");
+            Check(Read(Magic, 0, 0) == null, "空");
+            Check(Read(Magic, 0, (nint)p) == null, "長さ 0");
+            Check(Read(Magic, 10, 0) == null, "中身のポインタが無い");
+            Check(Read(Magic, 9, (nint)p) == null, "長さが奇数");
+            Check(Read(Magic, 1026, (nint)p) == null, "長すぎる");
+            Check(Read(1, 10, (nint)p) == null, "ほかのアプリの依頼");
+            Check(Read(Magic, 10, (nint)p) == "home\t", "正しい依頼");
+        }
+    }
+
+    // ---- 画像 ----
+
+    /// 2×2 の画像の本文（PNG の代わりの 4 バイトと、画素 16 バイト）。SHA-256 はヘルパー側のテスト（ChannelTest.java）と同じ値
+    static byte[] Body() => [.. "PNG!"u8, .. Enumerable.Range(0, 16).Select(i => (byte)i)];
+    const string BodySha = "8f3196e068a6d935c3b8992d3fa3db3cc154661d998f4ccefb9f4d22443e898f";
+
+    static (byte[] Dib, byte[] Png)? Read(byte[] body, string head) => Channel.ReadImage(new MemoryStream(body), head.Split(' '));
+
+    static void ImageAccepted()
+    {
+        var r = Read(Body(), "IMG 2 2 4 " + BodySha);
+        Check(r != null, "受け取れない");
+        Check(r!.Value.Png.AsSpan().SequenceEqual("PNG!"u8), "PNG");
+        byte[] bottomUp = [8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7];
+        Check(r.Value.Dib.AsSpan(40).SequenceEqual(bottomUp), "画素（下から上）");
+        Check(BitConverter.ToInt32(r.Value.Dib, 0) == 40 && BitConverter.ToInt32(r.Value.Dib, 4) == 2 && BitConverter.ToInt32(r.Value.Dib, 8) == 2, "DIB の見出し");
+    }
+
+    static void ImageTampered()
+    {
+        for (int i = 0; i < Body().Length; i++)
+        {
+            var b = Body();
+            b[i] ^= 1;
+            Check(Read(b, "IMG 2 2 4 " + BodySha) == null, $"{i} バイト目が違う");
+        }
+        Check(Read(Body(), "IMG 2 2 4 " + new string('0', 64)) == null, "SHA-256 が違う");
+        try { Read(Body()[..^1], "IMG 2 2 4 " + BodySha); }
+        catch (EndOfStreamException) { return; }
+        throw new Exception("途中で切れた本文を受け取った");
+    }
+
+    static void ImageBadHead()
+    {
+        foreach (var h in new[]
+        {
+            "IMG 2 2 4", "IMG 2 2 4 ", "IMG 2 2 4 " + BodySha[1..], "IMG 2 2 4 g" + BodySha[1..], "IMG 2 2 4 " + BodySha + " x",
+            "IMG 0 2 4 " + BodySha, "IMG 2 4097 4 " + BodySha, "IMG 2 2 0 " + BodySha, "IMG 2 2 67108865 " + BodySha,
+        }) Check(Read(Body(), h) == null, h);
+    }
+
+    // ---- 通り道（ヘルパーの役をして、実際につなぐ） ----
+
+    static string Hex(byte[] b) => Convert.ToHexString(b).ToLowerInvariant();
+    static string Mac(string msg) => Hex(HMACSHA256.HashData(Token, Encoding.UTF8.GetBytes(msg)));
+    static readonly string Nonce = new('a', 32);
+    static string Sh2 => "SH2 " + Nonce + " " + Hex(SHA256.HashData(Token))[..16] + "\n";
+
+    static TcpClient Dial() => new("127.0.0.1", _port) { ReceiveTimeout = 10000, SendTimeout = 10000 };
+    static void Send(TcpClient c, string s) => c.GetStream().Write(Encoding.ASCII.GetBytes(s));
+
+    /// 1 行読む。相手が閉じたら null
+    static string? Line(TcpClient c)
+    {
+        var b = new StringBuilder();
+        var s = c.GetStream();
+        try
+        {
+            for (int x; (x = s.ReadByte()) != '\n'; b.Append((char)x)) if (x < 0) return null;
+        }
+        catch (IOException e) when (e.InnerException is SocketException { SocketErrorCode: not SocketError.TimedOut }) { return null; }
+        return b.ToString();
+    }
+
+    /// 確かめ合って見出しを送る
+    static void Open(TcpClient c, string head)
+    {
+        Send(c, Sh2);
+        var r = Line(c)!.Split(' ');
+        var nonces = Nonce + ":" + r[1];
+        Check(r[0] == Mac("pc:" + nonces), "PC の HMAC");
+        Send(c, head + "\n" + Mac("phone:" + nonces + ":" + head) + "\n");
+    }
+
+    static string? SayHello()
+    {
+        using var c = Dial();
+        Open(c, "HELLO");
+        return Line(c);
+    }
+
+    static void Hello() => Check(SayHello() == "OK usb", "HELLO の返事");
+
+    static void BadProof()
+    {
+        using var c = Dial();
+        Send(c, Sh2);
+        Check(Line(c) != null, "PC の返事");
+        Send(c, "HELLO\n" + new string('0', 64) + "\n");
+        Check(Line(c) == null, "答えてしまった");
+    }
+
+    static void LongLine()
+    {
+        var t = Stopwatch.StartNew();
+        using var c = Dial();
+        Send(c, new string('A', 257));
+        Check(Line(c) == null && t.ElapsedMilliseconds < 2000, "すぐ切れない");
+    }
+
+    static void ImageRefused()
+    {
+        foreach (var head in new[] { "IMG 2 2 4 " + new string('0', 64), "IMG 2 2 4" })
+        {
+            using var c = Dial();
+            Open(c, head);
+            if (head.Length > 10) c.GetStream().Write(Body());
+            Check(Line(c) == "NG", head);
+        }
+    }
+
+    /// 少しずつ送り続けて受け付けの枠（4 本）を占める相手 3 本と、確かめ合ったあと本文をゆっくり送る相手 1 本
+    static void Deadline()
+    {
+        var t = Stopwatch.StartNew();
+        var drips = Enumerable.Range(0, 3).Select(_ => Dial()).ToArray();
+        using var slow = Dial();
+        Open(slow, "IMG 2 2 4 " + new string('0', 64));
+        var streams = drips.Select(c => c.GetStream()).ToArray(); // 切られたあとの TcpClient からは取れないので、先に取っておく
+        var closed = drips.Select(c => Task.Factory.StartNew(() => { Line(c); return t.ElapsedMilliseconds; }, TaskCreationOptions.LongRunning)).ToArray();
+        using (var fifth = Dial()) Check(Line(fifth) == null && t.ElapsedMilliseconds < 3000, "5 本目を受けた");
+        foreach (var b in Body())
+        {
+            // 1 バイトずつ 0.35 秒おき（合計 7 秒）。読み取りごとの時間切れにはならない
+            Thread.Sleep(350);
+            slow.GetStream().WriteByte(b);
+            foreach (var s in streams) try { s.WriteByte((byte)'S'); } catch (IOException) { }
+        }
+        Check(Task.WaitAll(closed, 1000), "枠を占めたまま");
+        foreach (var x in closed) Check(x.Result is > 4000 and < 6500, $"切れたのが {x.Result} ms");
+        Check(Line(slow) == "NG", "確かめ合ったあとの本文まで、合計の時間で切った");
+        Check(SayHello() == "OK usb", "枠が空いたのに答えない");
+        foreach (var c in drips) c.Dispose();
+    }
+}

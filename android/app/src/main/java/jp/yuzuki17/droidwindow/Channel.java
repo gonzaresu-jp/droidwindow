@@ -27,7 +27,7 @@ import javax.crypto.spec.SecretKeySpec;
  * PC がアプリを開くときに adb reverse で作る入口（抽象名前空間のソケット scrcpyhelper_pc）につなぐ。
  * 他のアプリも同じ入口につなげ、入口の名前を先に取って PC のふりもできるので、
  * PC が合言葉を知っていることを確かめてから本文を送る（手順は PC 側の Channel.cs に書いてある）。
- * 両方の乱数と見出しに HMAC をかけるので、やりとりを一度見られても使い回せない。
+ * 両方の乱数と見出しに HMAC をかけるので、やりとりを一度見られても使い回せない。画像の本文は、SHA-256 を見出しに入れて一緒に確かめてもらう。
  * 合言葉はここで作ってこのアプリの中だけに持ち、PC には adb（shell だけが呼べる InfoReceiver）で渡す。
  * INTERNET 権限は使わない（adb の中を通る）。
  * 0.9.16 から、PC ごとに入口の名前を変える（同じ名前だと、あとからつないだ PC は入口を作れず、1 台にしか届かなかった）。
@@ -54,12 +54,26 @@ final class Channel {
 
     /**
      * 覚えている PC 1 台分。call: 着信を「鳴っている間だけ」知らせる CALL を受け取れる PC（0.9.20 以降。CHANNEL の call）。
-     * 0.9.19 までのヘルパーが書いた 4 つの項目の登録も読む（call は false）
+     * imgsha: 画像の本文の SHA-256 を確かめる PC（CHANNEL の imgsha）。付けないと受け取らない。知らない古い PC は、付けると受け取らない。
+     * 前のヘルパーが書いた、項目の少ない登録（4 つ・5 つ）も読む（無い項目は false）
      */
     static final class Pc {
-        final String sock; final boolean notify, ntfid, call; final long seen;
-        Pc(String sock, boolean notify, boolean ntfid, boolean call, long seen) { this.sock = sock; this.notify = notify; this.ntfid = ntfid; this.call = call; this.seen = seen; }
-        String encode() { return sock + "|" + notify + "|" + ntfid + "|" + seen + "|" + call; }
+        final String sock; final boolean notify, ntfid, call, imgsha; final long seen;
+        Pc(String sock, boolean notify, boolean ntfid, boolean call, boolean imgsha, long seen) {
+            this.sock = sock; this.notify = notify; this.ntfid = ntfid; this.call = call; this.imgsha = imgsha; this.seen = seen;
+        }
+        String encode() { return sock + "|" + notify + "|" + ntfid + "|" + seen + "|" + call + "|" + imgsha; }
+        /** encode の逆。形がおかしければ null */
+        static Pc parse(String e) {
+            String[] f = e.split("\\|");
+            if (f.length < 4 || f.length > 6) return null;
+            try {
+                return new Pc(f[0], Boolean.parseBoolean(f[1]), Boolean.parseBoolean(f[2]), f.length > 4 && Boolean.parseBoolean(f[4]),
+                        f.length > 5 && Boolean.parseBoolean(f[5]), Long.parseLong(f[3]));
+            } catch (NumberFormatException x) { return null; }
+        }
+        /** この PC へ送る画像の見出し。digest: 本文の SHA-256（確かめる PC にだけ付ける） */
+        String imageHead(String head, String digest) { return imgsha ? head + " " + digest : head; }
     }
 
     /**
@@ -75,16 +89,12 @@ final class Channel {
         long now = System.currentTimeMillis();
         if (!p.contains("pcs")) {
             // 0.9.15 までは 1 台分（共通の名前）だけ覚えていた
-            if (p.contains("notify")) list.add(new Pc(SOCKET, p.getBoolean("notify", false), p.getBoolean("ntfid", false), false, now));
+            if (p.contains("notify")) list.add(new Pc(SOCKET, p.getBoolean("notify", false), p.getBoolean("ntfid", false), false, false, now));
             return list;
         }
         for (String e : p.getStringSet("pcs", new HashSet<>())) {
-            String[] f = e.split("\\|");
-            if (f.length != 4 && f.length != 5) continue;
-            try {
-                Pc pc = new Pc(f[0], Boolean.parseBoolean(f[1]), Boolean.parseBoolean(f[2]), f.length == 5 && Boolean.parseBoolean(f[4]), Long.parseLong(f[3]));
-                if (now - pc.seen <= FORGET_MS && pc.seen <= now + 60000) list.add(pc);
-            } catch (NumberFormatException ignored) { }
+            Pc pc = Pc.parse(e);
+            if (pc != null && now - pc.seen <= FORGET_MS && pc.seen <= now + 60000) list.add(pc);
         }
         return list;
     }
@@ -106,10 +116,10 @@ final class Channel {
      * dropLegacy: この PC が更新前に共通の名前を使っていた（PC が自分の接続にその入口を見つけた）。共通の名前の登録を消す。
      * 覚えた名前を返す（PC への返事にはこちらを使う。受け取ったままの名前を返すと、使っていない名前を伝えてしまう）
      */
-    static synchronized String register(Context c, String sock, boolean notify, boolean ntfid, boolean call, boolean dropLegacy) {
+    static synchronized String register(Context c, String sock, boolean notify, boolean ntfid, boolean call, boolean imgsha, boolean dropLegacy) {
         if (sock == null || !sock.matches("[a-z0-9_]{1,64}")) sock = SOCKET;
         Set<String> out = new HashSet<>();
-        out.add(new Pc(sock, notify, ntfid, call, System.currentTimeMillis()).encode());
+        out.add(new Pc(sock, notify, ntfid, call, imgsha, System.currentTimeMillis()).encode());
         for (Pc pc : pcs(c)) {
             if (pc.sock.equals(sock)) continue;
             // 更新前の同じ PC が共通の名前で登録していたら消す（同じ PC へ二重に送らないため。ほかの古い PC の登録は残す）
@@ -156,9 +166,31 @@ final class Channel {
         return replies;
     }
 
-    /** head（1 行）と body を、覚えている PC のそれぞれへ送る。どれかが受け取って OK を返したら true */
-    static boolean send(Context c, String head, Body body) {
-        return requestAll(c, pcs(c), pc -> head, body).contains("OK");
+    /**
+     * 画像の見出し head（1 行）と本文 body を、覚えている PC のそれぞれへ送る。どれかが受け取って OK を返したら true。
+     * 見出しは本文より先に送るので、本文の SHA-256 はつなぐ前に一度 body を流して計算しておく（body は何度呼んでも同じものを書くこと）
+     */
+    static boolean sendImage(Context c, String head, Body body) throws IOException {
+        List<Pc> to = pcs(c);
+        boolean need = false;
+        for (Pc pc : to) need |= pc.imgsha;
+        String digest = need ? digest(body) : null;
+        return requestAll(c, to, pc -> pc.imageHead(head, digest), body).contains("OK");
+    }
+
+    /** body が書くもの全体の SHA-256（16 進 64 桁）。ためずに計算する（画素は最大 64 MB ある） */
+    static String digest(Body body) throws IOException {
+        MessageDigest md;
+        try {
+            md = MessageDigest.getInstance("SHA-256");
+        } catch (GeneralSecurityException e) {
+            throw new IOException(e);
+        }
+        body.write(new OutputStream() {
+            @Override public void write(int b) { md.update((byte) b); }
+            @Override public void write(byte[] b, int off, int len) { md.update(b, off, len); }
+        });
+        return hex(md.digest());
     }
 
     /** 通知を、受け取る設定の PC のそれぞれへ送る。id: 通知の番号（受け取れる PC にだけ付ける。null なら付けない） */

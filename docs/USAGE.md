@@ -11,6 +11,8 @@ dotnet publish windows\ScrcpyLauncher -c Release -o windows\dist
 
 scrcpy を同梱するとき（Store 版など）は `-p:ScrcpyBundleDir=<scrcpy の Windows 版を展開したフォルダー> -p:AdbBundleDir=<自前ビルドの adb のフォルダー>` を付ける。`windows\dist\scrcpy\` に入り、設定の `scrcpyDir` が空（既定）ならそれを使う。adb は scrcpy に入っている Google のものを使わず、GitHub Actions の `build-adb`（`scripts/build/build-adb.sh`）で AOSP のソースからビルドしたものに差し替える（STORE.md（非公開の内部文書） §4）。`AdbBundleDir` が無いとビルドが止まる。同梱する scrcpy が、ライセンスを調べた版（`windows\scrcpy-bundle\scrcpy-files.sha256`）と違うときも止まる（scrcpy の版を上げたら STORE.md（非公開の内部文書） §4-2 の手順で更新する）。ヘルパーの APK が無いとき、正式な鍵で署名されていないとき、`-p:HelperVersion=<versionName>` が無いとき・APK の版がそれと違うとき（versionName を上げたあと APK を作り直していない）も止まる（先に android で `assembleRelease -PrequireReleaseKey` を実行しておく。`scripts/build/build-installer.sh`・`build-msix.sh` は HelperVersion を自動で渡す。署名と版の確認は、手元で試すだけなら `-p:AllowDebugHelper=true` で外せる。STORE.md（非公開の内部文書） §5）。
 
+テスト（トレイへの依頼・スマホとの通り道の受け取り側）: `dotnet run --project windows\ScrcpyLauncher.Tests`。クリップボードや設定には触れない。
+
 #### インストーラー（Store を通さない版を配るとき）
 ```bash
 SCRCPY_BUNDLE_DIR=<scrcpy を展開したフォルダー> ADB_BUNDLE_DIR=<adb-selfbuilt を展開したフォルダー> bash scripts/build/build-installer.sh   # Inno Setup 6 が要る
@@ -68,8 +70,8 @@ PC で開いたアプリのウィンドウにも同じアイコンを使う（`i
 
 - ショートカット（`DroidWindow app <package>` など）から開いても、実際に scrcpy を起動するのはトレイ（WM_COPYDATA で依頼。トレイが動いていなければ起動して待つ）。トレイが見守るので、次の 2 つが使える
 - 自動のつなぎ直し（`autoReconnect`、既定オン）: scrcpy が「端末との接続が切れた」（終了コード 2）で終わったら、5 秒おきに最大 1 分つなぎ直しを試し、つながったら同じものを開き直す。ウィンドウを閉じたとき（終了コード 0）と、開いてから 30 秒以内に切れたとき（開いては切れる、を繰り返さないため）は何もしない
-- スマホとの通り道: アプリを開くたびに `adb reverse localabstract:scrcpyhelper_pc tcp:<トレイの待ち受けポート>` を張る。入口は adb がつながっている間残る（ウィンドウを閉じても消えない）。ヘルパーは用があるときだけここへつなぎ、合言葉（ヘルパーが作り、PC は adb の出力で受け取る）で互いを確かめてから送る（両方の乱数と見出しにかける HMAC-SHA256 のチャレンジ・レスポンス）。PC は 127.0.0.1 でだけ待ち受け、同時に受ける接続は 4 本まで。入口を作れなかったときはトレイの通知で 1 回知らせる
-  - スマホの共有メニュー「PC にコピー」: 画像を PNG と DIB で PC のクリップボードに入れる（一辺 4096 を超える画像は縮める）。共有画面の上にある Android の「コピー」ボタンはスマホのクリップボードに入れるだけで PC には届かない（バックグラウンドのアプリは Android 10 以降クリップボードを読めないので、ヘルパーからも拾えない）。そのため、PC の「はじめに」とヘルパーの「つなぎかた」で「PC にコピー」を選ぶよう案内している
+- スマホとの通り道: アプリを開くたびに `adb reverse localabstract:scrcpyhelper_pc tcp:<トレイの待ち受けポート>` を張る。入口は adb がつながっている間残る（ウィンドウを閉じても消えない）。ヘルパーは用があるときだけここへつなぎ、合言葉（ヘルパーが作り、PC は adb の出力で受け取る）で互いを確かめてから送る（両方の乱数と見出しにかける HMAC-SHA256 のチャレンジ・レスポンス）。PC は 127.0.0.1 でだけ待ち受け、同時に受ける接続は 4 本まで、互いを確かめ終わるまでの時間は合計 5 秒まで。入口を作れなかったときはトレイの通知で 1 回知らせる
+  - スマホの共有メニュー「PC にコピー」: 画像を PNG と DIB で PC のクリップボードに入れる（一辺 4096 を超える画像は縮める）。本文（PNG と画素）の SHA-256 を HMAC で確かめる見出しに入れて送り、PC は届いた本文と一致したときだけクリップボードに入れる。SHA-256 を付けない古いヘルパーからの画像は受け取らず、ヘルパーの更新を案内する。共有画面の上にある Android の「コピー」ボタンはスマホのクリップボードに入れるだけで PC には届かない（バックグラウンドのアプリは Android 10 以降クリップボードを読めないので、ヘルパーからも拾えない）。そのため、PC の「はじめに」とヘルパーの「つなぎかた」で「PC にコピー」を選ぶよう案内している
   - 通知（`forwardNotifications`、既定オフ）: スマホの通知を PC の通知に出す。設定画面で切り替えると、つながっているスマホにすぐ伝え（ヘルパーの設定と `cmd notification allow_listener` / `disallow_listener`）、アプリを開くたびにも合わせ直す。続いている通知・まとめの通知・同じ内容での出し直しは送らない。ロック画面で内容を隠す通知（アプリの指定と、Android 12 以降では利用者のアプリ・チャネルごとの設定）はアプリ名だけ送る。端末全体の「機密性の高い内容を隠す」はアプリから読めないので反映できない。PC につながっていない間の通知は送らない（ためない）
     - PC の通知には、送ってきたアプリのアイコン（`icons\<package>.png`。無ければ adb でヘルパーから取って保存。待つのは 2 秒まで、間に合わなければトレイのアイコン）を大きく出す（`NIIF_USER | NIIF_LARGE_ICON`）
     - 押すと、そのアプリを PC で開く（選んでいないアプリも。ウィンドウの題名はアプリ名）。ヘルパー 0.9.3 以降は、通知に番号を付けて送り（PC が `CHANNEL` の `ntfid` で受け取れると伝えたときだけ。`NTF` の 6 つ目。古い PC は 5 つでないと捨てるため）、PC はアプリを開いてから `OPEN_NOTICE`（adb の broadcast）でその番号を送る。ヘルパーは覚えている通知の contentIntent（最近の 50 件。スマホで消えた通知は外す）を scrcpy の仮想ディスプレイ（いちばん新しいもの）で開き、押したら消える通知はスマホでも消す。Android の「裏からの画面の起動」の制限があるので、ヘルパーが送る側として明示的に許し（`MODE_BACKGROUND_ACTIVITY_START_ALLOWED`）、ヘルパーのユーザー補助がオン（PC でアプリを開いている間は自動でオン）のときに許される（Xperia / Android 17 で実測。オフでヘルパーの画面も出ていないときは止められ、アプリの最初の画面のまま）

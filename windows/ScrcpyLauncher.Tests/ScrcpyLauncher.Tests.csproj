@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- PC 版のテスト。外部のパッケージは使わず、失敗があれば終了コード 1 で終わるコンソール:
+       dotnet run で windows\ScrcpyLauncher.Tests を動かす（docs/USAGE.md）
+       本体は exe（NativeAOT）なので参照せず、ソースをそのまま一緒にコンパイルする（internal のものを呼べる） -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0-windows10.0.19041.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>ScrcpyLauncher</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Program.cs を外しているので、そこだけで値を入れるフィールドに警告が出る -->
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\ScrcpyLauncher\*.cs" Exclude="..\ScrcpyLauncher\Program.cs" Link="App\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -33,7 +33,7 @@ internal static unsafe class Tray
     const int ID_PHONE_AUTO = 50, ID_PHONE = 51, ID_PHONE_ADD = 49, ID_CUT = 100, ID_RESUME = 150, ID_FORGET = 200, MaxPhones = 40;
     const uint WM_COPYDATA = 0x004A;
 
-    [StructLayout(LayoutKind.Sequential)] struct COPYDATASTRUCT { public nint dwData; public uint cbData; public nint lpData; }
+    [StructLayout(LayoutKind.Sequential)] internal struct COPYDATASTRUCT { public nint dwData; public uint cbData; public nint lpData; }
 
     /// このプロセスがトレイか（トレイのウィンドウを持っているか）
     public static bool InTray => _hwnd != 0;
@@ -167,9 +167,8 @@ internal static unsafe class Tray
     /// Forward で届いた依頼。コマンドとパッケージ名の形だけ受け付ける（同じユーザーのプロセスからしか届かない）
     static bool Accept(COPYDATASTRUCT* cds)
     {
-        // 中身の無い・ポインタの無い依頼は読まない（読みに行くとトレイごと落ちる）
-        if (cds == null || cds->dwData != 0x53434C31 || cds->cbData == 0 || cds->lpData == 0 || cds->cbData > 1024 || cds->cbData % 2 != 0) return false;
-        var parts = new string((char*)cds->lpData, 0, (int)cds->cbData / 2).Split('\t');
+        if (RequestText(cds) is not { } text) return false;
+        var parts = text.Split('\t');
         if (parts.Length != 2) return false;
         string? pkg = parts[1] == "" ? null : parts[1];
         if (pkg != null && !Helper.ValidPackage(pkg)) return false;
@@ -182,6 +181,13 @@ internal static unsafe class Tray
             case "home" when pkg == null: OpenHome(); return true;
             default: return false;
         }
+    }
+
+    /// 依頼の文字列。中身の無い・ポインタの無い・長さのおかしい依頼は読まずに null（読みに行くとトレイごと落ちる）
+    internal static string? RequestText(COPYDATASTRUCT* cds)
+    {
+        if (cds == null || cds->dwData != 0x53434C31 || cds->cbData == 0 || cds->lpData == 0 || cds->cbData > 1024 || cds->cbData % 2 != 0) return null;
+        return new string((char*)cds->lpData, 0, (int)cds->cbData / 2);
     }
 
     /// アプリ（package が null ならスマホの画面そのまま）を開く（トレイのスレッドから。メイン画面のボタンなど）

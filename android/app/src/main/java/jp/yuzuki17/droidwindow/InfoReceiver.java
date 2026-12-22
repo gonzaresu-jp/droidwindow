@@ -46,7 +46,7 @@ public final class InfoReceiver extends BroadcastReceiver {
                 String sock = intent.getStringExtra("sock");
                 // 覚えた名前（使えない文字を含む名前は共通の名前に直される）を返す。受け取ったままの名前は返さない
                 String saved = Channel.register(c, sock, intent.getBooleanExtra("notify", false), intent.getBooleanExtra("ntfid", false),
-                        intent.getBooleanExtra("call", false), intent.getBooleanExtra("dropLegacy", false));
+                        intent.getBooleanExtra("call", false), intent.getBooleanExtra("imgsha", false), intent.getBooleanExtra("dropLegacy", false));
                 // sock: 覚えた入口の名前（PC はこれが自分の名前と同じなら、PC ごとの入口を使う）。anyNotify: どれかの PC が通知を受けるか
                 setResult(0, "token=" + Channel.token(c) + (sock != null ? ";sock=" + saved : "")
                         + ";anyNotify=" + Channel.anyNotify(c), null);
