@@ -320,6 +320,9 @@ internal static partial class Helper
         // 古い名前のヘルパーが残っていれば消す（ユーザー補助・通知の転送が二重に動かないように）。設定は引き継げない（別のアプリのため）
         if (OldInstalled(cfg, serial) && Shell(cfg, serial, "pm", "uninstall", OldPackage).Contains("Success"))
             msg += "\n" + L.T("古い名前のヘルパーを消しました。", "Removed the helper app with the old name.", "已删除旧名称的助手应用。");
+        // 新しいヘルパーに、この PC が受け取れるもの（imgsha など）をすぐ伝え直す（待つと最大 5 分、「PC にコピー」が断られることがある）。
+        // 画面を途中で閉じても伝わるよう、ボタンの画面（ホーム・はじめに）ではなくここで呼ぶ
+        TrayStatus.Relink();
         return msg;
     }
 
