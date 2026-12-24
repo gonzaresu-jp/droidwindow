@@ -173,7 +173,8 @@ internal static partial class Shortcut
     /// スクリプトの文に埋め込まず、環境変数で渡す（Windows PowerShell 5.1 は ’ などの全角の引用符も ' と同じに扱うので、
     /// 文に埋め込むと、アプリの名前しだいで文が壊れたり、別のコマンドとして動いたりする）。
     /// フォルダーの作成も PowerShell 側で行う。MSIX 版ではアプリ本体が AppData に作ったフォルダーは仮想化され、
-    /// 本物の場所に現れないため（子プロセスの PowerShell は本物の場所に書ける。実測）。1 つ失敗しても残りは続ける
+    /// 本物の場所に現れないため（パッケージに入っていない powershell.exe は、アプリから起動してもパッケージの外で動き、
+    /// 本物の場所に書ける。実測。docs/MSIX.md）。1 つ失敗しても残りは続ける
     static void Run(IReadOnlyList<Op> ops)
     {
         if (ops.Count == 0) return;

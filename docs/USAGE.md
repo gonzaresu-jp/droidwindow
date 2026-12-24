@@ -7,7 +7,7 @@
 $env:PATH += ";C:\Program Files (x86)\Microsoft Visual Studio\Installer"   # NativeAOT のリンカ探索に vswhere が要る
 dotnet publish windows\ScrcpyLauncher -c Release -o windows\dist
 ```
-→ `windows\dist\DroidWindow.exe`（単一ネイティブバイナリ、約 2.8MB）。初回起動で `%APPDATA%\scrcpy-launcher\config.json` を作る。
+→ `windows\dist\DroidWindow.exe`（単一ネイティブバイナリ、約 2.8MB）。初回起動で `%APPDATA%\scrcpy-launcher\config.json` を作る（Store 版は `%LOCALAPPDATA%\Packages\<パッケージ ファミリ名>\LocalState\config.json`。`docs/MSIX.md`）。
 
 scrcpy を同梱するとき（Store 版など）は `-p:ScrcpyBundleDir=<scrcpy の Windows 版を展開したフォルダー> -p:AdbBundleDir=<自前ビルドの adb のフォルダー>` を付ける。`windows\dist\scrcpy\` に入り、設定の `scrcpyDir` が空（既定）ならそれを使う。adb は scrcpy に入っている Google のものを使わず、GitHub Actions の `build-adb`（`scripts/build/build-adb.sh`）で AOSP のソースからビルドしたものに差し替える（STORE.md（非公開の内部文書） §4）。`AdbBundleDir` が無いとビルドが止まる。同梱する scrcpy が、ライセンスを調べた版（`windows\scrcpy-bundle\scrcpy-files.sha256`）と違うときも止まる（scrcpy の版を上げたら STORE.md（非公開の内部文書） §4-2 の手順で更新する）。ヘルパーの APK が無いとき、正式な鍵で署名されていないとき、`-p:HelperVersion=<versionName>` が無いとき・APK の版がそれと違うとき（versionName を上げたあと APK を作り直していない）も止まる（先に android で `assembleRelease -PrequireReleaseKey` を実行しておく。`scripts/build/build-installer.sh`・`build-msix.sh` は HelperVersion を自動で渡す。署名と版の確認は、手元で試すだけなら `-p:AllowDebugHelper=true` で外せる。STORE.md（非公開の内部文書） §5）。
 
@@ -54,7 +54,7 @@ Gradle は JDK 21 で動かす（`android/gradle/gradle-daemon-jvm.properties`�
 メイン画面のホーム（または `DroidWindow info`）で、繋がっているスマホとヘルパーの状態を確認できる。
 スマホのヘルパーが同梱の版（`Helper.BundledVersion`。`android/app/build.gradle` の versionName と合わせる）より古ければ、トレイがスマホとつながったときに自動で更新する（PC でスマホの画面を使っている最中＝scrcpy が動いている間は更新しない。更新したらトレイの通知で知らせる）。更新できなかったとき（署名が違うなど）は、ホームに「新しい版があります」と出て、アプリを開いたときにトレイの通知でも知らせる（トレイ起動中に 1 回）。
 ヘルパーが入っていなければ「ヘルパーを入れる」（exe の隣の `droidwindow-helper.apk` を adb で入れる）→「権限を付与」の順に押す。
-アプリのショートカットのアイコンはヘルパーから取得し `%LOCALAPPDATA%\scrcpy-launcher\icons\` に保存する。
+アプリのショートカットのアイコンはヘルパーから取得し `%LOCALAPPDATA%\scrcpy-launcher\icons\`（Store 版は `LocalState\icons\`）に保存する。
 PC で開いたアプリのウィンドウにも同じアイコンを使う（`icons\window\<パッケージ名>\` に scrcpy 用の `scrcpy.png` と `disconnected.png` を置き、環境変数 `SCRCPY_ICON_DIR` で scrcpy に渡す。scrcpy 5 は `SCRCPY_ICON_PATH` ではなくこの変数を読む）。
 
 ### 不具合の報告

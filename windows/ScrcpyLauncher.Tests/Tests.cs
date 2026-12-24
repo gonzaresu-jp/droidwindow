@@ -21,6 +21,10 @@ static unsafe class Tests
         _port = ((IPEndPoint)l.LocalEndpoint).Port;
         new Thread(() => Channel.AcceptLoop(l)) { IsBackground = true }.Start();
 
+        Run("設定の場所: 個人版は %APPDATA%、Store 版は LocalState", ConfigDir);
+        Run("設定の引き継ぎ: 個人版の設定を 1 回だけ写し、元には触れない", ConfigImport);
+        Run("設定の引き継ぎ: 個人版の設定が無い・Store 版の設定がもうあるなら写さない", ConfigImportSkipped);
+        Run("設定の引き継ぎ: 個人版が書き換え中でも、読めるようになるまで待つ", ConfigImportBusy);
         Run("トレイへの依頼: おかしいものは読まない", CopyData);
         Run("画像: 本文が見出しの SHA-256 と同じなら受け取る", ImageAccepted);
         Run("画像: PNG・画素・SHA-256 のどれが違っても受け取らない", ImageTampered);
@@ -42,6 +46,62 @@ static unsafe class Tests
     }
 
     static void Check(bool ok, string what) { if (!ok) throw new Exception(what); }
+
+    // ---- 設定の場所と引き継ぎ ----
+
+    static void ConfigDir()
+    {
+        var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        Check(Config.DirFor(null) == Path.Combine(roaming, "scrcpy-launcher"), "個人版");
+        Check(Config.DirFor("Yuzuki17.DroidWindow_abc") == Path.Combine(local, "Packages", "Yuzuki17.DroidWindow_abc", "LocalState"), "Store 版");
+        Check(AppPackage.LocalStateOf(null) == null, "パッケージ外に LocalState は無い");
+    }
+
+    /// 一時フォルダーに、個人版（from）と Store 版（to。まだ作らない）の設定のフォルダーを用意して試す
+    static void WithDirs(Action<string, string> test)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "droidwindow-test-" + Guid.NewGuid().ToString("N"));
+        var from = Path.Combine(root, "personal");
+        Directory.CreateDirectory(from);
+        try { test(from, Path.Combine(root, "store")); }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    static string Json(string dir) => Path.Combine(dir, "config.json");
+
+    static void ConfigImport() => WithDirs((from, to) =>
+    {
+        // メモ帳などで BOM 付きになっていても、scrcpyDir が入っていても、そのまま（1 バイトも変えずに）写す
+        byte[] mine = [0xEF, 0xBB, 0xBF, .. "{\"scrcpyDir\":\"D:\\\\tools\\\\scrcpy\",\"language\":\"ja\"}"u8];
+        File.WriteAllBytes(Json(from), mine);
+        Check(Config.ImportOnce(from, to), "写した");
+        Check(File.ReadAllBytes(Json(to)).AsSpan().SequenceEqual(mine), "写した中身が同じ");
+        Check(File.ReadAllBytes(Json(from)).AsSpan().SequenceEqual(mine), "元が変わっていない");
+        Check(Directory.GetFiles(to, "*.tmp").Length == 0, "一時ファイルが残っていない");
+        // 消した・壊れて退避したあとに、個人版の設定が戻ってこない
+        File.Delete(Json(to));
+        Check(!Config.ImportOnce(from, to) && !File.Exists(Json(to)), "2 回目は写さない");
+    });
+
+    static void ConfigImportSkipped() => WithDirs((from, to) =>
+    {
+        Check(!Config.ImportOnce(from, to) && !Directory.Exists(to), "個人版の設定が無ければ何も作らない");
+        File.WriteAllText(Json(from), "personal");
+        Directory.CreateDirectory(to);
+        File.WriteAllText(Json(to), "store");
+        Check(!Config.ImportOnce(from, to) && File.ReadAllText(Json(to)) == "store", "Store 版の設定を上書きしない");
+    });
+
+    static void ConfigImportBusy() => WithDirs((from, to) =>
+    {
+        File.WriteAllText(Json(from), "{}");
+        var busy = new FileStream(Json(from), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var t = new Thread(() => { Thread.Sleep(200); busy.Dispose(); });
+        t.Start();
+        Check(Config.ImportOnce(from, to) && File.ReadAllText(Json(to)) == "{}", "待ってから写す");
+        t.Join();
+    });
 
     // ---- トレイへの依頼 ----
 

@@ -35,7 +35,7 @@
 
 <main><div class="wrap">
   <h1>Privacy policy</h1>
-  <p>Effective: December 6, 2026　Last updated: December 22, 2026</p>
+  <p>Effective: December 6, 2026　Last updated: December 24, 2026</p>
   <p>This policy explains the information handled by the Windows app "DroidWindow" and the Android app "DroidWindow helper" (below, "the helper"). Together, the two are called "this app".</p>
 
   <h2>Summary</h2>
@@ -121,8 +121,10 @@
 
   <h2>Deleting information</h2>
   <ul>
-    <li>PC: When you uninstall this app, the copies of app icons are deleted, but its settings (such as config.json in the %APPDATA%\scrcpy-launcher folder, that is, AppData\Roaming\scrcpy-launcher of your user account) are kept so that they carry over if you reinstall. If you don't need them, delete that folder after uninstalling. Screenshots and recordings are your files, so they are not deleted. If you don't need them, delete the DroidWindow folders (the scrcpy-launcher folders in earlier versions) in "Pictures" and "Videos".</li>
-    <li>PC (Microsoft Store version): Because of how Windows handles Store apps, the Start menu shortcuts the app created (the %APPDATA%\Microsoft\Windows\Start Menu\Programs\DroidWindow folder) remain after you uninstall it and no longer open anything. If you don't need them, delete that folder after uninstalling (with the installer version, uninstalling deletes it).</li>
+    <li>PC (installer version): When you uninstall this app, the copies of app icons and the Start menu shortcuts are deleted, but its settings (such as config.json in the %APPDATA%\scrcpy-launcher folder, that is, AppData\Roaming\scrcpy-launcher of your user account) are kept so that they carry over if you reinstall. If you don't need them, delete that folder after uninstalling.</li>
+    <li>PC (Microsoft Store version): The settings (config.json) and the copies of app icons are stored in the app's own folder (%LOCALAPPDATA%\Packages\Yuzuki17.DroidWindow_kn0j6kbt5hdxj\LocalState), and Windows deletes them when you uninstall the app. If settings from the installer version are on the PC, they are copied once, the first time the app starts. The originals (the %APPDATA%\scrcpy-launcher folder) are left as they are, so delete them if you don't need them.</li>
+    <li>PC (both versions): Screenshots and recordings are your files, so they are not deleted. If you don't need them, delete the DroidWindow folders (the scrcpy-launcher folders in earlier versions) in "Pictures" and "Videos".</li>
+    <li>PC (shortcuts of the Microsoft Store version): Because of how Windows handles Store apps, the Start menu shortcuts the app created (the %APPDATA%\Microsoft\Windows\Start Menu\Programs\DroidWindow folder) remain after you uninstall it and no longer open anything. If you don't need them, delete that folder after uninstalling.</li>
     <li>Phone: When you uninstall the helper, the trusted Wi-Fi settings are also deleted.</li>
   </ul>
 
