@@ -17,7 +17,7 @@ PC 版（Windows のトレイ常駐アプリ）が adb でスマホとつなが�
    │                     └ am broadcast / content write ──▶ ヘルパー（InfoReceiver・PasteReceiver・ImageProvider）
    │◀── 通り道（Channel：adb reverse の TCP）── ヘルパー（通知・PC にコピー）
    ▼
-設定ファイル %APPDATA%\scrcpy-launcher\config.json
+設定ファイル config.json（個人版: %APPDATA%\scrcpy-launcher\、Store 版: パッケージの LocalState\。§5）
 ```
 
 ## 2. プロセス・ビルドターゲット
@@ -61,7 +61,8 @@ PC 版（Windows のトレイ常駐アプリ）が adb でスマホとつなが�
 
 | テーブル / ファイル | 内容 | 主なキー / 形式 |
 |---|---|---|
-| `%APPDATA%\scrcpy-launcher\config.json` | PC 版の設定（選んだアプリ・ウィンドウの位置・言語など）。アンインストールしても残す。壊れていたら `config.json.broken` に移して既定で起動 | JSON（`Config.cs`） |
+| `%APPDATA%\scrcpy-launcher\config.json` | 個人版の設定（選んだアプリ・ウィンドウの位置・言語など）。アンインストールしても残す。壊れていたら `config.json.broken` に移して既定で起動 | JSON（`Config.cs`） |
+| `%LOCALAPPDATA%\Packages\Yuzuki17.DroidWindow_kn0j6kbt5hdxj\LocalState\` | Store（MSIX）版の設定 `config.json`（中身は個人版と同じ形）・アイコン `icons\`・個人版の設定を写した印 `config.imported`。初めての起動で、個人版の設定があれば 1 回だけ写す（`Config.ImportPersonal`）。アンインストールで Windows が消す（`docs/MSIX.md`） | JSON（`Config.cs`） |
 | `%LOCALAPPDATA%\scrcpy-launcher\` | 個人版のインストール先（exe・ヘルパーの APK・`licenses\`・`scrcpy\`） | — |
 | スマホの SharedPreferences | ヘルパーの設定（信頼する Wi-Fi・言語） | Android の SharedPreferences |
 

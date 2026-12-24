@@ -35,7 +35,7 @@
 
 <main><div class="wrap">
   <h1>隐私政策</h1>
-  <p>制定日期：2026 年 12 月 6 日　修订日期：2026 年 12 月 22 日</p>
+  <p>制定日期：2026 年 12 月 6 日　修订日期：2026 年 12 月 24 日</p>
   <p>本政策说明 Windows 应用“DroidWindow”和 Android 应用“DroidWindow helper”（以下简称“助手”）所处理的信息。两者合称为“本应用”。</p>
 
   <h2>概要</h2>
@@ -121,8 +121,10 @@
 
   <h2>信息的删除</h2>
   <ul>
-    <li>PC：卸载本应用后，应用图标的副本会被删除；设置（%APPDATA%\scrcpy-launcher 文件夹，即您的用户账户的 AppData\Roaming\scrcpy-launcher 中的 config.json 等）会保留，以便重新安装时沿用。如不需要，请在卸载后删除该文件夹。截图和录屏是您的文件，不会删除。如不需要，请删除“图片”“视频”中的 DroidWindow 文件夹（旧版本中为 scrcpy-launcher 文件夹）。</li>
-    <li>PC（Microsoft Store 版）：由于 Windows 的机制，应用创建的开始菜单快捷方式（%APPDATA%\Microsoft\Windows\Start Menu\Programs\DroidWindow 文件夹）在卸载后仍会保留，并且无法再打开。如不需要，请在卸载后删除该文件夹（安装程序版在卸载时会将其删除）。</li>
+    <li>PC（安装程序版）：卸载本应用后，应用图标的副本和开始菜单快捷方式会被删除；设置（%APPDATA%\scrcpy-launcher 文件夹，即您的用户账户的 AppData\Roaming\scrcpy-launcher 中的 config.json 等）会保留，以便重新安装时沿用。如不需要，请在卸载后删除该文件夹。</li>
+    <li>PC（Microsoft Store 版）：设置（config.json）和应用图标的副本保存在应用专用的文件夹（%LOCALAPPDATA%\Packages\Yuzuki17.DroidWindow_kn0j6kbt5hdxj\LocalState）中，卸载时 Windows 会将其一并删除。如果 PC 上留有安装程序版的设置，首次启动时会复制一次。原来的设置（%APPDATA%\scrcpy-launcher 文件夹）会原样保留，如不需要请自行删除。</li>
+    <li>PC（两种版本通用）：截图和录屏是您的文件，不会删除。如不需要，请删除“图片”“视频”中的 DroidWindow 文件夹（旧版本中为 scrcpy-launcher 文件夹）。</li>
+    <li>PC（Microsoft Store 版的快捷方式）：由于 Windows 的机制，应用创建的开始菜单快捷方式（%APPDATA%\Microsoft\Windows\Start Menu\Programs\DroidWindow 文件夹）在卸载后仍会保留，并且无法再打开。如不需要，请在卸载后删除该文件夹。</li>
     <li>手机：卸载助手时，受信任 Wi-Fi 的设置也会被删除。</li>
   </ul>
 

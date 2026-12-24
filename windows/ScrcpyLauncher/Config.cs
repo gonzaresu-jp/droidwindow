@@ -63,9 +63,53 @@ public sealed class Config
     /// 画面の言語。"" = Windows の表示言語に合わせる（既定）、"ja" / "en" / "zh"。変えたら DroidWindow の再起動で反映（L.cs）
     public string Language { get; set; } = "";
 
-    public static string Dir =>
+    /// 個人版（Store を通さない版）の設定のフォルダー
+    static string PersonalDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "scrcpy-launcher");
+    /// 設定のフォルダー。Store（MSIX）版では %APPDATA% への書き込みが仮想化され、「設定ファイルを開く」の場所に実体が無くなるので、
+    /// 仮想化されない LocalState に置く（docs/MSIX.md）
+    public static string Dir => DirFor(AppPackage.FamilyName);
+    internal static string DirFor(string? familyName) => AppPackage.LocalStateOf(familyName) ?? PersonalDir;
     public static string FilePath => Path.Combine(Dir, "config.json");
+
+    /// Store 版の初めての起動で、個人版の設定があれば 1 回だけ写す（個人版のファイルには触れない。写したあとは別々の設定になる）。
+    /// 設定ファイルの有無で初めての起動かを見るので、それより前・Load より前に呼ぶ
+    public static void ImportPersonal()
+    {
+        if (AppPackage.FamilyName != null) ImportOnce(PersonalDir, Dir);
+    }
+
+    /// from の config.json を to に写す。写したら true。to にもう設定があるか、前に写したことがあれば何もしない
+    /// （印のファイルが無いと、Store 版の設定を消した・壊れて退避したあとの起動で、個人版の古い設定が黙って戻ってしまう）
+    internal static bool ImportOnce(string from, string to)
+    {
+        var src = Path.Combine(from, "config.json");
+        var dst = Path.Combine(to, "config.json");
+        var mark = Path.Combine(to, "config.imported");
+        if (File.Exists(dst) || File.Exists(mark) || !File.Exists(src)) return false;
+        var tmp = dst + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+        try
+        {
+            Directory.CreateDirectory(to);
+            // 個人版が書き換えている最中だと読めないことがあるので、少し待って読み直す
+            for (int i = 0; ; i++)
+            {
+                try { File.WriteAllBytes(tmp, File.ReadAllBytes(src)); break; }
+                catch (Exception e) when (i < 5 && e is IOException or UnauthorizedAccessException) { Thread.Sleep(100); }
+            }
+            // 上書きはしない（同時に起動したほかのプロセスが先に写した・保存した設定を消さない）
+            File.Move(tmp, dst, overwrite: false);
+            File.WriteAllBytes(mark, []);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // 写せなくても、既定の設定で始められる
+            Diag.Note("config import: " + e.GetType().Name);
+            return false;
+        }
+        finally { try { File.Delete(tmp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+    }
 
     /// 設定ファイルが壊れていて読めなかったとき、その理由（Program が一度だけ知らせる）
     public static string? LoadError { get; private set; }

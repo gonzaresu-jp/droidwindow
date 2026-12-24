@@ -2,6 +2,7 @@ using ScrcpyLauncher;
 using static ScrcpyLauncher.Win32;
 
 Theme.Init(); // 右クリックのメニュー（トレイ）を暗くする
+Config.ImportPersonal(); // Store 版: 個人版の設定があれば初めに 1 回だけ写す（写せたら「初めての起動」にはならない）
 // 設定ファイルがまだ無い＝初めての起動（壊れていて Load が退避したときは初めてではないので、Load より前に見る）
 var firstRun = !File.Exists(Config.FilePath);
 var cfg = Config.Load();

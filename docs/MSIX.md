@@ -16,7 +16,7 @@ bash scripts/build/build-msix.sh   # -> build/msix/DroidWindow-<版>.msix
 - 作るたびに `build/msix/` を消して作り直す。makeappx の場所は `MAKEAPPX` で変えられる（既定は Windows SDK の一番新しい版）
 - 版がヘルパーの `Helper.cs` の `BundledVersion` と違うときは止まる
 - 署名はしない（Store が署名する）。手元で確かめるときは `build/msix/app` を別の場所に写し、その `AppxManifest.xml` を `Add-AppxPackage -Register`（開発者モード）で登録する。終わったら `Remove-AppxPackage` で外す（Store から入れるときに同じ名前のパッケージが残っていると邪魔になる。登録が残っていると build-msix.sh は止まる）
-- 提出のとき: 制限付きの機能 `unvirtualizedResources` の理由を書く（個人版と設定を共有するため、`%APPDATA%\scrcpy-launcher` にだけ書く）。マニフェストに ja-JP・en-US・zh-CN があるので、Store の掲載情報は 3 言語ぶん要る（既定は日本語）。マニフェストの `uap:VisualElements` の `Description` は日本語の 1 つだけ（言語ごとに変えるには resources.pri（`ms-resource:`）を作る手順が要るため、今はしていない。Store の掲載文は Partner Center で言語ごとに書く）
+- 提出のとき: 制限付きの機能は `runFullTrust` だけ（スマホとつなぐ adb・scrcpy を動かすデスクトップ アプリのため）。`unvirtualizedResources` は 2026-12-24 に却下されたので使わない（下の「2026-12-24」）。マニフェストに ja-JP・en-US・zh-CN があるので、Store の掲載情報は 3 言語ぶん要る（既定は日本語）。マニフェストの `uap:VisualElements` の `Description` は日本語の 1 つだけ（言語ごとに変えるには resources.pri（`ms-resource:`）を作る手順が要るため、今はしていない。Store の掲載文は Partner Center で言語ごとに書く）
 - 同梱するヘルパーの APK は、署名の記録（`app-release.signing.txt`）の版が versionName と同じものに限る（csproj が `-p:HelperVersion` で確かめる。versionName を上げたら APK を作り直す）
 
 ## 結果
@@ -55,6 +55,8 @@ bash scripts/build/build-msix.sh   # -> build/msix/DroidWindow-<版>.msix
 
 ## 2026-12-08 のやり直し（設定の置き場所・起動時の常駐）
 
+> 設定の置き場所の決定は、2026-12-24 に取り消した（下の「2026-12-24」）。起動時の常駐（StartupTask）の決定は今も有効。
+
 **前提の訂正**: 上の 2026-12-05 の確認は、Claude デスクトップアプリ（それ自体が MSIX）の中のシェルから行っていた。そのシェルからの `%APPDATA%` / `%LOCALAPPDATA%` は Claude のパッケージの領域に仮想化されていて、「本物の場所」を見ていなかった（`docs/agents/INCIDENTS.md` 2026-12-08）。「config.json は仮想化される／PowerShell の書き込みは本物側に届く」という食い違いもこれで説明がつく。スタートメニューのフォルダーは Claude 側でも仮想化されないので、ショートカットの結果はそのまま有効。
 
 **確かめ方**: マニフェストで `FileSystemWriteVirtualization` を切った検証用パッケージを開発者登録し、`Invoke-CommandInDesktopPackage` でその中から本物の場所を見た。
@@ -72,10 +74,39 @@ bash scripts/build/build-msix.sh   # -> build/msix/DroidWindow-<版>.msix
   - `rescap:unvirtualizedResources` は制限付きの機能なので、Store への提出時に理由の説明が要る（「個人版と設定を共有するため、アプリ自身のフォルダー `%APPDATA%\scrcpy-launcher` にだけ書く」）
 - 起動時の常駐は、Store 版ではスタートアップフォルダーではなく StartupTask（引数 `tray`）にする。既定はオフ（`Enabled="false"`。利用者が選ばないうちに常駐させない。Store の審査でも説明しやすい）で、利用者が Windows の設定のスタートアップ アプリでオンにする。トレイのメニューと設定画面からは、その画面を開く。アプリを消すと StartupTask も消える
 
+## 2026-12-24 `unvirtualizedResources` を外す
+
+Store の審査（Submission 1、0.9.18）で、制限付きの機能 `unvirtualizedResources` の使用が却下された（指摘はこの 1 件だけ）。外して出し直す。
+
+**決めたこと**
+- マニフェストから `rescap:unvirtualizedResources` と `desktop6:FileSystemWriteVirtualization` を消す。制限付きの機能は `runFullTrust` だけ
+- Store 版の設定は、仮想化されない `%LOCALAPPDATA%\Packages\Yuzuki17.DroidWindow_kn0j6kbt5hdxj\LocalState\config.json` に置く（アイコンと同じフォルダー。`AppPackage.LocalState`・`Config.Dir`）。個人版は `%APPDATA%\scrcpy-launcher` のまま
+- 個人版の設定は、Store 版の初めての起動で 1 回だけ写す（`Config.ImportPersonal`。個人版のファイルには触れない）。写したら `config.imported` を置き、Store 版の設定を消した・壊れて退避したあとも写し直さない。そのあとの設定は別々
+- アプリを消すと Store 版の設定も消える（個人版の設定は残る）
+
+**確かめ方**: `scripts/build/build-msix.sh` で作った 0.9.20 に自己署名して通常インストールし（`SignatureKind: Developer`、開発者登録ではない）、画面のボタンを実際に押して、パッケージの外のシェル（`GetCurrentPackageFamilyName` が 15700）と本物のエクスプローラーから見た。Windows 11（10.0.26300）。
+
+| 項目 | 結果 | 区分 |
+|---|---|---|
+| スタートメニューに `DroidWindow` フォルダーが無い状態から、「アプリを選ぶ」の「保存」（`Shortcut.Sync`）でショートカットを作る | 本物の場所にフォルダーごと出た（フォルダーを消してからを含め 4 回とも。`LocalCache` 側には出ない） | 実測 |
+| アプリを外して「保存」 | そのショートカットが本物の場所から消えた | 実測 |
+| 作ったショートカットから起動 | 「DroidWindow（トレイ）」でトレイが、「Chrome」でスマホの Chrome のウィンドウが開いた | 実測 |
+| ショートカットのアイコン | `LocalState\icons` に置かれ、エクスプローラーに出た。ただし 1 回目の保存だけ、アイコンが取れず付かなかった（保存し直したら付いた）。ほかのソフト（Unity）の adb とサーバーを取り合っていて、スマホが一時的に見えなかったためとみられる（推測。仮想化とは別） | 実測 |
+| 個人版の設定がある PC での初めての起動 | `LocalState\config.json` に同じ中身（SHA-256 が一致）で写り、アプリの一覧がホームに出た。個人版のファイルは変わらない | 実測 |
+| 「設定ファイルを開く」 | メモ帳（Store 版のメモ帳 11.2609）で `LocalState\config.json` が開き、書き換えて保存すると設定画面に出た | 実測 |
+| 個人版のフォルダーを指す `scrcpyDir` を引き継いだとき | 個人版が残っている間は、その adb で動く。個人版を消すと「scrcpy.exe / adb.exe が見つかりません」と出て設定画面が開く（欄を空にして保存すれば同梱のものを使う）。自動では直さない（FAQ に案内） | 実測 |
+| `%TEMP%` に書いたファイルを同梱の adb で `push`（画像の貼り付けと同じ経路。パッケージの中の PowerShell で代用） | スマホに同じ大きさで届いた。`%TEMP%` は仮想化されず、本物の場所に書かれた | 実測 |
+| `Ctrl`+`V` での画像の貼り付け（`KeyHook.PasteImageCore` から、ヘルパーが入力欄に貼るまで） | **未確認** | — |
+| アンインストール | `LocalState` はフォルダーごと消え、スタートメニューのショートカットは残った | 実測 |
+
+**ショートカットが仮想化されない理由**: アプリが起動した `powershell.exe` は、パッケージの外で動いていた（`GetPackageFamilyName` が 15700。同梱の `adb.exe` はパッケージの中）。同じ PowerShell でも、`Invoke-CommandInDesktopPackage` でパッケージの中に入れて動かすと、スタートメニューに作ったフォルダーは `LocalCache\Roaming\…` に仮想化された。だから、**ショートカットの作成・削除・フォルダー作成をアプリ本体や同梱の exe でやってはいけない**（COM を直接呼ぶ形にも変えない）。
+
 ## 残る課題
 
-- ~~設定ファイルの場所・個人版からの引き継ぎ~~ → 2026-12-08 に解決（上）
+- ~~設定ファイルの場所・個人版からの引き継ぎ~~ → 2026-12-24 に LocalState と 1 回だけの写しに決めた（上）
+- `Ctrl`+`V` での画像の貼り付けを、MSIX 版で最後まで（入力欄に貼られるまで）確かめる
+- 個人版のトレイが動いている間に Store 版を開くと、常駐は 1 つだけ（ミューテックスとウィンドウが共通）なので、個人版のトレイに頼む。開くのは個人版の画面・設定になる（コードから。未実測）
 - ~~StartupTask の起動を見分ける仕組み~~ → `uap10:Parameters="tray"` で引数を渡す（上）。サインイン時の実際の起動は未確認
-- 署名済み（Store 署名）のパッケージで、上の 2026-12-08 の結果をもう一度確かめる（署名の準備ができてから）
+- Store 署名のパッケージでの確認（2026-12-24 は自己署名で確かめた）
 - 個人版でスタートアップフォルダーに作ったショートカットは、Store 版に移っても残る（両方入れていると二重に起動しうる。トレイは 1 つしか動かないので害は小さい）
 - Store 版が PowerShell（子プロセス）で作ったスタートメニューのショートカット（`%APPDATA%\Microsoft\Windows\Start Menu\Programs\DroidWindow\*.lnk`）は、パッケージの外の本物の場所にあるので、アンインストールしても Windows は消さない（リンク先の実行エイリアスが無くなり、開けないショートカットが残る）。MSIX にはアンインストール時に処理を動かす仕組みが無いので、プライバシーポリシー（`site/*/privacy.html` の「情報の削除」）で、不要ならフォルダーを消すよう案内している。アプリ内で消す導線は未実装

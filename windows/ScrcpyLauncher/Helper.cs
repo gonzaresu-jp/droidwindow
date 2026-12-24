@@ -188,8 +188,8 @@ internal static partial class Helper
 
     /// MSIX 版ではアプリ本体の AppData への書き込みが仮想化され、エクスプローラーからアイコンが見えなくなる。
     /// パッケージ自身のデータフォルダー（LocalState）は本物の場所なのでそこへ置く
-    static string IconDir => AppPackage.FamilyName is { } fam
-        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", fam, "LocalState", "icons")
+    static string IconDir => AppPackage.LocalState is { } state
+        ? Path.Combine(state, "icons")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "scrcpy-launcher", "icons");
 
     static string? Broadcast(Config cfg, string serial, string action, params string[] extra)

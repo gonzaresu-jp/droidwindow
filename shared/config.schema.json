@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "scrcpy-launcher config (%APPDATA%\\scrcpy-launcher\\config.json)",
+  "title": "scrcpy-launcher config (%APPDATA%\\scrcpy-launcher\\config.json; Store: %LOCALAPPDATA%\\Packages\\<PackageFamilyName>\\LocalState\\config.json)",
   "type": "object",
   "properties": {
     "scrcpyDir": {
