@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="label_input_service">DroidWindow（PC からの貼り付け）</string>
     <string name="label_share">PC にコピー</string>
     <string name="label_notify_service">DroidWindow（PC への通知の転送）</string>
-    <string name="input_service_desc">PC の DroidWindow で Ctrl+V したテキストを、スマホの入力欄へ直接書き込みます（ロック中でも貼り付けられるようにするため）。画像のときは、画像をスマホのクリップボードに入れて入力欄に貼り付けます。PC で使用中の間だけ自動でオンになります。画面の内容は読み取り・送信しません。</string>
 
     <string name="keep_awake_title">PC で使用中</string>
     <string name="keep_awake_text">PC のウィンドウを閉じると自動で終わります</string>
@@ -54,8 +52,6 @@
     <string name="check_wifi_debug">ワイヤレスデバッグ</string>
     <string name="check_trusted_wifi">今の Wi-Fi が信頼する Wi-Fi</string>
     <string name="check_permission">権限 WRITE_SECURE_SETTINGS（ワイヤレスデバッグの自動切り替えに必要）</string>
-    <string name="check_a11y">貼り付け（ユーザー補助）</string>
-    <string name="check_a11y_auto">PC で使用中の間だけ自動でオン</string>
     <string name="check_notify">PC への通知の転送（任意）</string>
     <string name="steps_head">つなぎかた</string>
     <string name="steps">1. このスマホで開発者向けオプションと USB デバッグをオンにします。\n2. 初回は USB ケーブルで PC につなぎ、PC で DroidWindow を開きます。PC の「はじめに」の案内（トレイのアイコンを左クリックして開く画面の「はじめに」のタブ）に沿って進めてください。\n3. 次からは、スマホと PC が同じ Wi-Fi にいれば Wi-Fi でつながります（下で Wi-Fi を信頼してください）。\n4. PC でアプリを選ぶと、ウィンドウで開きます。\n5. 写真などを PC へ送るときは、フォトなどの「共有」→ アプリの一覧の「PC にコピー」を選びます（上の「コピー」ボタンはスマホの中だけにコピーします）。</string>

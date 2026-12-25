@@ -36,11 +36,6 @@ public final class RestoreReceiver extends BroadcastReceiver {
         // 信頼する Wi-Fi があれば、常駐の見張りを始める（省電力などで止められていたら、ここで始め直す。
         // バックグラウンドから始められないときは何もしない。この受信だけでも今までどおり合わせる）
         Restorer.syncWatch(c);
-        if (boot) {
-            // ユーザー補助はセッション中しかオンにしない設計。クラッシュ・再起動でオンのまま
-            // 残っていることがあれば、ここで掃除する（権限が無ければ A11yToggle 側で何もしない）
-            A11yToggle.setEnabled(c, false);
-        }
         if (!Restorer.apply(c, action)) return;
 
         // まだ決められない（経路が載っていない・既定のネットワークになっていない）。

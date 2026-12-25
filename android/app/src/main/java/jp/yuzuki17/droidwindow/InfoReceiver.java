@@ -13,11 +13,12 @@ import java.io.ByteArrayOutputStream;
 /**
  * PC 側ランチャーが状態やアプリのアイコンを読むための窓口（adb shell am broadcast）。
  *   ICON   extra pkg → 結果データにアイコン PNG（96px）の base64
- *   STATUS          → 結果データに "version=..;a11y=..;trusted=a|b;grant=true|false"（grant は 0.9.1 以降）
+ *   STATUS          → 結果データに "version=..;a11y=none;trusted=a|b;grant=true|false"（0.9.21 以降はユーザー補助を使わないため a11y=none）
  *   CHANNEL extra notify → 通知の転送のオン・オフを覚え、結果データに PC への通り道の合言葉 "token=<hex>"（Channel）
  *           extra ntfid（0.9.3 以降の PC）→ 通知に番号を付けて送ってよい（NotifyService）
  *           extra call（0.9.20 以降の PC）→ 電話の着信を CALL で送ってよい（鳴っている間だけ PC でも知らせる。NotifyService）
  *   OPEN_NOTICE extra id（extra display: 開く仮想ディスプレイ。0.9.17 以降の PC）→ その番号の通知を押したときの画面を scrcpy の仮想ディスプレイで開く。結果データは "ok" か "error=..."
+ *   SESSION_END     → PC のウィンドウを閉じたときに呼ぶ（0.9.21 以降）。ほかが開いていれば "busy"、画面を消すべきなら "sleep"、そのままなら "keep"
  *   BYE extra sock  → PC のトレイが終わる。その PC を忘れる（0.9.17 以降）
  *   TRUST           → 今の Wi-Fi のネットワークを信頼し、"ssid=<ネットワーク>"（読めなければ空）を返す（0.9.9 以降。0.9.15 から Wi-Fi 名ではなくネットワークの範囲とルーター）
  *   PING extra via（usb|wifi）→ 0.9.4〜0.9.5 の PC のトレイが 15 秒ごとに送るつながっている印。時刻と経路を覚える（MainActivity の表示に使う。いまの PC は送らず、ヘルパーの画面から HELLO で聞く）
@@ -38,7 +39,7 @@ public final class InfoReceiver extends BroadcastReceiver {
                 setResult(0, Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP), null);
             } else if (action.endsWith(".STATUS")) {
                 String v = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
-                setResult(0, "version=" + v + ";a11y=" + (InputService.get() != null)
+                setResult(0, "version=" + v + ";a11y=none"
                         + ";trusted=" + String.join("|", Restorer.trusted(c))
                         + ";grant=" + (c.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS)
                                 == android.content.pm.PackageManager.PERMISSION_GRANTED), null);
@@ -70,6 +71,8 @@ public final class InfoReceiver extends BroadcastReceiver {
                 setResult(0, "ssid=" + (ssid == null ? "" : ssid), null);
             } else if (action.endsWith(".OPEN_NOTICE")) {
                 setResult(0, NotifyService.open(c, intent.getIntExtra("id", 0), intent.getIntExtra("display", -1)), null);
+            } else if (action.endsWith(".SESSION_END")) {
+                setResult(0, KeepAwakeService.checkEnd(c), null);
             }
         } catch (Exception e) {
             setResult(1, "error=" + e.getClass().getSimpleName(), null);

@@ -1,0 +1,323 @@
+package jp.yuzuki17.droidwindow;
+
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.app.ActivityOptions;
+import android.app.PendingIntent;
+import android.app.UiAutomation;
+import android.content.AttributionSource;
+import android.content.ClipData;
+import android.content.ClipDescription;
+import android.net.Uri;
+import android.os.Binder;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.HandlerThread;
+import android.os.IBinder;
+import android.os.Looper;
+import android.util.Base64;
+import android.util.SparseArray;
+import android.view.Display;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+/**
+ * PC 側ランチャーから adb shell の app_process（com.android.shell / UID 2000）で呼ぶ補助ツール。
+ * アプリ自身にユーザー補助サービス（AccessibilityService）を持たせずに、以下の操作を行う:
+ *  - paste <display> <base64>       : ロック中でも動くテキスト貼り付け（UiAutomation + ACTION_SET_TEXT）
+ *  - paste-image <display> <name>   : 画像貼り付け（ImageProvider で取得 → IClipboard → UiAutomation + ACTION_PASTE）
+ *  - open-notice <id> <display>     : 通知の PendingIntent を com.android.shell（START_ACTIVITIES_FROM_BACKGROUND）から仮想ディスプレイで開く
+ *
+ * UiAutomation は FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES 付きで接続するため、
+ * 他のアプリのユーザー補助サービス（パスワード管理・ランチャー等）を切断しない。
+ * また、このアプリ自身の APK にユーザー補助サービスを宣言しないため、Google Play プロテクトの
+ * ユーザー補助系誤検知や決済アプリ（PayPay 等）の制限を受けない。
+ */
+public final class ShellTool {
+    private static final String SHELL_PKG = "com.android.shell";
+    private static final int SHELL_UID = 2000;
+
+    private ShellTool() {}
+
+    public static void main(String[] args) {
+        int code = 1;
+        try {
+            if (args.length < 1) {
+                System.out.println("error=usage");
+                System.exit(1);
+                return;
+            }
+            switch (args[0]) {
+                case "paste":
+                    code = cmdPaste(args);
+                    break;
+                case "paste-image":
+                    code = cmdPasteImage(args);
+                    break;
+                case "open-notice":
+                    code = cmdOpenNotice(args);
+                    break;
+                default:
+                    System.out.println("error=unknown");
+                    code = 1;
+                    break;
+            }
+        } catch (Throwable t) {
+            Throwable c = t.getCause() != null ? t.getCause() : t;
+            System.out.println("error=" + c.getClass().getSimpleName() + ":" + c.getMessage());
+            code = 1;
+        }
+        System.exit(code);
+    }
+
+    /** paste <display> <base64> */
+    private static int cmdPaste(String[] args) throws Exception {
+        if (args.length < 3) { System.out.println("error=usage"); return 1; }
+        int display = parseInt(args[1], -1);
+        String text;
+        try {
+            text = new String(Base64.decode(args[2], Base64.DEFAULT), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            System.out.println("error=bad_base64");
+            return 1;
+        }
+        return withUiAutomation(ua -> {
+            AccessibilityNodeInfo node = focusedInput(ua, display);
+            if (node == null) { System.out.println("no_focus"); return 1; }
+            CharSequence cur = node.isShowingHintText() || node.getText() == null ? "" : node.getText();
+            int s = node.getTextSelectionStart(), e = node.getTextSelectionEnd();
+            if (s < 0 || s > cur.length()) {
+                s = e = cur.length();
+            } else if (e < 0 || e > cur.length()) {
+                e = s;
+            } else if (s > e) {
+                int t = s; s = e; e = t;
+            }
+            String next = cur.subSequence(0, s) + text + cur.subSequence(e, cur.length());
+            Bundle a = new Bundle();
+            a.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, next);
+            boolean ok = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, a);
+            if (ok) {
+                Bundle sel = new Bundle();
+                int caret = s + text.length();
+                sel.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, caret);
+                sel.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, caret);
+                node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel);
+            }
+            System.out.println(ok ? "ok" : "failed");
+            return ok ? 0 : 1;
+        });
+    }
+
+    /** paste-image <display> <name> */
+    private static int cmdPasteImage(String[] args) throws Exception {
+        if (args.length < 3) { System.out.println("error=usage"); return 1; }
+        int display = parseInt(args[1], -1);
+        String name = args[2];
+        Bundle res = callProvider("take_image", name, null);
+        String st = res == null ? null : res.getString("status");
+        if ("locked".equals(st)) { System.out.println("locked"); return 3; }
+        if (!"ok".equals(st)) { System.out.println("failed"); return 1; }
+        String uriStr = res.getString("uri");
+        if (uriStr == null) { System.out.println("failed"); return 1; }
+
+        return withUiAutomation(ua -> {
+            AccessibilityNodeInfo node = focusedInput(ua, display);
+            if (node == null) { System.out.println("no_focus"); return 1; }
+            ClipData clip = new ClipData(
+                    new ClipDescription("image", new String[]{"image/png"}),
+                    new ClipData.Item(Uri.parse(uriStr)));
+            setPrimaryClip(clip);
+            boolean ok = node.performAction(AccessibilityNodeInfo.ACTION_PASTE);
+            System.out.println(ok ? "ok" : "failed");
+            return ok ? 0 : 1;
+        });
+    }
+
+    /** open-notice <id> <display> */
+    private static int cmdOpenNotice(String[] args) throws Exception {
+        if (args.length < 3) { System.out.println("error=usage"); return 1; }
+        int id = parseInt(args[1], 0);
+        int display = parseInt(args[2], -1);
+        Bundle req = new Bundle();
+        req.putInt("id", id);
+        req.putInt("display", display);
+        Bundle res = callProvider("take_notice", null, req);
+        String st = res == null ? "error=provider" : res.getString("status");
+        if (!"ok".equals(st)) {
+            System.out.println(st != null ? st : "error=unknown");
+            return 1;
+        }
+        //noinspection deprecation Android 13 未満でも動く汎用版
+        PendingIntent pi = res.getParcelable("pi");
+        int targetDisplay = res.getInt("display", -1);
+        boolean autoCancel = res.getBoolean("autoCancel", false);
+        String key = res.getString("key");
+        if (pi == null || targetDisplay < 0) {
+            System.out.println("error=bad_bundle");
+            return 1;
+        }
+        ActivityOptions o = ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplay);
+        if (Build.VERSION.SDK_INT >= 34) {
+            o.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+        }
+        try {
+            pi.send(null, 0, null, null, null, null, o.toBundle());
+        } catch (PendingIntent.CanceledException e) {
+            System.out.println("error=canceled");
+            return 1;
+        }
+        if (autoCancel && key != null) {
+            try { callProvider("cancel_notice", key, null); } catch (Throwable ignored) {}
+        }
+        System.out.println("ok");
+        return 0;
+    }
+
+    private interface UiAction {
+        int run(UiAutomation ua) throws Exception;
+    }
+
+    private static int withUiAutomation(UiAction action) throws Exception {
+        if (Looper.getMainLooper() == null) Looper.prepareMainLooper();
+        HandlerThread ht = new HandlerThread("dw-uiauto");
+        ht.start();
+        UiAutomation ua = null;
+        try {
+            Class<?> connCls = Class.forName("android.app.UiAutomationConnection");
+            Object conn = connCls.getDeclaredConstructor().newInstance();
+            Class<?> iConnCls = Class.forName("android.app.IUiAutomationConnection");
+            Constructor<UiAutomation> ctor = UiAutomation.class.getDeclaredConstructor(Looper.class, iConnCls);
+            ctor.setAccessible(true);
+            ua = ctor.newInstance(ht.getLooper(), conn);
+
+            Method connect = UiAutomation.class.getDeclaredMethod("connect", int.class);
+            connect.setAccessible(true);
+            connect.invoke(ua, UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
+
+            AccessibilityServiceInfo info = ua.getServiceInfo();
+            if (info != null) {
+                info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+                ua.setServiceInfo(info);
+            }
+            return action.run(ua);
+        } finally {
+            if (ua != null) {
+                try {
+                    Method disconnect = UiAutomation.class.getDeclaredMethod("disconnect");
+                    disconnect.setAccessible(true);
+                    disconnect.invoke(ua);
+                } catch (Throwable ignored) {}
+            }
+            ht.quitSafely();
+        }
+    }
+
+    /** InputService.focusedInput と同じ優先順位で入力欄を探す */
+    private static AccessibilityNodeInfo focusedInput(UiAutomation ua, int display) {
+        SparseArray<List<AccessibilityWindowInfo>> all = ua.getWindowsOnAllDisplays();
+        if (display > 0) {
+            List<AccessibilityWindowInfo> ws = all.get(display);
+            if (ws != null) for (AccessibilityWindowInfo w : ws) {
+                AccessibilityNodeInfo root = w.getRoot();
+                AccessibilityNodeInfo f = root == null ? null : root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+                if (f != null && f.isEditable()) return f;
+            }
+            return null;
+        }
+        AccessibilityNodeInfo fallback = null;
+        for (int i = 0; i < all.size(); i++) {
+            int displayId = all.keyAt(i);
+            for (AccessibilityWindowInfo w : all.valueAt(i)) {
+                AccessibilityNodeInfo root = w.getRoot();
+                AccessibilityNodeInfo f = root == null ? null : root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+                if (f == null || !f.isEditable()) continue;
+                if (displayId != Display.DEFAULT_DISPLAY) return f;
+                if (fallback == null) fallback = f;
+            }
+        }
+        return fallback;
+    }
+
+    private static IBinder getService(String name) throws Exception {
+        Class<?> sm = Class.forName("android.os.ServiceManager");
+        return (IBinder) sm.getDeclaredMethod("getService", String.class).invoke(null, name);
+    }
+
+    /** ImageProvider.call(...) を Binder 経由で呼ぶ（Android 11〜17 対応） */
+    private static Bundle callProvider(String method, String arg, Bundle extras) throws Exception {
+        Object iam = Class.forName("android.app.IActivityManager$Stub")
+                .getDeclaredMethod("asInterface", IBinder.class)
+                .invoke(null, getService("activity"));
+        IBinder token = new Binder();
+        Object holder = iam.getClass()
+                .getMethod("getContentProviderExternal", String.class, int.class, IBinder.class, String.class)
+                .invoke(iam, ImageProvider.AUTHORITY, 0, token, "*cmd*");
+        if (holder == null) return null;
+        try {
+            Object provider = holder.getClass().getField("provider").get(holder);
+            if (provider == null) return null;
+            if (Build.VERSION.SDK_INT >= 31) {
+                AttributionSource src = new AttributionSource.Builder(SHELL_UID).setPackageName(SHELL_PKG).build();
+                Method call = provider.getClass().getMethod("call",
+                        AttributionSource.class, String.class, String.class, String.class, Bundle.class);
+                return (Bundle) call.invoke(provider, src, ImageProvider.AUTHORITY, method, arg, extras);
+            }
+            // Android 11 (API 30)
+            try {
+                Method call = provider.getClass().getMethod("call",
+                        String.class, String.class, String.class, String.class, String.class, Bundle.class);
+                return (Bundle) call.invoke(provider, SHELL_PKG, null, ImageProvider.AUTHORITY, method, arg, extras);
+            } catch (NoSuchMethodException e) {
+                Method call = provider.getClass().getMethod("call",
+                        String.class, String.class, String.class, String.class, Bundle.class);
+                return (Bundle) call.invoke(provider, SHELL_PKG, ImageProvider.AUTHORITY, method, arg, extras);
+            }
+        } finally {
+            try {
+                iam.getClass().getMethod("removeContentProviderExternalAsUser", String.class, IBinder.class, int.class)
+                        .invoke(iam, ImageProvider.AUTHORITY, token, 0);
+            } catch (Throwable ignored) {
+                try {
+                    iam.getClass().getMethod("removeContentProviderExternal", String.class, IBinder.class)
+                            .invoke(iam, ImageProvider.AUTHORITY, token);
+                } catch (Throwable ignored2) {}
+            }
+        }
+    }
+
+    /** IClipboard.setPrimaryClip を呼ぶ（Android 11〜17 の引数差異を吸収） */
+    private static void setPrimaryClip(ClipData clip) throws Exception {
+        Object icb = Class.forName("android.content.IClipboard$Stub")
+                .getDeclaredMethod("asInterface", IBinder.class)
+                .invoke(null, getService("clipboard"));
+        for (Method m : icb.getClass().getMethods()) {
+            if (!"setPrimaryClip".equals(m.getName())) continue;
+            Class<?>[] p = m.getParameterTypes();
+            if (p.length == 5 && p[0] == ClipData.class) {
+                // Android 14+ (API 34+): (ClipData, callingPkg, attributionTag, userId, deviceId)
+                m.invoke(icb, clip, SHELL_PKG, null, 0, 0);
+                return;
+            }
+            if (p.length == 4 && p[0] == ClipData.class) {
+                // Android 12-13 (API 31-33): (ClipData, callingPkg, attributionTag, userId)
+                m.invoke(icb, clip, SHELL_PKG, null, 0);
+                return;
+            }
+            if (p.length == 3 && p[0] == ClipData.class) {
+                // Android 11 (API 30): (ClipData, callingPkg, userId)
+                m.invoke(icb, clip, SHELL_PKG, 0);
+                return;
+            }
+        }
+        throw new NoSuchMethodException("IClipboard.setPrimaryClip");
+    }
+
+    private static int parseInt(String s, int fallback) {
+        try { return Integer.parseInt(s); } catch (NumberFormatException e) { return fallback; }
+    }
+}

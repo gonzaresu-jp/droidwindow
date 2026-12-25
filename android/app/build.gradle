@@ -47,8 +47,8 @@ android {
         applicationId "jp.yuzuki17.droidwindow"
         minSdk 30 // ワイヤレスデバッグ（adb_wifi_enabled）は Android 11 から
         targetSdk 34
-        versionCode 29
-        versionName "0.9.20" // 上げたら windows/ScrcpyLauncher/Helper.cs の BundledVersion も同じにする
+        versionCode 30
+        versionName "0.9.21" // 上げたら windows/ScrcpyLauncher/Helper.cs の BundledVersion も同じにする
     }
     signingConfigs {
         if (keystoreFile.exists()) {
@@ -63,7 +63,7 @@ android {
     buildTypes {
         release {
             minifyEnabled true
-            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             // 鍵が設定されていれば正式な鍵、無ければ debug の鍵（手元で使う分。上の説明を参照）
             signingConfig keystoreFile.exists() ? signingConfigs.release : signingConfigs.debug
         }

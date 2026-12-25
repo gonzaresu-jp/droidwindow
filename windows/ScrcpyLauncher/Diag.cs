@@ -106,7 +106,7 @@ internal static partial class Diag
             {
                 var st = Helper.GetStatus(cfg, d.Serial);
                 sb.AppendLine(st.Installed
-                    ? $"  - helper {st.Version}{(Helper.IsOutdated(st.Version) ? " (outdated)" : "")}, accessibility {Fmt(st.Accessibility)}, write-secure-settings {Fmt(st.Granted)}, trusted Wi-Fi {(string.IsNullOrEmpty(st.Trusted) ? "none" : "set")}, wireless debugging {(st.WirelessDebug ? "on" : "off")}"
+                    ? $"  - helper {st.Version}{(Helper.IsOutdated(st.Version) ? " (outdated)" : "")}, accessibility {(st.Accessibility == null ? "not-used" : Fmt(st.Accessibility))}, write-secure-settings {Fmt(st.Granted)}, trusted Wi-Fi {(string.IsNullOrEmpty(st.Trusted) ? "none" : "set")}, wireless debugging {(st.WirelessDebug ? "on" : "off")}"
                     : $"  - helper not installed, wireless debugging {(st.WirelessDebug ? "on" : "off")}");
             }
             catch (Exception e) { sb.AppendLine("  - helper status failed: " + e.Message); }

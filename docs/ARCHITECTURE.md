@@ -14,7 +14,7 @@ PC 版（Windows のトレイ常駐アプリ）が adb でスマホとつなが�
    ▼
 トレイ（Tray.cs）── adb（USB / Wi-Fi のワイヤレス デバッグ）──▶ スマホ
    │                     ├ scrcpy（仮想ディスプレイでアプリを開く）
-   │                     └ am broadcast / content write ──▶ ヘルパー（InfoReceiver・PasteReceiver・ImageProvider）
+   │                     └ am broadcast / content write / app_process（ShellTool）──▶ ヘルパー（InfoReceiver・ImageProvider・ShellTool）
    │◀── 通り道（Channel：adb reverse の TCP）── ヘルパー（通知・PC にコピー）
    ▼
 設定ファイル config.json（個人版: %APPDATA%\scrcpy-launcher\、Store 版: パッケージの LocalState\。§5）
@@ -38,14 +38,14 @@ PC 版（Windows のトレイ常駐アプリ）が adb でスマホとつなが�
 1. ショートカットから `DroidWindow app <pkg>` が起動し、トレイが動いていればトレイに渡す（無ければ起動する）
 2. トレイが adb でスマホを探す（USB → すでにつながっている Wi-Fi → ワイヤレス デバッグを mDNS で探す → 設定の「見つからないときに試す接続先」。最後のものは、トレイの起動直後の確認では試さない）
 3. scrcpy を `--new-display` でアプリごとの仮想ディスプレイに起動し、ウィンドウの位置と大きさを戻す（WindowMemory）
-4. ヘルパーの KeepAwakeService が、使っている間だけスマホを起こしておき、ユーザー補助をオンにする（閉じたらオフ）
+4. ヘルパーの KeepAwakeService が、使っている間だけスマホを起こしておく（閉じたら SESSION_END の判定で必要なら PC が KEYCODE_SLEEP で画面を消す）。貼り付けと通知から開く処理は adb shell の app_process（ShellTool）が担当し、ヘルパーはユーザー補助サービスを持たない
 5. 接続が切れたら、つなぎ直して開き直す（設定でオフにできる）
 
 ## 4. ディレクトリ構成
 
 | パス | 内容 |
 |---|---|
-| `android/` | スマホのヘルパー（Java。画面は `MainActivity`、PC からの指示は `InfoReceiver`・`PasteReceiver`、常駐は `KeepAwakeService`（PC で使用中）と `WifiWatchService`（信頼する Wi-Fi の自動切替がオンのとき）、通知は `NotifyService`（電話の着信の見分け方は `CallGate`）、信頼する Wi-Fi は `Restorer`） |
+| `android/` | スマホのヘルパー（Java。画面は `MainActivity`、PC からの指示は `InfoReceiver`・`ImageProvider`・`ShellTool`（`app_process` で動く貼り付け・通知オープン補助）、常駐は `KeepAwakeService`（PC で使用中）と `WifiWatchService`（信頼する Wi-Fi の自動切替がオンのとき）、通知は `NotifyService`（電話の着信の見分け方は `CallGate`）、信頼する Wi-Fi は `Restorer`） |
 | `windows/installer/` | 個人版のインストーラー（Inno Setup。`scripts/build/build-installer.sh` が作る） |
 | `windows/msix/` | Microsoft Store 用の MSIX のマニフェストとアイコン（`docs/MSIX.md`） |
 | `windows/ScrcpyLauncher/` | PC 版（C# NativeAOT・Win32 直呼び）。画面は `MainWindow.cs` の 1 枚（左のタブ＋右の中身）。タブの中身は各クラスが子パネル（`Win32.Panel`・WS_EX_CONTROLPARENT）として作る: ホーム＝`MainWindow`（接続状態・アプリのボタン）＋`StatusWindow`（ヘルパーの状態）、アプリを選ぶ＝`Picker`、設定＝`SettingsWindow`、はじめに＝`WelcomeWindow`。`PairWindow` だけは別のダイアログ。2 台以上のスマホ（使うスマホの選択・切る・つなぐ・一覧から外す）は `Phones.cs`、トレイの接続の見張りは `TrayStatus.cs`。Microsoft Store 版の体験版（Store のライセンスを読み、期限が来たらアプリを開かない・通知と「PC にコピー」を受け取らない）は `License.cs`（Store を通さない版は制限なし。試すときは環境変数 `DROIDWINDOW_LICENSE_SIM` に `trial:3` か `expired`。Store 版では `expired` だけが効く）。Tab/Enter は `MainWindow.DialogWindow` を `RunLoop` に渡して処理。トレイは `Tray.cs`（左クリックでメイン画面）、電話の着信を鳴っている間だけ知らせるのは `Ringer.cs`。ダークテーマ（色・フォント・自前で描くボタン/スイッチ/タブ/カード）は `Theme.cs`: `Win32.Child` が作るときに自動で合わせ、各ウィンドウプロシージャは最初に `Theme.Handle` を呼ぶ |

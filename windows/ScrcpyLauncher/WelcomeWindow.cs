@@ -149,7 +149,8 @@ internal static unsafe class WelcomeWindow
             var st = Helper.GetStatus(cfg, serial);
             r[2] = !st.Installed ? L.T("→「ヘルパーを入れる」を押してください", "→ Press “Install helper app”", "→ 请点击“安装助手应用”")
                 : Helper.IsOutdated(st.Version) ? L.T($"→ 入っています（{st.Version}）が、新しい版（{Helper.BundledVersion}）があります。「ヘルパーを入れる」で更新できます", $"→ Installed ({st.Version}); update to {Helper.BundledVersion} with “Install helper app”", $"→ 已安装（{st.Version}），有新版本（{Helper.BundledVersion}），可点击“安装助手应用”更新")
-                // ユーザー補助は、自動でオンにする許可（Granted）があれば PC でアプリを開いている間だけオンになるので、オフでよい（ホームと同じ判定）
+                : st.Accessibility == null && st.Granted == false ? L.T($"→ 入っています（{st.Version}）が、権限がありません。「ヘルパーを入れる」を押すと付与します", $"→ Installed ({st.Version}), but permissions aren’t granted. Press “Install helper app” to grant them", $"→ 已安装（{st.Version}），但尚未授予权限。点击“安装助手应用”即可授予")
+                // 旧ヘルパー（0.9.20 以下）向け: ユーザー補助は自動でオンにする許可（Granted）があればオフでよい
                 : st.Accessibility == false && st.Granted == true ? L.T($"✓ 入っています（{st.Version}）。ユーザー補助は PC でアプリを開いている間だけ自動でオンになります", $"✓ Installed ({st.Version}). Accessibility turns on automatically only while an app is open on the PC", $"✓ 已安装（{st.Version}）。仅在电脑上打开应用期间自动开启无障碍服务")
                 : st.Accessibility == false ? L.T($"→ 入っています（{st.Version}）が、ユーザー補助を自動でオンにする許可がありません。「ヘルパーを入れる」を押すと許可します", $"→ Installed ({st.Version}), but it can’t turn on accessibility automatically. Press “Install helper app” to allow it", $"→ 已安装（{st.Version}），但没有自动开启无障碍服务的权限。点击“安装助手应用”即可授权")
                 : L.T($"✓ 入っています（{st.Version}）", $"✓ Installed ({st.Version})", $"✓ 已安装（{st.Version}）");

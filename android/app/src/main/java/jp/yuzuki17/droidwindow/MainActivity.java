@@ -492,11 +492,9 @@ public final class MainActivity extends Activity {
         // 5 秒ごとに呼ばれる。中身が変わったときだけ作り直す（作り直すと、押している途中のボタンや選んでいる文字が切れるため）
         boolean usbDebug = Settings.Global.getInt(getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1;
         boolean wifiDebug = Restorer.isWifiDebugOn(this);
-        // 権限があれば PC 使用中だけ自動でオンにする（A11yToggle）ので、オフでも問題ではない
-        boolean a11y = A11yToggle.isEnabled(this);
         boolean notify = getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(
                 new ComponentName(this, NotifyService.class));
-        String checkKey = usbDebug + "|" + wifiDebug + "|" + ssid + "|" + trusted + "|" + perm + "|" + a11y + "|" + notify;
+        String checkKey = usbDebug + "|" + wifiDebug + "|" + ssid + "|" + trusted + "|" + perm + "|" + notify;
         if (!checkKey.equals(lastCheckKey)) {
             lastCheckKey = checkKey;
             checklist.removeAllViews();
@@ -504,8 +502,6 @@ public final class MainActivity extends Activity {
             line(wifiDebug, R.string.check_wifi_debug, null);
             line(ssid != null && trusted.contains(ssid), R.string.check_trusted_wifi, ssid);
             line(perm, R.string.check_permission, null);
-            line(a11y || perm, R.string.check_a11y,
-                    a11y ? getString(R.string.on) : perm ? getString(R.string.check_a11y_auto) : getString(R.string.off));
             line(notify, R.string.check_notify, null);
         }
 

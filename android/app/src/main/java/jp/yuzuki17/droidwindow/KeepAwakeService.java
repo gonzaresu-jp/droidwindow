@@ -35,6 +35,12 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
 
     private static final String CHANNEL = "session";
     private static volatile KeepAwakeService instance;
+    /**
+     * onDisplayRemoved で KeepAwakeService が先に止まった直後に PC から SESSION_END が届いても、
+     * 画面を消すべきだったことを拾えるように覚えておく期限（elapsedRealtime、15 秒以内）。
+     * 新しいセッションが始まったら 0 に戻す
+     */
+    private static long pendingSleepUntil;
     private PowerManager.WakeLock lock;
     private DisplayManager dm;
     private int lastStartId;
@@ -84,17 +90,12 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
     public int onStartCommand(Intent intent, int flags, int startId) {
         lastStartId = startId;
         instance = this;
+        pendingSleepUntil = 0;
         // 種類 SPECIAL_USE は Android 14 から。13 以前で渡すと IllegalArgumentException で落ちるので、種類なしで始める
         if (android.os.Build.VERSION.SDK_INT >= 34)
             startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else
             startForeground(1, notification());
-        // セッションの間だけユーザー補助をオンにする（終わったら onDestroy でオフに戻す。
-        // スマホ単体ではオフでないと PayPay 等の決済アプリが利用を制限する）
-        boolean a11yOn = A11yToggle.setEnabled(this, true);
-        // 既存の InputService が居る場合、そのフェイルセーフの不在タイマーを数え直す
-        // （セッション開始直後、仮想ディスプレイがまだ無い間に自分をオフにしてしまわないように）
-        InputService.resetWatchdog();
         // extra blank（黒い覆い）は 0.9.17 以前のヘルパーのためのもの。もう覆わないので読まない
         if (intent != null && intent.getBooleanExtra("sleepOnEnd", false)) sleepOnEnd = true;
         graceUntil = android.os.SystemClock.uptimeMillis() + 15000;
@@ -105,7 +106,7 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
         }
         // 既に掴んでいても必ず掴み直す（期限と更新タイマーを、この開始時刻から数え直すため）
         grabLock();
-        Log.i(Restorer.TAG, "keep awake: start, a11y=" + a11yOn);
+        Log.i(Restorer.TAG, "keep awake: start");
         // 仮想ディスプレイがまだ作られていない場合に備え、少し待ってから確認する（再起動では張り直す）
         handler.removeCallbacks(stopCheck);
         handler.postDelayed(stopCheck, 15000);
@@ -142,11 +143,44 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
         lock = null;
     }
 
-    private boolean scrcpyDisplayExists() {
-        for (Display d : dm.getDisplays()) {
-            if ("scrcpy".equals(d.getName())) return true;
+    private static boolean scrcpyDisplayExists(DisplayManager d) {
+        if (d == null) return false;
+        for (Display disp : d.getDisplays()) {
+            if ("scrcpy".equals(disp.getName())) return true;
         }
         return false;
+    }
+
+    private boolean scrcpyDisplayExists() {
+        return scrcpyDisplayExists(dm);
+    }
+
+    /**
+     * PC のウィンドウが閉じたときに InfoReceiver（SESSION_END）から呼ばれる。
+     * ほかの仮想ディスプレイがまだ動いていれば "busy"。
+     * どれも残っていなければサービスを止め、「画面が消えていたスマホを使い始め、誰も本体を起こさなかった」なら "sleep" を返す
+     * （PC が adb shell input keyevent KEYCODE_SLEEP で画面を消す）。そうでなければ "keep"
+     */
+    static String checkEnd(Context c) {
+        if (scrcpyDisplayExists(c.getSystemService(DisplayManager.class))) {
+            pendingSleepUntil = 0;
+            return "busy";
+        }
+        KeepAwakeService k = instance;
+        if (k != null) {
+            boolean sleep = k.sleepOnEnd && !k.userWoke;
+            k.sleepOnEnd = false;
+            pendingSleepUntil = 0;
+            k.stopSelf(k.lastStartId);
+            Log.i(Restorer.TAG, "keep awake: session end, sleep=" + sleep);
+            return sleep ? "sleep" : "keep";
+        }
+        if (pendingSleepUntil > android.os.SystemClock.elapsedRealtime()) {
+            pendingSleepUntil = 0;
+            Log.i(Restorer.TAG, "keep awake: session end (deferred), sleep=true");
+            return "sleep";
+        }
+        return "keep";
     }
 
     private void stopIfUnused() {
@@ -171,24 +205,19 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
     @Override
     public void onDestroy() {
         handler.removeCallbacksAndMessages(null);
+        boolean shouldSleep = sleepOnEnd && !userWoke && !scrcpyDisplayExists();
+        sleepOnEnd = false;
+        if (shouldSleep) {
+            // 0.9.21 からはユーザー補助を持たないため、画面を消すのは PC 側（SESSION_END → KEYCODE_SLEEP）が行う。
+            // onDisplayRemoved が SESSION_END より先に届いてここで止まっても拾えるよう、15 秒だけ覚えておく
+            pendingSleepUntil = android.os.SystemClock.elapsedRealtime() + 15000;
+        }
         if (instance == this) instance = null;
         if (dm != null) {
             dm.unregisterDisplayListener(this);
             unregisterReceiver(screenOff);
         }
-        InputService a11y = InputService.get();
-        // 画面が消えていたスマホを使い始め、誰もスマホ本体を手に取らなかった（起こし直していない）なら、
-        // どの PC も使い終わったここで画面を消す（ロックする）。scrcpy は終わるときに本体の画面を点け直すので、それを消す。
-        // 本体で使い始めていたなら消さない
-        boolean lockAtEnd = sleepOnEnd && !userWoke && a11y != null;
-        if (lockAtEnd) {
-            a11y.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN);
-            Log.i(Restorer.TAG, "keep awake: lock screen at end");
-        }
-        // WakeLock は先に解放する（setEnabled が例外で落ちても掴んだまま残らないように）
         releaseLock();
-        // セッション終了。ユーザー補助はスマホ単体ではオフに戻す（決済アプリの制限を避ける）
-        A11yToggle.setEnabled(this, false);
         Log.i(Restorer.TAG, "keep awake: stop");
         super.onDestroy();
     }
