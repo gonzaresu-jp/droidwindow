@@ -212,50 +212,42 @@ internal static unsafe partial class KeyHook
 
     static void Paste(string text, uint pid)
     {
-        // スレッドプールで動くので、ここで例外を拾わないとトレイごと落ちる
-        try { PasteCore(text, pid); }
-        catch (Exception e) { Tools.Error(L.T("貼り付けできませんでした。\n", "Couldn’t paste.\n", "无法粘贴。\n") + e.Message); }
+        // スレッドプールで動くので、ここで例外を拾わないとトレイごと落ちる。
+        // エラー表示（モーダルダイアログ）は lock (_gate) の外で行い、閉じるまでほかの貼り付けや半角/全角を止めないようにする
+        string? err;
+        try { err = PasteCore(text, pid); }
+        catch (Exception e) { err = L.T("貼り付けできませんでした。\n", "Couldn’t paste.\n", "无法粘贴。\n") + e.Message; }
+        if (err != null) Tools.Error(err);
     }
 
-    static void PasteCore(string text, uint pid)
+    static string? PasteCore(string text, uint pid)
     {
         // 長さは先に見る（知らせる間、ロックを持ったままにしない）
         if (Encoding.UTF8.GetByteCount(text.Replace("\r\n", "\n")) * 4 / 3 + 4 > MaxPasteBase64)
-        {
-            Tools.Error(L.T("文が長すぎて貼り付けできません（およそ 6,000 文字まで）。分けて貼り付けてください。", "The text is too long to paste (up to about 6,000 characters). Paste it in parts.", "文本太长，无法粘贴（最多约 6,000 个字符）。请分段粘贴。"));
-            return;
-        }
+            return L.T("文が長すぎて貼り付けできません（およそ 6,000 文字まで）。分けて貼り付けてください。", "The text is too long to paste (up to about 6,000 characters). Paste it in parts.", "文本太长，无法粘贴（最多约 6,000 个字符）。请分段粘贴。");
         lock (_gate)
         {
             var cfg = Config.Load();
             var (serial, display) = Target(cfg, pid);
-            if (serial == null) return;
+            if (serial == null) return null;
             var b64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n")));
             // 0.9.21 以降はヘルパー APK 内の ShellTool（app_process / UiAutomation）で入力欄へ直接書き込む
             var (code, res) = Helper.RunShellTool(cfg, serial, "paste", display.ToString(), b64);
-            if (code == 0 && res == "ok") return;
+            if (code == 0 && res == "ok") return null;
             if (res == "no_helper")
-            {
-                Tools.Error(L.T("スマホのヘルパーが入っていないため貼り付けできません。\nPC とつないだ状態で、DroidWindow のホームの「ヘルパーを入れる」を押してください。", "Can’t paste because the helper app isn’t installed on the phone.\nWith the phone connected, press “Install helper app” on the DroidWindow Home tab.", "手机上未安装助手应用，无法粘贴。\n请在手机连接电脑时，点击 DroidWindow 主页上的“安装助手应用”。"));
-                return;
-            }
+                return L.T("スマホのヘルパーが入っていないため貼り付けできません。\nPC とつないだ状態で、DroidWindow のホームの「ヘルパーを入れる」を押してください。", "Can’t paste because the helper app isn’t installed on the phone.\nWith the phone connected, press “Install helper app” on the DroidWindow Home tab.", "手机上未安装助手应用，无法粘贴。\n请在手机连接电脑时，点击 DroidWindow 主页上的“安装助手应用”。");
             if (res is "no_focus" or "failed")
-            {
-                Tools.Error(L.T("貼り付けできませんでした。\nPC で開いているアプリの入力欄を選んでから、もう一度 Ctrl+V を押してください。", "Couldn’t paste.\nClick a text field in the app opened on the PC, then press Ctrl+V again.", "无法粘贴。\n请先选中电脑上所打开应用的输入框，再按一次 Ctrl+V。"));
-                return;
-            }
+                return L.T("貼り付けできませんでした。\nPC で開いているアプリの入力欄を選んでから、もう一度 Ctrl+V を押してください。", "Couldn’t paste.\nClick a text field in the app opened on the PC, then press Ctrl+V again.", "无法粘贴。\n请先选中电脑上所打开应用的输入框，再按一次 Ctrl+V。");
             if (res != "no_shell_tool")
-            {
-                Tools.Error(L.T("貼り付けできませんでした。\n", "Couldn’t paste.\n", "无法粘贴。\n") + res);
-                return;
-            }
+                return L.T("貼り付けできませんでした。\n", "Couldn’t paste.\n", "无法粘贴。\n") + res;
             // 旧ヘルパー（0.9.20 以下）へのフォールバック
             var (_, o) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "am", "broadcast",
                 "-a", "jp.yuzuki17.droidwindow.PASTE", "-n", "jp.yuzuki17.droidwindow/.PasteReceiver", "--es", "b64", b64, "--ei", "display", display.ToString()]);
             if (o.Contains("result=2"))
-                Tools.Error(L.T("スマホのヘルパーの「ユーザー補助」がオフのため貼り付けできません。\nPC とつないだ状態で、DroidWindow のホームの「権限を付与」を押してください。", "Can’t paste because the helper app’s accessibility service is off.\nWith the phone connected, press “Grant permissions” on the DroidWindow Home tab.", "助手应用的无障碍服务已关闭，无法粘贴。\n请在手机连接电脑时，点击 DroidWindow 主页上的“授予权限”。"));
-            else if (o.Contains("result=1"))
-                Tools.Error(L.T("貼り付けできませんでした。\nPC で開いているアプリの入力欄を選んでから、もう一度 Ctrl+V を押してください。", "Couldn’t paste.\nClick a text field in the app opened on the PC, then press Ctrl+V again.", "无法粘贴。\n请先选中电脑上所打开应用的输入框，再按一次 Ctrl+V。"));
+                return L.T("スマホのヘルパーの「ユーザー補助」がオフのため貼り付けできません。\nPC とつないだ状態で、DroidWindow のホームの「権限を付与」を押してください。", "Can’t paste because the helper app’s accessibility service is off.\nWith the phone connected, press “Grant permissions” on the DroidWindow Home tab.", "助手应用的无障碍服务已关闭，无法粘贴。\n请在手机连接电脑时，点击 DroidWindow 主页上的“授予权限”。");
+            if (o.Contains("result=1"))
+                return L.T("貼り付けできませんでした。\nPC で開いているアプリの入力欄を選んでから、もう一度 Ctrl+V を押してください。", "Couldn’t paste.\nClick a text field in the app opened on the PC, then press Ctrl+V again.", "无法粘贴。\n请先选中电脑上所打开应用的输入框，再按一次 Ctrl+V。");
+            return null;
         }
     }
 
@@ -263,23 +255,23 @@ internal static unsafe partial class KeyHook
     /// 画像は大きいことがあるので、引数ではなくファイルで送る（adb push → ヘルパーの ImageProvider に content write）
     static void PasteImage(uint pid)
     {
-        // ThreadPool で動くので、ここで例外が漏れるとトレイ常駐ごと落ちる。必ず受け止めて表示する
-        try { lock (_gate) PasteImageCore(pid); }
-        catch (Exception e) { Tools.Error(L.T("画像を貼れませんでした。\n", "Couldn’t paste the image.\n", "无法粘贴图片。\n") + e.Message); }
+        // ThreadPool で動くので、ここで例外が漏れるとトレイ常駐ごと落ちる。必ず受け止めて表示する。
+        // エラー表示（モーダルダイアログ）は lock (_gate) の外で行い、閉じるまでほかの貼り付けや半角/全角を止めないようにする
+        string? err;
+        try { lock (_gate) err = PasteImageCore(pid); }
+        catch (Exception e) { err = L.T("画像を貼れませんでした。\n", "Couldn’t paste the image.\n", "无法粘贴图片。\n") + e.Message; }
+        if (err != null) Tools.Error(err);
     }
 
-    static void PasteImageCore(uint pid)
+    static string? PasteImageCore(uint pid)
     {
         var png = ClipboardImage.Read();
         if (png == null)
-        {
             // Ctrl+V を横取りしたので、何も起きないままにはしない
-            Tools.Error(L.T("この画像は貼れません（対応していない形式か、大きすぎます）。", "This image can’t be pasted (unsupported format or too large).", "无法粘贴此图片（格式不支持或文件过大）。"));
-            return;
-        }
+            return L.T("この画像は貼れません（対応していない形式か、大きすぎます）。", "This image can’t be pasted (unsupported format or too large).", "无法粘贴此图片（格式不支持或文件过大）。");
         var cfg = Config.Load();
         var (serial, display) = Target(cfg, pid);
-        if (serial == null) return;
+        if (serial == null) return null;
         // 名前は毎回変える（複数の PC が同時に同じスマホへ貼っても、取り違えたり消し合ったりしないように）
         var tag = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
         var name = $"incoming-{tag}.png";
@@ -289,7 +281,7 @@ internal static unsafe partial class KeyHook
             File.WriteAllBytes(tmp, png);
             var remote = $"/data/local/tmp/droidwindow-paste-{tag}.png";
             var (_, push) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "push", tmp, remote], 60000);
-            if (!push.Contains("pushed")) { Tools.Error(L.T("画像をスマホに送れませんでした。\n", "Couldn’t send the image to the phone.\n", "无法将图片发送到手机。\n") + push.Trim()); return; }
+            if (!push.Contains("pushed")) return L.T("画像をスマホに送れませんでした。\n", "Couldn’t send the image to the phone.\n", "无法将图片发送到手机。\n") + push.Trim();
             // 書き込みに失敗したら貼り付けない（前に残った画像を貼らないため）。一時ファイルはどちらでも消す
             // 0.9.16 以前のヘルパーは incoming-<乱数>.png を受け付けないので、書けなければ従来の incoming.png に書き直す
             var (_, wout) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell",
@@ -299,41 +291,29 @@ internal static unsafe partial class KeyHook
             if (string.IsNullOrEmpty(writtenName))
             {
                 if (wout.Contains("Could not find provider") || wout.Contains("Unknown authority") || wout.Contains("Unknown URI"))
-                    Tools.Error(L.T("画像を貼るには、スマホのヘルパーを新しくしてください（0.7.0 以降）。\nDroidWindow のホームの「ヘルパーを入れる」で更新できます。", "To paste images, update the helper app on the phone (0.7.0 or later).\nUse “Install helper app” on the DroidWindow Home tab.", "要粘贴图片，请更新手机上的助手应用（0.7.0 或更高）。\n可在 DroidWindow 主页中点击“安装助手应用”进行更新。"));
-                else
-                    Tools.Error(L.T("画像を貼れませんでした。\n", "Couldn’t paste the image.\n", "无法粘贴图片。\n") + wout.Trim());
-                return;
+                    return L.T("画像を貼るには、スマホのヘルパーを新しくしてください（0.7.0 以降）。\nDroidWindow のホームの「ヘルパーを入れる」で更新できます。", "To paste images, update the helper app on the phone (0.7.0 or later).\nUse “Install helper app” on the DroidWindow Home tab.", "要粘贴图片，请更新手机上的助手应用（0.7.0 或更高）。\n可在 DroidWindow 主页中点击“安装助手应用”进行更新。");
+                return L.T("画像を貼れませんでした。\n", "Couldn’t paste the image.\n", "无法粘贴图片。\n") + wout.Trim();
             }
             // 0.9.21 以降は ShellTool（app_process / IClipboard + UiAutomation）で貼る
             var (scode, sres) = Helper.RunShellTool(cfg, serial, "paste-image", display.ToString(), writtenName);
-            if (scode == 0 && sres == "ok") return;
+            if (scode == 0 && sres == "ok") return null;
             if (sres == "locked")
-            {
-                Tools.Error(L.T("スマホがロック中のため、画像は貼れません（Android の制限です。文字は貼れます）。\nスマホのロックを解除してから、もう一度 Ctrl+V を押してください。", "Images can’t be pasted while the phone is locked (an Android limitation; text still works).\nUnlock the phone, then press Ctrl+V again.", "手机锁定时无法粘贴图片（Android 的限制；文字可以粘贴）。\n请解锁手机后再按一次 Ctrl+V。"));
-                return;
-            }
+                return L.T("スマホがロック中のため、画像は貼れません（Android の制限です。文字は貼れます）。\nスマホのロックを解除してから、もう一度 Ctrl+V を押してください。", "Images can’t be pasted while the phone is locked (an Android limitation; text still works).\nUnlock the phone, then press Ctrl+V again.", "手机锁定时无法粘贴图片（Android 的限制；文字可以粘贴）。\n请解锁手机后再按一次 Ctrl+V。");
             if (sres is "no_focus" or "failed")
-            {
-                Tools.Error(L.T("画像を貼れませんでした。\nPC で開いているアプリの入力欄を選んでから、もう一度 Ctrl+V を押してください。", "Couldn’t paste the image.\nClick a text field in the app opened on the PC, then press Ctrl+V again.", "无法粘贴图片。\n请先选中电脑上所打开应用的输入框，再按一次 Ctrl+V。"));
-                return;
-            }
+                return L.T("画像を貼れませんでした。\nPC で開いているアプリの入力欄を選んでから、もう一度 Ctrl+V を押してください。", "Couldn’t paste the image.\nClick a text field in the app opened on the PC, then press Ctrl+V again.", "无法粘贴图片。\n请先选中电脑上所打开应用的输入框，再按一次 Ctrl+V。");
             if (sres != "no_shell_tool")
-            {
-                Tools.Error(L.T("画像を貼れませんでした。\n", "Couldn’t paste the image.\n", "无法粘贴图片。\n") + sres);
-                return;
-            }
+                return L.T("画像を貼れませんでした。\n", "Couldn’t paste the image.\n", "无法粘贴图片。\n") + sres;
             // 旧ヘルパー（0.9.20 以下）へのフォールバック
             var (_, o) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell",
                 $"am broadcast -a jp.yuzuki17.droidwindow.PASTE_IMAGE -n jp.yuzuki17.droidwindow/.PasteReceiver --es name {writtenName} --ei display {display}"]);
-            if (o.Contains("result=0")) return;
+            if (o.Contains("result=0")) return null;
             if (o.Contains("result=2"))
-                Tools.Error(L.T("スマホのヘルパーの「ユーザー補助」がオフのため貼り付けできません。\nPC とつないだ状態で、DroidWindow のホームの「権限を付与」を押してください。", "Can’t paste because the helper app’s accessibility service is off.\nWith the phone connected, press “Grant permissions” on the DroidWindow Home tab.", "助手应用的无障碍服务已关闭，无法粘贴。\n请在手机连接电脑时，点击 DroidWindow 主页上的“授予权限”。"));
-            else if (o.Contains("result=3"))
-                Tools.Error(L.T("スマホがロック中のため、画像は貼れません（Android の制限です。文字は貼れます）。\nスマホのロックを解除してから、もう一度 Ctrl+V を押してください。", "Images can’t be pasted while the phone is locked (an Android limitation; text still works).\nUnlock the phone, then press Ctrl+V again.", "手机锁定时无法粘贴图片（Android 的限制；文字可以粘贴）。\n请解锁手机后再按一次 Ctrl+V。"));
-            else if (o.Contains("result=1"))
-                Tools.Error(L.T("画像を貼れませんでした。\nPC で開いているアプリの入力欄を選んでから、もう一度 Ctrl+V を押してください。", "Couldn’t paste the image.\nClick a text field in the app opened on the PC, then press Ctrl+V again.", "无法粘贴图片。\n请先选中电脑上所打开应用的输入框，再按一次 Ctrl+V。"));
-            else
-                Tools.Error(L.T("画像を貼れませんでした。\n", "Couldn’t paste the image.\n", "无法粘贴图片。\n") + o.Trim());
+                return L.T("スマホのヘルパーの「ユーザー補助」がオフのため貼り付けできません。\nPC とつないだ状態で、DroidWindow のホームの「権限を付与」を押してください。", "Can’t paste because the helper app’s accessibility service is off.\nWith the phone connected, press “Grant permissions” on the DroidWindow Home tab.", "助手应用的无障碍服务已关闭，无法粘贴。\n请在手机连接电脑时，点击 DroidWindow 主页上的“授予权限”。");
+            if (o.Contains("result=3"))
+                return L.T("スマホがロック中のため、画像は貼れません（Android の制限です。文字は貼れます）。\nスマホのロックを解除してから、もう一度 Ctrl+V を押してください。", "Images can’t be pasted while the phone is locked (an Android limitation; text still works).\nUnlock the phone, then press Ctrl+V again.", "手机锁定时无法粘贴图片（Android 的限制；文字可以粘贴）。\n请解锁手机后再按一次 Ctrl+V。");
+            if (o.Contains("result=1"))
+                return L.T("画像を貼れませんでした。\nPC で開いているアプリの入力欄を選んでから、もう一度 Ctrl+V を押してください。", "Couldn’t paste the image.\nClick a text field in the app opened on the PC, then press Ctrl+V again.", "无法粘贴图片。\n请先选中电脑上所打开应用的输入框，再按一次 Ctrl+V。");
+            return L.T("画像を貼れませんでした。\n", "Couldn’t paste the image.\n", "无法粘贴图片。\n") + o.Trim();
         }
         finally { try { File.Delete(tmp); } catch (IOException) { } }
     }

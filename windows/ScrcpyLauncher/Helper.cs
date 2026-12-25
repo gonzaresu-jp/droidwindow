@@ -240,6 +240,15 @@ internal static partial class Helper
         return data != null && data.StartsWith("ssid=") ? data[5..] : null;
     }
 
+    static string? QueryVersion(Config cfg, string serial)
+    {
+        var data = Broadcast(cfg, serial, "STATUS");
+        if (data == null) return null;
+        return data.Split(';')
+            .Select(p => p.Split('=', 2))
+            .FirstOrDefault(p => p.Length == 2 && p[0] == "version")?[1];
+    }
+
     /// 0.9.21 以降のヘルパー APK 内の ShellTool を app_process（com.android.shell）で実行する。
     /// 返り値: (終了コード, 最後の結果行)。旧ヘルパー（0.9.20 以下で ShellTool が無い）は (1, "no_shell_tool")、未導入は (1, "no_helper")
     public static (int Code, string Output) RunShellTool(Config cfg, string serial, params string[] toolArgs)
@@ -247,20 +256,20 @@ internal static partial class Helper
         var quoted = string.Join(' ', toolArgs.Select(ShQuote));
         var cmd = $"p=$(pm path {Package} | head -n1); p=${{p#package:}}; [ -n \"$p\" ] || {{ echo no_helper; exit 1; }}; CLASSPATH=\"$p\" app_process / {Package}.ShellTool {quoted}";
         var (code, raw) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", cmd], 20000);
-        return ParseShellToolOutput(code, raw);
+        return ParseShellToolOutput(code, raw, () => QueryVersion(cfg, serial));
     }
 
-    internal static (int Code, string Output) ParseShellToolOutput(int code, string raw)
+    internal static (int Code, string Output) ParseShellToolOutput(int code, string raw, Func<string?>? probeVersion = null)
     {
         if (code == -1 && raw == "timeout") return (1, "error=timeout");
         var line = raw.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? "";
         if (line == "no_helper") return (1, "no_helper");
         if (line is "ok" or "no_focus" or "locked" or "failed" || line.StartsWith("error=", StringComparison.Ordinal))
             return (code, line);
-        // 旧ヘルパー（0.9.20 以下）で ShellTool クラスが存在しないときだけ no_shell_tool として旧方式へフォールバックする
-        if (raw.Contains("ClassNotFoundException", StringComparison.Ordinal)
-            || raw.Contains("NoClassDefFoundError", StringComparison.Ordinal)
-            || raw.Contains("Missing class when invoking static main", StringComparison.Ordinal))
+        // 結果が読み取れなかった場合（旧ヘルパー 0.9.20 以下で ShellTool が無いと、例外は logcat のみに出て
+        // adb には exit 134 / "Aborted" しか返らない）、STATUS でヘルパーの版を確かめ、
+        // 旧ヘルパー（UsesLegacyA11y）のときだけ no_shell_tool として旧方式へフォールバックする
+        if (probeVersion != null && UsesLegacyA11y(probeVersion()))
             return (1, "no_shell_tool");
         return (1, line.Length > 0 ? "error=" + line : "error=no_response");
     }
@@ -271,6 +280,9 @@ internal static partial class Helper
         if (code == 0 && o == "ok") return (true, null);
         // 通知が既に消えた・キャンセル済み・仮想ディスプレイ無しは想定内の状態なのでエラー通知を出さない
         if (o is "error=gone" or "error=nodisplay" or "error=canceled") return (false, null);
+        // ActivityManager が起動を明示的に拒否した（結果コード 100 以上: BAL_BLOCK 等）。
+        // 権限の少ない OPEN_NOTICE（PendingIntent.send）へ回すと結果コード 100 以上を無視して ok を返し通知も消してしまうためフォールバックしない
+        if (o.StartsWith("error=start_failed:", StringComparison.Ordinal)) return (false, o);
         var fb = legacyFallback();
         if (fb == "ok") return (true, null);
         if (o == "no_shell_tool")
@@ -287,11 +299,41 @@ internal static partial class Helper
             RunShellTool(cfg, serial, "open-notice", id.ToString(), display.ToString()),
             () => Broadcast(cfg, serial, "OPEN_NOTICE", "--ei", "id", id.ToString(), "--ei", "display", display.ToString()));
 
+    internal const int DefaultSessionEndWaitMs = 15500;
+    internal const int MaxSessionEndWaitMs = 15000;
+    internal const int SessionEndWaitMarginMs = 500;
+
+    /// SESSION_END の応答が開始直後の猶予（"wait" または "wait:<残りms>"）なら待つ時間（ミリ秒）を返す。それ以外は null
+    internal static int? ParseSessionEndWaitMs(string? response)
+    {
+        if (response == "wait") return DefaultSessionEndWaitMs;
+        if (response != null && response.StartsWith("wait:", StringComparison.Ordinal)
+            && int.TryParse(response["wait:".Length..], System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var rem))
+            return Math.Min(rem, MaxSessionEndWaitMs) + SessionEndWaitMarginMs;
+        return null;
+    }
+
+    /// SESSION_END の判定を実行し、画面を消すべきなら true を返す。
+    /// サービス開始直後の猶予中（"wait" / "wait:<残りms>"）なら、猶予が明けたあとにもう一度だけ問い合わせ直す
+    internal static bool ResolveSessionEnd(Func<string?> sendSessionEnd, Action<int> sleep)
+    {
+        var res = sendSessionEnd();
+        if (res == "sleep") return true;
+        if (ParseSessionEndWaitMs(res) is { } waitMs)
+        {
+            sleep(waitMs);
+            return sendSessionEnd() == "sleep";
+        }
+        return false;
+    }
+
     /// PC のアプリウィンドウが閉じたときに呼ぶ（0.9.21 以降）。
-    /// ほかの仮想ディスプレイが無く、画面が消えていたスマホを使い始めて誰も本体を起こさなかったときだけ KEYCODE_SLEEP で画面を消す
+    /// ほかの仮想ディスプレイが無く、画面が消えていたスマホを使い始めて誰も本体を起こさなかったときだけ KEYCODE_SLEEP で画面を消す。
+    /// サービス開始直後の猶予中（"wait"）は猶予後に 1 回だけ問い合わせ直す
     public static void SessionEnd(Config cfg, string serial)
     {
-        if (Broadcast(cfg, serial, "SESSION_END") == "sleep")
+        if (ResolveSessionEnd(() => Broadcast(cfg, serial, "SESSION_END"), Thread.Sleep))
             Shell(cfg, serial, "input", "keyevent", "223");
     }
 

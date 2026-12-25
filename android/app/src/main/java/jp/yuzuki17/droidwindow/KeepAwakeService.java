@@ -160,8 +160,9 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
                                    boolean sleepOnEnd, boolean userWoke, boolean deferredSleep) {
         if (displayExists) return "busy";
         if (serviceRunning) {
-            // onDisplayRemoved と同じ開始直後の猶予（graceUntil）: 別の PC が仮想ディスプレイを作っている途中の可能性があるため止めない
-            if (inGrace) return "busy";
+            // onDisplayRemoved と同じ開始直後の猶予（graceUntil）: 別の PC が仮想ディスプレイを作っている途中の可能性があるため止めない。
+            // "busy" と区別して "wait" を返し、PC が猶予後にもう一度だけ問い合わせ直せるようにする
+            if (inGrace) return "wait";
             return (sleepOnEnd && !userWoke) ? "sleep" : "keep";
         }
         return deferredSleep ? "sleep" : "keep";
@@ -169,23 +170,28 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
 
     /**
      * PC のウィンドウが閉じたときに InfoReceiver（SESSION_END）から呼ばれる。
-     * ほかの仮想ディスプレイがまだ動いている、またはサービス開始直後の猶予（graceUntil）内であれば "busy"。
+     * ほかの仮想ディスプレイがまだ動いていれば "busy"、サービス開始直後の猶予（graceUntil）内なら "wait:<残りms>" を返す
+     * （PC は猶予後にもう一度だけ問い合わせ直す）。
      * どれも残っていなければサービスを止め、「画面が消えていたスマホを使い始め、誰も本体を起こさなかった」なら "sleep" を返す
      * （PC が adb shell input keyevent KEYCODE_SLEEP で画面を消す）。そうでなければ "keep"
      */
     static String checkEnd(Context c) {
         boolean displayExists = scrcpyDisplayExists(c.getSystemService(DisplayManager.class));
         KeepAwakeService k = instance;
-        boolean inGrace = k != null && android.os.SystemClock.uptimeMillis() < k.graceUntil;
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean inGrace = k != null && now < k.graceUntil;
         boolean deferredSleep = pendingSleepUntil > android.os.SystemClock.elapsedRealtime();
         String decision = decideSessionEnd(displayExists, k != null, inGrace,
                 k != null && k.sleepOnEnd, k != null && k.userWoke, deferredSleep);
         if ("busy".equals(decision)) {
             pendingSleepUntil = 0;
-            if (!displayExists && inGrace) {
-                Log.i(Restorer.TAG, "keep awake: session end ignored during grace period");
-            }
             return "busy";
+        }
+        if ("wait".equals(decision)) {
+            pendingSleepUntil = 0;
+            long rem = k != null ? Math.max(0L, k.graceUntil - now) : 0L;
+            Log.i(Restorer.TAG, "keep awake: session end deferred during grace period (" + rem + "ms left)");
+            return "wait:" + rem;
         }
         if (k != null) {
             boolean sleep = "sleep".equals(decision);

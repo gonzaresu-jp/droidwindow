@@ -11,9 +11,9 @@ public class KeepAwakeSessionEndTest {
         assertEquals("busy", KeepAwakeService.decideSessionEnd(true, false, false, false, false, true));
     }
 
-    @Test public void returnsBusyDuringStartGracePeriod() {
-        assertEquals("busy", KeepAwakeService.decideSessionEnd(false, true, true, true, false, false));
-        assertEquals("busy", KeepAwakeService.decideSessionEnd(false, true, true, false, false, false));
+    @Test public void returnsWaitDuringStartGracePeriod() {
+        assertEquals("wait", KeepAwakeService.decideSessionEnd(false, true, true, true, false, false));
+        assertEquals("wait", KeepAwakeService.decideSessionEnd(false, true, true, false, false, false));
     }
 
     @Test public void returnsSleepOrKeepAfterGracePeriod() {

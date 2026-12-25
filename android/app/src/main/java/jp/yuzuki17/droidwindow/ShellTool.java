@@ -47,6 +47,11 @@ public final class ShellTool {
     /** UiAutomation 接続直後はウィンドウ一覧が空のことがあるため、入力欄が見つかるまで短い間隔で再試行する */
     private static final long FOCUS_RETRY_TIMEOUT_MS = 1500;
     private static final long FOCUS_RETRY_INTERVAL_MS = 50;
+    /** ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED (API 34) / MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS (API 36) */
+    static final int MODE_BACKGROUND_ACTIVITY_START_ALLOWED = 1;
+    static final int MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS = 3;
+    /** ActivityManager.START_SWITCHES_CANCELED (100) / START_ABORTED (102, BAL_BLOCK 等) 以上は起動失敗 */
+    static final int START_FAILURE_THRESHOLD = 100;
 
     private ShellTool() {}
 
@@ -168,14 +173,16 @@ public final class ShellTool {
             System.out.println("error=bad_bundle");
             return 1;
         }
-        ActivityOptions o = ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplay);
-        if (Build.VERSION.SDK_INT >= 34) {
-            o.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
-        }
+        ActivityOptions o = buildNoticeActivityOptions(targetDisplay);
+        int res;
         try {
-            sendPendingIntent(pi, o.toBundle());
+            res = sendPendingIntent(pi, o.toBundle());
         } catch (PendingIntent.CanceledException e) {
             System.out.println("error=canceled");
+            return 1;
+        }
+        if (!isSendIntentSuccess(res)) {
+            System.out.println("error=start_failed:" + res);
             return 1;
         }
         if (autoCancel && key != null) {
@@ -185,14 +192,79 @@ public final class ShellTool {
         return 0;
     }
 
+    /** SDK 版に応じた PendingIntent の BAL（背景起動）モード。Android 13 以下は指定不要（-1） */
+    static int balStartModeForSdk(int sdkInt) {
+        if (sdkInt >= 36) return MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS;
+        if (sdkInt >= 34) return MODE_BACKGROUND_ACTIVITY_START_ALLOWED;
+        return -1;
+    }
+
+    /** Android 14・15（API 34・35）は com.android.shell の権限で背景起動を許可する @hide 指定が必要 */
+    static boolean needsBalAllowedByPermission(int sdkInt) {
+        return sdkInt >= 34 && sdkInt < 36;
+    }
+
     /**
-     * PendingIntent を IActivityManager.sendIntentSender で直接送信する。
+     * IActivityManager.sendIntentSender の結果コードが成功か。
+     * 負数は CanceledException 等、100 以上は START_SWITCHES_CANCELED(100) / START_ABORTED(102, BAL_BLOCK) などの起動失敗。
+     */
+    static boolean isSendIntentSuccess(int resultCode) {
+        return resultCode >= 0 && resultCode < START_FAILURE_THRESHOLD;
+    }
+
+    @android.annotation.SuppressLint("WrongConstant")
+    private static ActivityOptions buildNoticeActivityOptions(int targetDisplay) {
+        ActivityOptions o = ActivityOptions.makeBasic().setLaunchDisplayId(targetDisplay);
+        if (Build.VERSION.SDK_INT >= 34) {
+            int mode = balStartModeForSdk(Build.VERSION.SDK_INT);
+            if (mode >= 0) {
+                o.setPendingIntentBackgroundActivityStartMode(mode);
+            }
+            if (needsBalAllowedByPermission(Build.VERSION.SDK_INT)) {
+                enableBalAllowedByPermission(o);
+            }
+        }
+        return o;
+    }
+
+    /**
+     * Android 14・15 では ActivityOptions/ComponentOptions の @hide API である
+     * setPendingIntentBackgroundActivityLaunchAllowedByPermission(true) を呼ばないと、
+     * 通知元アプリが隠れているときに com.android.shell でも BAL_BLOCK (102) になる。
+     */
+    private static void enableBalAllowedByPermission(ActivityOptions o) {
+        try {
+            Method m = findMethod(o.getClass(), "setPendingIntentBackgroundActivityLaunchAllowedByPermission", boolean.class);
+            if (m != null) {
+                m.setAccessible(true);
+                m.invoke(o, true);
+            }
+        } catch (Throwable ignored) {
+            // メソッドが無い端末でも続行し、sendIntentSender の結果コードで成否を判定する
+        }
+    }
+
+    private static Method findMethod(Class<?> cls, String name, Class<?>... params) {
+        try {
+            return cls.getMethod(name, params);
+        } catch (NoSuchMethodException e) {
+            for (Class<?> c = cls; c != null; c = c.getSuperclass()) {
+                try {
+                    return c.getDeclaredMethod(name, params);
+                } catch (NoSuchMethodException ignored) { }
+            }
+            return null;
+        }
+    }
+
+    /**
+     * PendingIntent を IActivityManager.sendIntentSender で直接送信し、結果コードを返す。
      * Android 14 以降の PendingIntent.send() は ActivityThread.currentActivityThread().getApplicationThread() を
      * null チェックなしで呼ぶため、app_process（ActivityThread なし）では必ず NullPointerException になる。
      * IActivityManager.sendIntentSender を直接呼ぶことで、Android 11〜13（8 引数）と 14 以降（9 引数、先頭に
-     * IApplicationThread）の両方で ActivityThread なしのまま送信できる。
+     * IApplicationThread）の両方で ActivityThread なしのまま送信でき、BAL_BLOCK（102）等の結果コードも取得できる。
      */
-    private static void sendPendingIntent(PendingIntent pi, Bundle options) throws Exception {
+    private static int sendPendingIntent(PendingIntent pi, Bundle options) throws Exception {
         Object target = invokeHiddenNoArg(pi, "getTarget");
         Object allowlistToken = null;
         try {
@@ -214,7 +286,7 @@ public final class ShellTool {
                 //   String requiredPermission, Bundle options)
                 int res = (Integer) m.invoke(iam, null, target, allowlistToken, 0, null, null, null, null, options);
                 if (res < 0) throw new PendingIntent.CanceledException();
-                return;
+                return res;
             }
             if (p.length == 8
                     && "android.content.IIntentSender".equals(p[0].getName())) {
@@ -223,11 +295,12 @@ public final class ShellTool {
                 //   String requiredPermission, Bundle options)
                 int res = (Integer) m.invoke(iam, target, allowlistToken, 0, null, null, null, null, options);
                 if (res < 0) throw new PendingIntent.CanceledException();
-                return;
+                return res;
             }
         }
         // 未知のシグネチャだった場合（Android 13 以前など）は従来の PendingIntent.send へフォールバック
         pi.send(null, 0, null, null, null, null, options);
+        return 0;
     }
 
     private static Object invokeHiddenNoArg(Object obj, String methodName) throws Exception {

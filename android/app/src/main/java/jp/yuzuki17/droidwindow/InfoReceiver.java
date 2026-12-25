@@ -18,7 +18,7 @@ import java.io.ByteArrayOutputStream;
  *           extra ntfid（0.9.3 以降の PC）→ 通知に番号を付けて送ってよい（NotifyService）
  *           extra call（0.9.20 以降の PC）→ 電話の着信を CALL で送ってよい（鳴っている間だけ PC でも知らせる。NotifyService）
  *   OPEN_NOTICE extra id（extra display: 開く仮想ディスプレイ。0.9.17 以降の PC）→ その番号の通知を押したときの画面を scrcpy の仮想ディスプレイで開く。結果データは "ok" か "error=..."
- *   SESSION_END     → PC のウィンドウを閉じたときに呼ぶ（0.9.21 以降）。ほかが開いていれば "busy"、画面を消すべきなら "sleep"、そのままなら "keep"
+ *   SESSION_END     → PC のウィンドウを閉じたときに呼ぶ（0.9.21 以降）。ほかが開いていれば "busy"、開始直後の猶予中なら "wait:<残りms>"、画面を消すべきなら "sleep"、そのままなら "keep"
  *   BYE extra sock  → PC のトレイが終わる。その PC を忘れる（0.9.17 以降）
  *   TRUST           → 今の Wi-Fi のネットワークを信頼し、"ssid=<ネットワーク>"（読めなければ空）を返す（0.9.9 以降。0.9.15 から Wi-Fi 名ではなくネットワークの範囲とルーター）
  *   PING extra via（usb|wifi）→ 0.9.4〜0.9.5 の PC のトレイが 15 秒ごとに送るつながっている印。時刻と経路を覚える（MainActivity の表示に使う。いまの PC は送らず、ヘルパーの画面から HELLO で聞く）
