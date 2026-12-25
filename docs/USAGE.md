@@ -46,7 +46,7 @@ Gradle は JDK 21 で動かす（`android/gradle/gradle-daemon-jvm.properties`�
    - USB 越しに今の Wi-Fi をヘルパーの「信頼する Wi-Fi」に入れ（ヘルパー 0.9.9 以降）、ワイヤレス デバッグをオンにして、スマホの IP（wlan0）と、mDNS の接続の広告（`adb-<USB のシリアル>-…`）のポートで `adb connect` する（広告が見つからなければ `getprop service.adb.tls.port`）。USB で「常に許可」した鍵をスマホが Wi-Fi でも受け入れれば、ペアリングは要らない（未実測）。信頼する Wi-Fi に入れるのは、つながったときだけ。つながらずワイヤレス デバッグが元はオフだったときは、オフに戻す
    - つながらなければ、画面の QR コードをスマホの「ワイヤレス デバッグ」→「QR コードによるデバイスのペア設定」で読み取る（カメラアプリでは読めない。中身は `WIFI:T:ADB;…` で、カメラアプリには Wi-Fi の QR コードに見える）。「スマホで設定を開く」を押すと、adb でつながっているスマホの開発者向けオプションを、ワイヤレス デバッグの項目を目立たせて開く（`am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS --es :settings:fragment_args_key toggle_adb_wireless`。ワイヤレス デバッグの画面そのものは公開されておらず、外から開けない）。つながっていないときは、ヘルパーの「ワイヤレス デバッグを開く（QR コード用）」で同じ画面を開ける。PC は mDNS で `_adb-tls-pairing` の広告（QR に入れた名前）を待ち、`adb pair` してつなぐ
    - カメラが使えなければ、「ペア設定コードによるデバイスのペア設定」に出る 6 桁のコードを入れる（今までどおり）
-6. ヘルパーを入れる: `adb install app-release.apk` → `DroidWindow grant`（権限付与と、貼り付け用のユーザー補助をオン。既存のユーザー補助は残る）
+6. ヘルパーを入れる: `adb install app-release.apk` → `DroidWindow grant`（権限を付与する。ヘルパー 0.9.21 以降はユーザー補助を使わない。0.9.20 以前のヘルパーなら、貼り付け用のユーザー補助もオンにする。既存のユーザー補助は残る）
 7. （家の外から Tailscale 経由で使うなら）USB 接続中に `DroidWindow tcpip`、「設定」タブの「見つからないときに試す接続先」に `<tailnet IP>:5555`（config の `fallbackHosts`）
 
 ### ヘルパーの導入と状態確認
