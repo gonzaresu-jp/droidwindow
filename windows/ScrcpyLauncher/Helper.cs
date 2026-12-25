@@ -280,8 +280,9 @@ internal static partial class Helper
         if (code == 0 && o == "ok") return (true, null);
         // 通知が既に消えた・キャンセル済み・仮想ディスプレイ無しは想定内の状態なのでエラー通知を出さない
         if (o is "error=gone" or "error=nodisplay" or "error=canceled") return (false, null);
-        // ActivityManager が起動を明示的に拒否した（結果コード 100 以上: BAL_BLOCK 等）。
+        // ActivityManager が 100 以上の非成功結果コード（START_SWITCHES_CANCELED / START_ABORTED 等）を返した。
         // 権限の少ない OPEN_NOTICE（PendingIntent.send）へ回すと結果コード 100 以上を無視して ok を返し通知も消してしまうためフォールバックしない
+        // （なお Android 11〜16 では BAL ブロック時の 102 が 0 に置き換えられるため、ここに来るのは 100 以上がそのまま返る場合）
         if (o.StartsWith("error=start_failed:", StringComparison.Ordinal)) return (false, o);
         var fb = legacyFallback();
         if (fb == "ok") return (true, null);

@@ -34,7 +34,8 @@ public class ShellToolOpenNoticeTest {
         assertTrue(ShellTool.isSendIntentSuccess(3));
         assertTrue(ShellTool.isSendIntentSuccess(99));
 
-        // 負数・START_SWITCHES_CANCELED(100)・START_VOICE_NOT_ACTIVE_SESSION(101)・START_ABORTED(102, BAL_BLOCK)
+        // 負数・START_SWITCHES_CANCELED(100)・START_VOICE_NOT_ACTIVE_SESSION(101)・START_ABORTED(102)
+        // ※ Android 11〜16 では BAL ブロック時の 102 が 0 に置き換えられて返るが、100 以上が返ってきた場合は失敗扱いとする
         assertFalse(ShellTool.isSendIntentSuccess(-1));
         assertFalse(ShellTool.isSendIntentSuccess(-96));
         assertFalse(ShellTool.isSendIntentSuccess(100));

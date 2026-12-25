@@ -310,7 +310,8 @@ static unsafe class Tests
             Check(r == (false, null) && !called, benign + " は想定内失敗");
         }
 
-        // BAL_BLOCK（結果コード 100 以上）など ActivityManager による明示的な起動失敗は OPEN_NOTICE へ回さない
+        // 結果コード 100 以上（START_SWITCHES_CANCELED / START_ABORTED 等）が返った起動失敗は OPEN_NOTICE へ回さない
+        // （Android 11〜16 では BAL ブロック時の 102 が 0 に置き換えられるが、100 以上が返る場合はフォールバックしない）
         called = false;
         Check(Helper.ResolveOpenNotice((1, "error=start_failed:102"), () => { called = true; return "ok"; }) == (false, "error=start_failed:102") && !called,
             "start_failed はフォールバックせず失敗を返す");

@@ -50,7 +50,11 @@ public final class ShellTool {
     /** ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED (API 34) / MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS (API 36) */
     static final int MODE_BACKGROUND_ACTIVITY_START_ALLOWED = 1;
     static final int MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS = 3;
-    /** ActivityManager.START_SWITCHES_CANCELED (100) / START_ABORTED (102, BAL_BLOCK 等) 以上は起動失敗 */
+    /**
+     * ActivityManager.START_SWITCHES_CANCELED (100) / START_ABORTED (102) 以上の非成功結果コードのしきい値。
+     * なお Android 11〜16 では BAL ブロック時の START_ABORTED (102) が ActivityStarter.getExternalResult で
+     * START_SUCCESS (0) に置き換えられて返る（Android 17 は設定により 102 をそのまま返す）。
+     */
     static final int START_FAILURE_THRESHOLD = 100;
 
     private ShellTool() {}
@@ -174,15 +178,15 @@ public final class ShellTool {
             return 1;
         }
         ActivityOptions o = buildNoticeActivityOptions(targetDisplay);
-        int res;
+        int sendRes;
         try {
-            res = sendPendingIntent(pi, o.toBundle());
+            sendRes = sendPendingIntent(pi, o.toBundle());
         } catch (PendingIntent.CanceledException e) {
             System.out.println("error=canceled");
             return 1;
         }
-        if (!isSendIntentSuccess(res)) {
-            System.out.println("error=start_failed:" + res);
+        if (!isSendIntentSuccess(sendRes)) {
+            System.out.println("error=start_failed:" + sendRes);
             return 1;
         }
         if (autoCancel && key != null) {
@@ -206,7 +210,9 @@ public final class ShellTool {
 
     /**
      * IActivityManager.sendIntentSender の結果コードが成功か。
-     * 負数は CanceledException 等、100 以上は START_SWITCHES_CANCELED(100) / START_ABORTED(102, BAL_BLOCK) などの起動失敗。
+     * 負数は CanceledException 等、100 以上は START_SWITCHES_CANCELED (100) や START_ABORTED (102) などの起動失敗。
+     * ただし Android 11〜16 では BAL ブロック時の 102 が 0（START_SUCCESS）に置き換えられて返るため、
+     * この判定だけでは BAL ブロックを検出できない場合がある（Android 17 は設定により 102 を返す）。
      */
     static boolean isSendIntentSuccess(int resultCode) {
         return resultCode >= 0 && resultCode < START_FAILURE_THRESHOLD;
@@ -230,7 +236,7 @@ public final class ShellTool {
     /**
      * Android 14・15 では ActivityOptions/ComponentOptions の @hide API である
      * setPendingIntentBackgroundActivityLaunchAllowedByPermission(true) を呼ばないと、
-     * 通知元アプリが隠れているときに com.android.shell でも BAL_BLOCK (102) になる。
+     * 通知元アプリが隠れているときに com.android.shell でも BAL でブロックされる。
      */
     private static void enableBalAllowedByPermission(ActivityOptions o) {
         try {
@@ -240,7 +246,7 @@ public final class ShellTool {
                 m.invoke(o, true);
             }
         } catch (Throwable ignored) {
-            // メソッドが無い端末でも続行し、sendIntentSender の結果コードで成否を判定する
+            // メソッドが無い端末でも続行する（結果コード 100 以上が返れば失敗扱い）
         }
     }
 
@@ -262,7 +268,8 @@ public final class ShellTool {
      * Android 14 以降の PendingIntent.send() は ActivityThread.currentActivityThread().getApplicationThread() を
      * null チェックなしで呼ぶため、app_process（ActivityThread なし）では必ず NullPointerException になる。
      * IActivityManager.sendIntentSender を直接呼ぶことで、Android 11〜13（8 引数）と 14 以降（9 引数、先頭に
-     * IApplicationThread）の両方で ActivityThread なしのまま送信でき、BAL_BLOCK（102）等の結果コードも取得できる。
+     * IApplicationThread）の両方で ActivityThread なしのまま送信でき、100 以上の結果コードが返った場合も取得できる
+     * （なお Android 11〜16 では BAL ブロック時の 102 はシステム側で 0 に置き換えられて返る）。
      */
     private static int sendPendingIntent(PendingIntent pi, Bundle options) throws Exception {
         Object target = invokeHiddenNoArg(pi, "getTarget");
