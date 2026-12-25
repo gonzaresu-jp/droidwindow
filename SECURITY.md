@@ -1,10 +1,10 @@
 # Security Policy
 
-DroidWindow asks for sensitive permissions on the phone (wireless debugging,
-an accessibility service for paste and locking the screen, notification
-access). If you find a security issue — for example a way for another app or
-a network peer to misuse the helper or the PC app — please report it
-privately instead of opening a public issue:
+DroidWindow asks for sensitive access on the phone (USB / wireless debugging,
+the WRITE_SECURE_SETTINGS permission, notification access). If you find a
+security issue — for example a way for another app or a network peer to misuse
+the helper or the PC app — please report it privately instead of opening a
+public issue:
 
 - Use GitHub's private vulnerability reporting:
   <https://github.com/gonzaresu-jp/droidwindow/security/advisories/new>
@@ -17,5 +17,7 @@ may take a few days.
 
 - DroidWindow has no servers and collects no data. Phone and PC talk
   directly (USB or your local network / VPN).
-- The accessibility service is enabled only while a PC session is active and
-  is turned off when the session ends.
+- The helper (0.9.21 and later) has no accessibility service. To paste and to
+  open notifications, the PC briefly runs a tool from the helper APK as the
+  adb shell user (`app_process`, `ShellTool`). Helpers up to 0.9.20 used an
+  accessibility service while a PC session was active.

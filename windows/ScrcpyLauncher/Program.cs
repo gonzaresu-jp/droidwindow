@@ -104,7 +104,7 @@ catch (Exception e)
     return 1;
 }
 
-// ヘルパーに権限を付与し、貼り付け用のユーザー補助サービスを有効にする（画面からは「接続状態」でも同じことができる）
+// ヘルパーに権限を付与する（画面からは「接続状態」でも同じことができる）
 static int Grant(Config cfg)
 {
     var serial = Connector.Resolve(cfg, Console.WriteLine);

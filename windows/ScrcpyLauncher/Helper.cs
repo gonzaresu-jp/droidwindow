@@ -17,7 +17,16 @@ internal static partial class Helper
     /// Install が成功したときの先頭の文言（WelcomeWindow が成功かどうかの判定に使う）
     public static string InstalledMessage => L.T("ヘルパーを入れました。", "Installed the helper app.", "已安装助手应用。");
 
-    public static readonly Version BundledVersion = new(0, 9, 20);
+    public static readonly Version BundledVersion = new(0, 9, 21);
+
+    /// 0.9.21 以降のヘルパーはユーザー補助サービスを使わず、ShellTool（app_process）と SESSION_END を使う
+    static readonly Version NoA11yVersion = new(0, 9, 21);
+
+    internal static bool UsesLegacyA11y(string? version) =>
+        version != null && Version.TryParse(version, out var v) && v < NoA11yVersion;
+
+    internal static bool? ParseA11yStatus(string? value) =>
+        value switch { "true" => true, "false" => false, _ => null };
 
     /// スマホのヘルパーが同梱の版より古いか（"0.4.0 以前" のように版が読めないものも古いとみなす）
     public static bool IsOutdated(string? version) =>
@@ -35,7 +44,8 @@ internal static partial class Helper
     static string Shell(Config cfg, string serial, params string[] a) =>
         Tools.RunOut(Tools.Adb(cfg), ["-s", serial, "shell", .. a], 20000).output.Trim();
 
-    /// Granted: WRITE_SECURE_SETTINGS があるか（0.9.1 より前のヘルパーは null）。あればユーザー補助は PC で使っている間だけ自動でオンになる
+    /// Accessibility: 0.9.21 以降はユーザー補助を使わないため null（"a11y=none"）。0.9.20 以前は true/false。
+    /// Granted: WRITE_SECURE_SETTINGS があるか（0.9.1 より前のヘルパーは null）
     public sealed record Status(bool Installed, string? Version, bool? Accessibility, string? Trusted, bool WirelessDebug, bool? Granted = null);
 
     public static Status GetStatus(Config cfg, string serial)
@@ -48,14 +58,15 @@ internal static partial class Helper
             return new(true, L.T("0.4.0 以前", "0.4.0 or earlier", "0.4.0 或更早"), null, null, wifi);
         // 同じ名前が二度出ても落ちないよう、最初のものを使う（古いヘルパーが返す Wi-Fi の名前に ; や = が入っていても、ほかの値を壊さない）
         var kv = data.Split(';').Select(p => p.Split('=', 2)).Where(p => p.Length == 2).GroupBy(p => p[0]).ToDictionary(g => g.Key, g => g.First()[1]);
-        return new(true, kv.GetValueOrDefault("version"), kv.GetValueOrDefault("a11y") == "true",
+        bool? a11y = ParseA11yStatus(kv.GetValueOrDefault("a11y"));
+        return new(true, kv.GetValueOrDefault("version"), a11y,
             kv.GetValueOrDefault("trusted")?.Replace("|", L.T("、", ", ", "、")), wifi,
             kv.TryGetValue("grant", out var g) ? g == "true" : null);
     }
 
-    /// ヘルパーがアプリ使用中の電源を扱えるか（0.6.0 以降で、ユーザー補助がオン）。
-    /// ユーザー補助が切れていたらオンに戻す: ヘルパーを更新すると有効一覧から外れていた（Xperia / Android 17 で実測）。
-    /// 外れたままだとロック中の貼り付けが効かない
+    /// ヘルパーがアプリ使用中の電源を扱えるか（0.6.0 以降）。
+    /// 0.9.20 以前の古いヘルパーはユーザー補助を使うため、切れていたらオンに戻す。
+    /// 0.9.21 以降はユーザー補助を使わないため enabled_accessibility_services を一切触らない。
     /// version には、入っているヘルパーの版を返す（入っていない・読めないときは null。0.4.0 以前は "0.4.0 以前"）
     public static bool HandlesPower(Config cfg, string serial, out string? version)
     {
@@ -69,7 +80,7 @@ internal static partial class Helper
         var v = data.Split(';').FirstOrDefault(p => p.StartsWith("version="))?[8..];
         version = v;
         if (!Version.TryParse(v, out var ver) || ver < new Version(0, 6, 0)) return false;
-        if (!data.Contains("a11y=true")) EnableInputService(cfg, serial);
+        if (ver < NoA11yVersion && !data.Contains("a11y=true")) EnableInputService(cfg, serial);
         return true;
     }
 
@@ -229,10 +240,103 @@ internal static partial class Helper
         return data != null && data.StartsWith("ssid=") ? data[5..] : null;
     }
 
-    /// 通知の番号 id を押したときの画面（contentIntent）を、scrcpy の仮想ディスプレイで開いてもらう（ヘルパー 0.9.3 以降）。開けたら true
-    /// display: 開く仮想ディスプレイ（分からなければ -1。0.9.17 より前のヘルパーは無視して、いちばん新しいものに開く）
-    public static bool OpenNotice(Config cfg, string serial, int id, int display = -1) =>
-        Broadcast(cfg, serial, "OPEN_NOTICE", "--ei", "id", id.ToString(), "--ei", "display", display.ToString()) == "ok";
+    static string? QueryVersion(Config cfg, string serial)
+    {
+        var data = Broadcast(cfg, serial, "STATUS");
+        if (data == null) return null;
+        return data.Split(';')
+            .Select(p => p.Split('=', 2))
+            .FirstOrDefault(p => p.Length == 2 && p[0] == "version")?[1];
+    }
+
+    /// 0.9.21 以降のヘルパー APK 内の ShellTool を app_process（com.android.shell）で実行する。
+    /// 返り値: (終了コード, 最後の結果行)。旧ヘルパー（0.9.20 以下で ShellTool が無い）は (1, "no_shell_tool")、未導入は (1, "no_helper")
+    public static (int Code, string Output) RunShellTool(Config cfg, string serial, params string[] toolArgs)
+    {
+        var quoted = string.Join(' ', toolArgs.Select(ShQuote));
+        var cmd = $"p=$(pm path {Package} | head -n1); p=${{p#package:}}; [ -n \"$p\" ] || {{ echo no_helper; exit 1; }}; CLASSPATH=\"$p\" app_process / {Package}.ShellTool {quoted}";
+        var (code, raw) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", cmd], 20000);
+        return ParseShellToolOutput(code, raw, () => QueryVersion(cfg, serial));
+    }
+
+    internal static (int Code, string Output) ParseShellToolOutput(int code, string raw, Func<string?>? probeVersion = null)
+    {
+        if (code == -1 && raw == "timeout") return (1, "error=timeout");
+        var line = raw.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? "";
+        if (line == "no_helper") return (1, "no_helper");
+        if (line is "ok" or "no_focus" or "locked" or "failed" || line.StartsWith("error=", StringComparison.Ordinal))
+            return (code, line);
+        // 結果が読み取れなかった場合（旧ヘルパー 0.9.20 以下で ShellTool が無いと、例外は logcat のみに出て
+        // adb には exit 134 / "Aborted" しか返らない）、STATUS でヘルパーの版を確かめ、
+        // 旧ヘルパー（UsesLegacyA11y）のときだけ no_shell_tool として旧方式へフォールバックする
+        if (probeVersion != null && UsesLegacyA11y(probeVersion()))
+            return (1, "no_shell_tool");
+        return (1, line.Length > 0 ? "error=" + line : "error=no_response");
+    }
+
+    internal static (bool Ok, string? Error) ResolveOpenNotice((int Code, string Output) shellResult, Func<string?> legacyFallback)
+    {
+        var (code, o) = shellResult;
+        if (code == 0 && o == "ok") return (true, null);
+        // 通知が既に消えた・キャンセル済み・仮想ディスプレイ無しは想定内の状態なのでエラー通知を出さない
+        if (o is "error=gone" or "error=nodisplay" or "error=canceled") return (false, null);
+        // ActivityManager が 100 以上の非成功結果コード（START_SWITCHES_CANCELED / START_ABORTED 等）を返した。
+        // 権限の少ない OPEN_NOTICE（PendingIntent.send）へ回すと結果コード 100 以上を無視して ok を返し通知も消してしまうためフォールバックしない
+        // （なお Android 11〜16 では BAL ブロック時の 102 が 0 に置き換えられるため、ここに来るのは 100 以上がそのまま返る場合）
+        if (o.StartsWith("error=start_failed:", StringComparison.Ordinal)) return (false, o);
+        var fb = legacyFallback();
+        if (fb == "ok") return (true, null);
+        if (o == "no_shell_tool")
+            return (false, fb is null or "error=gone" or "error=nodisplay" or "error=canceled" ? null : fb);
+        return (false, string.IsNullOrEmpty(o) ? (fb ?? "error=unknown") : o);
+    }
+
+    /// 通知の番号 id を押したときの画面（contentIntent）を、scrcpy の仮想ディスプレイで開いてもらう（ヘルパー 0.9.3 以降）。
+    /// 0.9.21 以降は ShellTool（com.android.shell の START_ACTIVITIES_FROM_BACKGROUND）経由で開く。
+    /// 旧ヘルパー（0.9.20 以下）や ShellTool の想定外エラー時は従来の OPEN_NOTICE ブロードキャストへフォールバックする。
+    /// 成功時は (true, null)、想定内失敗時は (false, null)、想定外エラー時は (false, 理由) を返す
+    public static (bool Ok, string? Error) OpenNotice(Config cfg, string serial, int id, int display = -1) =>
+        ResolveOpenNotice(
+            RunShellTool(cfg, serial, "open-notice", id.ToString(), display.ToString()),
+            () => Broadcast(cfg, serial, "OPEN_NOTICE", "--ei", "id", id.ToString(), "--ei", "display", display.ToString()));
+
+    internal const int DefaultSessionEndWaitMs = 15500;
+    internal const int MaxSessionEndWaitMs = 15000;
+    internal const int SessionEndWaitMarginMs = 500;
+
+    /// SESSION_END の応答が開始直後の猶予（"wait" または "wait:<残りms>"）なら待つ時間（ミリ秒）を返す。それ以外は null
+    internal static int? ParseSessionEndWaitMs(string? response)
+    {
+        if (response == "wait") return DefaultSessionEndWaitMs;
+        if (response != null && response.StartsWith("wait:", StringComparison.Ordinal)
+            && int.TryParse(response["wait:".Length..], System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var rem))
+            return Math.Min(rem, MaxSessionEndWaitMs) + SessionEndWaitMarginMs;
+        return null;
+    }
+
+    /// SESSION_END の判定を実行し、画面を消すべきなら true を返す。
+    /// サービス開始直後の猶予中（"wait" / "wait:<残りms>"）なら、猶予が明けたあとにもう一度だけ問い合わせ直す
+    internal static bool ResolveSessionEnd(Func<string?> sendSessionEnd, Action<int> sleep)
+    {
+        var res = sendSessionEnd();
+        if (res == "sleep") return true;
+        if (ParseSessionEndWaitMs(res) is { } waitMs)
+        {
+            sleep(waitMs);
+            return sendSessionEnd() == "sleep";
+        }
+        return false;
+    }
+
+    /// PC のアプリウィンドウが閉じたときに呼ぶ（0.9.21 以降）。
+    /// ほかの仮想ディスプレイが無く、画面が消えていたスマホを使い始めて誰も本体を起こさなかったときだけ KEYCODE_SLEEP で画面を消す。
+    /// サービス開始直後の猶予中（"wait"）は猶予後に 1 回だけ問い合わせ直す
+    public static void SessionEnd(Config cfg, string serial)
+    {
+        if (ResolveSessionEnd(() => Broadcast(cfg, serial, "SESSION_END"), Thread.Sleep))
+            Shell(cfg, serial, "input", "keyevent", "223");
+    }
 
     /// 入っているヘルパーが同梱の版より古ければ、聞かずに更新する（入っていないときは入れない）。
     /// 更新したら true と結果の文章を返す。スマホで PC の画面を使っている最中（scrcpy が動いている）は、ヘルパーが止まるので更新しない
@@ -315,9 +419,9 @@ internal static partial class Helper
             return (o == "timeout" ? L.T("インストールが時間内に終わりませんでした。", "Installation didn’t finish in time.", "安装未能在规定时间内完成。") : L.T("インストールに失敗しました。", "Installation failed.", "安装失败。"))
                 + "\n" + PlayProtectHint + L.T("そのあと、もう一度「ヘルパーを入れる」を押してください。", " Then press “Install helper app” again.", "然后再次点击“安装助手应用”。")
                 + (o == "timeout" ? "" : "\n\n" + o.Trim());
-        // 続けて権限とユーザー補助も入れる。更新するとユーザー補助が有効一覧から外れていた（実測）ので、更新のときも必要
+        // 続けて権限を付与する（0.9.21 以降はユーザー補助を使わない）
         var msg = InstalledMessage + "\n" + Grant(cfg, serial);
-        // 古い名前のヘルパーが残っていれば消す（ユーザー補助・通知の転送が二重に動かないように）。設定は引き継げない（別のアプリのため）
+        // 古い名前のヘルパーが残っていれば消す（通知の転送が二重に動かないように）。設定は引き継げない（別のアプリのため）
         if (OldInstalled(cfg, serial) && Shell(cfg, serial, "pm", "uninstall", OldPackage).Contains("Success"))
             msg += "\n" + L.T("古い名前のヘルパーを消しました。", "Removed the helper app with the old name.", "已删除旧名称的助手应用。");
         // 新しいヘルパーに、この PC が受け取れるもの（imgsha など）をすぐ伝え直す（待つと最大 5 分、「PC にコピー」が断られることがある）。
@@ -328,7 +432,8 @@ internal static partial class Helper
 
     static bool OldInstalled(Config cfg, string serial) => Shell(cfg, serial, "pm", "path", OldPackage).Contains("package:");
 
-    /// WRITE_SECURE_SETTINGS を付与し（位置情報は 0.9.15 から使わない。Wi-Fi 名を読まなくなったため）、貼り付け用のユーザー補助をオンにする
+    /// WRITE_SECURE_SETTINGS と POST_NOTIFICATIONS を付与する。
+    /// 0.9.20 以前の古いヘルパーが入っているときだけ、貼り付け用のユーザー補助もオンにする
     public static string Grant(Config cfg, string serial)
     {
         // 失敗の理由は標準エラーに出るので、こちらは両方を見る（adb がサーバーを起こしたときの案内は Tools.Run が除く）
@@ -336,8 +441,13 @@ internal static partial class Helper
         if (r != "") return L.T("権限を付与できませんでした（ヘルパーは入っていますか？）:\n", "Couldn’t grant permissions (is the helper app installed?):\n", "无法授予权限（是否已安装助手应用？）：\n") + r;
         // Android 13 以降: 使用中の常駐の通知を出すため（12 以前は権限が無く、失敗しても構わない）
         Shell(cfg, serial, "pm", "grant", Package, "android.permission.POST_NOTIFICATIONS");
-        EnableInputService(cfg, serial);
-        return L.T("ヘルパーに権限を付与し、貼り付け用のユーザー補助をオンにしました。", "Granted permissions to the helper app and turned on its accessibility service for pasting.", "已向助手应用授予权限，并开启了用于粘贴的无障碍服务。");
+        var st = GetStatus(cfg, serial);
+        if (UsesLegacyA11y(st.Version))
+        {
+            EnableInputService(cfg, serial);
+            return L.T("ヘルパーに権限を付与し、貼り付け用のユーザー補助をオンにしました。", "Granted permissions to the helper app and turned on its accessibility service for pasting.", "已向助手应用授予权限，并开启了用于粘贴的无障碍服务。");
+        }
+        return L.T("ヘルパーに権限を付与しました。", "Granted permissions to the helper app.", "已向助手应用授予权限。");
     }
 
     [GeneratedRegex("result=0, data=\"([^\"]*)\"")]

@@ -67,7 +67,7 @@
   </details>
   <details>
     <summary>Pasting with <kbd>Ctrl</kbd>+<kbd>V</kbd> doesn't work</summary>
-    <p>Pasting needs the helper's "Accessibility". Choose <b>Open DroidWindow window…</b> from the notification area menu, open the <b>Home</b> tab, and check that "Accessibility service for pasting" is On (or "turns on automatically only while an app is open on the PC"). If it's off, press <b>Grant permissions</b>.</p>
+    <p>Pasting needs the phone helper app. Choose <b>Open DroidWindow window…</b> from the notification area menu, open the <b>Home</b> tab, and check that the helper app is installed and up to date. If it's missing or outdated, press <b>Install helper app</b>.</p>
     <p>Images can be pasted too (helper 0.7.0 or later) — but only into input fields of apps that accept images, such as LINE. Also, while your phone is locked, images can't be pasted due to an Android limitation (text can be pasted). Unlock the phone and press it again.</p>
     <p>When you paste an image, the contents of your phone's clipboard are replaced with that image.</p>
   </details>
@@ -98,18 +98,8 @@
     <p>If you stop using this app, you can turn it back off in Developer options.</p>
   </details>
   <details>
-    <summary>Why does the helper use "Accessibility"?</summary>
-    <p>For two features:</p>
-    <ul>
-      <li>To type text from your PC directly into input fields (because Android stops clipboard reading while the phone is locked)</li>
-      <li>To turn your phone's screen back off (lock it) when you finish using it on your PC, if it was off before</li>
-    </ul>
-    <p>It never saves the contents of your screen or sends them anywhere outside. The helper has no permission to connect to the internet. See the <a href="privacy.html">privacy policy</a> for details.</p>
-  </details>
-  <details>
-    <summary>A payment app (such as PayPay) says "please turn off Accessibility" and won't work</summary>
-    <p>For security, some payment and banking apps restrict use on devices where an app that uses Accessibility is turned on. To use such an app, go to Settings → Accessibility → Installed apps, turn off "DroidWindow helper" (shown as "phonelaunch helper" in older versions), then reopen the payment app. The restriction is lifted automatically.</p>
-    <p>While it's off, PC paste (direct typing) and turning the phone screen back off when you finish are unavailable, but opening apps in windows works as usual. Turn it back on only when you need paste.</p>
+    <summary>Does the helper use "Accessibility"? Does it affect payment apps (such as PayPay)?</summary>
+    <p>No (helper 0.9.21 and later). Because the helper does not declare an Android Accessibility service, it helps avoid Accessibility-based restrictions in payment or banking apps such as PayPay (exact checks vary by app and version, and mixing with an older PC app 0.9.20 or earlier may still affect settings). It never saves the contents of your screen or sends them anywhere outside, and has no permission to connect to the internet. See the <a href="privacy.html">privacy policy</a> for details.</p>
   </details>
   <details>
     <summary>Does the helper use location?</summary>

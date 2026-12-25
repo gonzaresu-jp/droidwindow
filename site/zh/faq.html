@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DroidWindow — 常见问题</title>
-<meta name="description" content="DroidWindow 常见问题：连接不上、没有声音、无法输入日语，以及 USB 调试与助手无障碍功能的安全性等问题的解答。">
+<meta name="description" content="DroidWindow 常见问题：连接不上、没有声音、无法输入日语，以及 USB 调试的安全性等问题的解答。">
 <link rel="canonical" href="https://droidwindow.app/zh/faq.html">
 <meta property="og:title" content="DroidWindow — 常见问题">
-<meta property="og:description" content="DroidWindow 常见问题：连接不上、没有声音、无法输入日语，以及 USB 调试与助手无障碍功能的安全性等问题的解答。">
+<meta property="og:description" content="DroidWindow 常见问题：连接不上、没有声音、无法输入日语，以及 USB 调试的安全性等问题的解答。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://droidwindow.app/zh/faq.html">
 <link rel="alternate" hreflang="ja" href="https://droidwindow.app/faq.html">
@@ -67,7 +67,7 @@
   </details>
   <details>
     <summary>按 <kbd>Ctrl</kbd>+<kbd>V</kbd> 无法粘贴</summary>
-    <p>粘贴需要助手的“无障碍”功能。从通知区域的菜单选择<b>打开 DroidWindow 窗口…</b>，在<b>主页</b>选项卡中确认“用于粘贴的无障碍服务”为开（或“仅在电脑上打开应用期间自动开启”）。如果未开启，请点击<b>授予权限</b>。</p>
+    <p>粘贴需要手机上的助手应用。从通知区域的菜单选择<b>打开 DroidWindow 窗口…</b>，在<b>主页</b>选项卡中确认助手应用已安装且为最新版本。如未安装或版本过旧，请点击<b>安装助手应用</b>。</p>
     <p>图片也可以粘贴（需要助手 0.7.0 或更高版本）。不过，仅限能接收图片的应用（如 LINE）的输入框。另外，手机锁屏时，由于 Android 的限制，图片无法粘贴（文字可以）。请解锁后再按一次。</p>
     <p>粘贴图片后，手机剪贴板中的内容会被替换为该图片。</p>
   </details>
@@ -98,18 +98,8 @@
     <p>如果不再使用本应用，可以在开发者选项中将其关闭。</p>
   </details>
   <details>
-    <summary>助手为什么要使用“无障碍”功能？</summary>
-    <p>是为了两个功能。</p>
-    <ul>
-      <li>把来自 PC 的文字直接写入输入框（因为锁屏时 Android 会阻止读取剪贴板）</li>
-      <li>在 PC 上使用结束时，让原本熄灭的手机屏幕重新熄灭（锁屏）</li>
-    </ul>
-    <p>它不会保存屏幕内容，也不会向外部发送。助手没有连接互联网的权限。详情请查看<a href="privacy.html">隐私政策</a>。</p>
-  </details>
-  <details>
-    <summary>支付应用（如 PayPay）提示"请关闭无障碍功能"而无法使用</summary>
-    <p>出于安全原因，一些支付和银行应用会限制开启了无障碍（辅助功能）服务的设备使用。使用这类应用时，请进入 设置 → 无障碍 → 已安装的应用，关闭"DroidWindow helper"（旧版本显示为"phonelaunch helper"），然后重新打开支付应用，限制会自动解除。</p>
-    <p>关闭期间，无法使用电脑粘贴（直接输入）和使用结束时熄灭手机屏幕的功能，但将应用在窗口中打开的功能不受影响。仅在需要粘贴时再重新开启即可。</p>
+    <summary>助手会使用“无障碍”功能吗？会影响支付应用（如 PayPay）吗？</summary>
+    <p>不会（助手 0.9.21 及以后版本）。助手不声明 Android 无障碍服务，有助于避免 PayPay 等支付或银行应用因无障碍服务而触发的限制（具体检测方式因应用和版本而异，与 0.9.20 及更早的旧版 PC 混用时也可能受影响）。它也不会保存屏幕内容或向外发送，且没有连接互联网的权限。详情请查看<a href="privacy.html">隐私政策</a>。</p>
   </details>
   <details>
     <summary>助手会使用位置信息吗？</summary>

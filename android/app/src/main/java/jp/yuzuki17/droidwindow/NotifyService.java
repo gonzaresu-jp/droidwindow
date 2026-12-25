@@ -5,6 +5,7 @@ import android.app.Notification;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.hardware.display.DisplayManager;
+import android.os.Bundle;
 import android.view.Display;
 import android.content.pm.PackageManager;
 import android.service.notification.NotificationListenerService;
@@ -150,25 +151,54 @@ public final class NotifyService extends NotificationListenerService {
     }
 
     /**
-     * 通知の番号 id の contentIntent を、scrcpy の仮想ディスプレイ（display。指定が無い（0 以下、古い PC）ときはいちばん新しいもの）で開く。
-     * 指定した仮想ディスプレイが無ければ開かない（ほかの PC・ほかのウィンドウに割り込まないように）。結果は "ok" か "error=..."。
-     * 開くのはヘルパー（裏で動いている）なので、Android 14 以降は送る側として裏からの起動を許すと明示する。
-     * それでも Android が許すのは、ヘルパーに裏から開く権利があるとき（PC でアプリを使っている間はユーザー補助がオンで、その権利がある）
+     * ShellTool（com.android.shell）が PendingIntent を送信するために、通知の PendingIntent と対象ディスプレイを返す。
+     * 0.9.21 以降はヘルパーがユーザー補助を持たないため、START_ACTIVITIES_FROM_BACKGROUND を持つ shell 側から送信する。
+     */
+    static Bundle takeForShell(Context c, int id, int display) {
+        Bundle out = new Bundle();
+        Object[] e;
+        synchronized (intents) { e = intents.get(id); }
+        if (e == null) { out.putString("status", "error=gone"); return out; }
+        Display target = findScrcpyDisplay(c, display);
+        if (target == null) { out.putString("status", "error=nodisplay"); return out; }
+        out.putString("status", "ok");
+        out.putParcelable("pi", (PendingIntent) e[1]);
+        out.putInt("display", target.getDisplayId());
+        out.putBoolean("autoCancel", (Boolean) e[2]);
+        out.putString("key", (String) e[0]);
+        return out;
+    }
+
+    /** autoCancel な通知をスマホ側からも消す（ShellTool が送信に成功したあとに呼ぶ） */
+    static void cancelByKey(String key) {
+        NotifyService s = current;
+        if (key != null && s != null) {
+            try { s.cancelNotification(key); } catch (RuntimeException ignored) { }
+        }
+    }
+
+    private static Display findScrcpyDisplay(Context c, int display) {
+        Display target = null;
+        for (Display d : c.getSystemService(DisplayManager.class).getDisplays()) {
+            if (!"scrcpy".equals(d.getName())) continue;
+            if (display > 0) {
+                if (d.getDisplayId() == display) return d;
+                continue;
+            }
+            if (target == null || d.getDisplayId() > target.getDisplayId()) target = d;
+        }
+        return target;
+    }
+
+    /**
+     * 通知の番号 id の contentIntent を、scrcpy の仮想ディスプレイで開く（古い PC 向けフォールバック）。
+     * 0.9.21 以降の PC は ShellTool.open-notice を使う。
      */
     static String open(Context c, int id, int display) {
         Object[] e;
         synchronized (intents) { e = intents.get(id); }
         if (e == null) return "error=gone";
-        Display target = null;
-        for (Display d : c.getSystemService(DisplayManager.class).getDisplays()) {
-            if (!"scrcpy".equals(d.getName())) continue;
-            // PC が開いた仮想ディスプレイを指定してきたら、それに開く（ほかの PC・ほかのウィンドウに割り込まないように）
-            if (display > 0) {
-                if (d.getDisplayId() == display) { target = d; break; }
-                continue;
-            }
-            if (target == null || d.getDisplayId() > target.getDisplayId()) target = d;
-        }
+        Display target = findScrcpyDisplay(c, display);
         if (target == null) return "error=nodisplay";
         ActivityOptions o = ActivityOptions.makeBasic().setLaunchDisplayId(target.getDisplayId());
         if (android.os.Build.VERSION.SDK_INT >= 34) {
@@ -179,11 +209,7 @@ public final class NotifyService extends NotificationListenerService {
         } catch (PendingIntent.CanceledException x) {
             return "error=canceled";
         }
-        // スマホで押したときと同じく、押したら消える通知は消す
-        NotifyService s = current;
-        if ((Boolean) e[2] && s != null) {
-            try { s.cancelNotification((String) e[0]); } catch (RuntimeException ignored) { }
-        }
+        if ((Boolean) e[2]) cancelByKey((String) e[0]);
         return "ok";
     }
 

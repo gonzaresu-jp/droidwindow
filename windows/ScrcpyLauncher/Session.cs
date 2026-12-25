@@ -65,7 +65,16 @@ internal static class Session
                 Tray.Balloon(L.T("アプリを開けませんでした", "Couldn’t open the app", "无法打开应用"), why, null, diag: false); // 理由は上で伏せて残した
                 return;
             }
-            if (p.ExitCode != ExitDisconnected) return; // 閉じた
+            if (p.ExitCode != ExitDisconnected)
+            {
+                // 通常終了（閉じた）: 0.9.21 以降のヘルパーはユーザー補助を持たないため、
+                // ほかの仮想ディスプレイが無く画面を消すべきときだけ PC から KEYCODE_SLEEP を送る
+                if (p.ExitCode == 0 && package != null)
+                {
+                    try { Helper.SessionEnd(Config.Load(), serial); } catch (Exception) { }
+                }
+                return;
+            }
             if (p.ExitTime - p.StartTime < MinUptime)
             {
                 Tray.Balloon(L.T("スマホとの接続が切れました", "Lost connection to the phone", "与手机的连接已断开"), L.T("開いてすぐに切れたので、つなぎ直しはしません。もう一度開いてください。", "It disconnected right after opening, so it won’t reconnect. Please open it again.", "打开后立即断开，因此不会重新连接。请再打开一次。"), null);

@@ -34,6 +34,10 @@ static unsafe class Tests
         Run("通り道: 確かめ合う前の長い行はすぐ切る", LongLine);
         Run("通り道: 本文の違う画像・SHA-256 の無い画像は断る", ImageRefused);
         Run("通り道: 確かめ合いは合計の時間で切り、本文は切らない", Deadline);
+        Run("ShellTool 出力: 正常・既知の応答・旧ヘルパー・無応答を区別する", ShellToolOutput);
+        Run("通知から開く: 成功・想定内失敗・フォールバック・エラー報告", OpenNoticeDecision);
+        Run("ヘルパー判定: 旧版ユーザー補助の版判定と a11y=none の解釈", HelperA11yStatus);
+        Run("SESSION_END 判定: 猶予中の wait 応答と 1 回限りの再試行", SessionEndDecision);
         Console.WriteLine(_failed == 0 ? "OK" : $"失敗: {_failed} 件");
         return _failed == 0 ? 0 : 1;
     }
@@ -261,5 +265,114 @@ static unsafe class Tests
         Check(Line(slow) == "NG", "確かめ合ったあとの本文まで、合計の時間で切った");
         Check(SayHello() == "OK usb", "枠が空いたのに答えない");
         foreach (var c in drips) c.Dispose();
+    }
+
+    // ---- ShellTool / 通知オープン / 旧ヘルパー判定 ----
+
+    static void ShellToolOutput()
+    {
+        bool probed = false;
+        Func<string?> neverProbe = () => { probed = true; return "0.9.20"; };
+
+        Check(Helper.ParseShellToolOutput(0, "ok\n", neverProbe) == (0, "ok") && !probed, "ok");
+        Check(Helper.ParseShellToolOutput(0, "WARNING: test\nok\n", neverProbe) == (0, "ok") && !probed, "警告つき ok");
+        Check(Helper.ParseShellToolOutput(1, "no_focus\n", neverProbe) == (1, "no_focus") && !probed, "no_focus");
+        Check(Helper.ParseShellToolOutput(3, "locked\n", neverProbe) == (3, "locked") && !probed, "locked");
+        Check(Helper.ParseShellToolOutput(1, "failed\n", neverProbe) == (1, "failed") && !probed, "failed");
+        Check(Helper.ParseShellToolOutput(1, "no_helper\n", neverProbe) == (1, "no_helper") && !probed, "no_helper");
+        Check(Helper.ParseShellToolOutput(1, "error=canceled\n", neverProbe) == (1, "error=canceled") && !probed, "error=");
+        Check(Helper.ParseShellToolOutput(1, "error=start_failed:102\n", neverProbe) == (1, "error=start_failed:102") && !probed, "error=start_failed");
+        Check(Helper.ParseShellToolOutput(1, "error=ClassNotFoundException:foo\n", neverProbe) == (1, "error=ClassNotFoundException:foo") && !probed, "ShellTool 内部の ClassNotFoundException");
+        // 時間切れは STATUS を問い合わせず、no_shell_tool にしない
+        Check(Helper.ParseShellToolOutput(-1, "timeout", neverProbe) == (1, "error=timeout") && !probed, "timeout");
+
+        // 実機 Android で旧ヘルパー（0.9.20 以下）に ShellTool が無いときの出力は exit 134 / "Aborted"。
+        // STATUS で版を確かめ、UsesLegacyA11y が真のときだけ no_shell_tool にする
+        Check(Helper.ParseShellToolOutput(134, "Aborted\n", () => "0.9.20") == (1, "no_shell_tool"), "旧ヘルパー (0.9.20) の Aborted は no_shell_tool");
+        Check(Helper.ParseShellToolOutput(134, "Aborted\n", () => "0.9.21") == (1, "error=Aborted"), "新ヘルパー (0.9.21) の Aborted はエラー");
+        Check(Helper.ParseShellToolOutput(134, "Aborted\n", () => null) == (1, "error=Aborted"), "版が取れない Aborted はエラー");
+        Check(Helper.ParseShellToolOutput(134, "Aborted\n") == (1, "error=Aborted"), "版照会なしの Aborted はエラー");
+        // 無応答・adb エラーは版が取れないためエラー（旧方式フォールバックで result=0 成功扱いになるのを防ぐ）
+        Check(Helper.ParseShellToolOutput(1, "", () => null) == (1, "error=no_response"), "空出力");
+        Check(Helper.ParseShellToolOutput(1, "error: device offline\n", () => null) == (1, "error=error: device offline"), "adb エラー");
+    }
+
+    static void OpenNoticeDecision()
+    {
+        bool called = false;
+        var ok = Helper.ResolveOpenNotice((0, "ok"), () => { called = true; return "ok"; });
+        Check(ok == (true, null) && !called, "ShellTool 成功時はフォールバックしない");
+
+        foreach (var benign in new[] { "error=gone", "error=nodisplay", "error=canceled" })
+        {
+            called = false;
+            var r = Helper.ResolveOpenNotice((1, benign), () => { called = true; return "ok"; });
+            Check(r == (false, null) && !called, benign + " は想定内失敗");
+        }
+
+        // 結果コード 100 以上（START_SWITCHES_CANCELED / START_ABORTED 等）が返った起動失敗は OPEN_NOTICE へ回さない
+        // （Android 11〜16 では BAL ブロック時の 102 が 0 に置き換えられるが、100 以上が返る場合はフォールバックしない）
+        called = false;
+        Check(Helper.ResolveOpenNotice((1, "error=start_failed:102"), () => { called = true; return "ok"; }) == (false, "error=start_failed:102") && !called,
+            "start_failed はフォールバックせず失敗を返す");
+
+        // 旧ヘルパー（no_shell_tool）は OPEN_NOTICE へフォールバック
+        called = false;
+        Check(Helper.ResolveOpenNotice((1, "no_shell_tool"), () => { called = true; return "ok"; }) == (true, null) && called, "旧ヘルパーフォールバック成功");
+        Check(Helper.ResolveOpenNotice((1, "no_shell_tool"), () => "error=gone") == (false, null), "旧ヘルパー gone はエラーなし");
+
+        // ShellTool が想定外エラー（NPE 等）のとき: 旧方式へフォールバックし、それも駄目なら理由を返す（無言にしない）
+        called = false;
+        Check(Helper.ResolveOpenNotice((1, "error=NullPointerException:boom"), () => { called = true; return "ok"; }) == (true, null) && called, "想定外エラー→フォールバック成功");
+        Check(Helper.ResolveOpenNotice((1, "error=NullPointerException:boom"), () => "error=canceled") == (false, "error=NullPointerException:boom"), "想定外エラー→フォールバック失敗は理由を返す");
+    }
+
+    static void HelperA11yStatus()
+    {
+        Check(Helper.UsesLegacyA11y("0.9.20"), "0.9.20 は旧方式");
+        Check(Helper.UsesLegacyA11y("0.9.0"), "0.9.0 は旧方式");
+        Check(!Helper.UsesLegacyA11y("0.9.21"), "0.9.21 は新方式");
+        Check(!Helper.UsesLegacyA11y("0.9.22"), "0.9.22 は新方式");
+        Check(!Helper.UsesLegacyA11y("1.0.0"), "1.0.0 は新方式");
+        Check(!Helper.UsesLegacyA11y(null), "null");
+        Check(!Helper.UsesLegacyA11y("0.4.0 以前"), "読めない版");
+
+        Check(Helper.ParseA11yStatus("true") == true, "a11y=true");
+        Check(Helper.ParseA11yStatus("false") == false, "a11y=false");
+        Check(Helper.ParseA11yStatus("none") == null, "a11y=none");
+        Check(Helper.ParseA11yStatus(null) == null, "a11y=null");
+    }
+
+    static void SessionEndDecision()
+    {
+        Check(Helper.ParseSessionEndWaitMs("wait") == Helper.DefaultSessionEndWaitMs, "wait 既定時間");
+        Check(Helper.ParseSessionEndWaitMs("wait:0") == Helper.SessionEndWaitMarginMs, "wait:0");
+        Check(Helper.ParseSessionEndWaitMs("wait:12000") == 12000 + Helper.SessionEndWaitMarginMs, "wait:12000");
+        Check(Helper.ParseSessionEndWaitMs("wait:99999") == Helper.MaxSessionEndWaitMs + Helper.SessionEndWaitMarginMs, "wait 上限クランプ");
+        Check(Helper.ParseSessionEndWaitMs("wait:-1") == null, "負の wait");
+        Check(Helper.ParseSessionEndWaitMs("wait:abc") == null, "不正な wait");
+        Check(Helper.ParseSessionEndWaitMs("busy") == null, "busy は待機しない");
+        Check(Helper.ParseSessionEndWaitMs("sleep") == null, "sleep は待機しない");
+        Check(Helper.ParseSessionEndWaitMs(null) == null, "null");
+
+        int slept = -1, calls = 0;
+        Check(Helper.ResolveSessionEnd(() => { calls++; return "sleep"; }, ms => slept = ms) && calls == 1 && slept == -1, "即 sleep");
+        calls = 0; slept = -1;
+        Check(!Helper.ResolveSessionEnd(() => { calls++; return "busy"; }, ms => slept = ms) && calls == 1 && slept == -1, "busy は再試行しない");
+        calls = 0; slept = -1;
+        Check(!Helper.ResolveSessionEnd(() => { calls++; return "keep"; }, ms => slept = ms) && calls == 1 && slept == -1, "keep は再試行しない");
+
+        // 猶予中（wait:<残りms>）→ 猶予 + マージン待機して 1 回だけ再試行 → sleep
+        calls = 0; slept = -1;
+        Check(Helper.ResolveSessionEnd(() => ++calls == 1 ? "wait:12000" : "sleep", ms => slept = ms)
+            && calls == 2 && slept == 12500, "wait 後の再試行で sleep");
+
+        // 猶予後に他 PC が開いていた（busy）または再び猶予中（wait）→ 2 回目以降は再試行せず false
+        calls = 0; slept = -1;
+        Check(!Helper.ResolveSessionEnd(() => ++calls == 1 ? "wait:3000" : "busy", ms => slept = ms)
+            && calls == 2 && slept == 3500, "wait 後の再試行で busy");
+        calls = 0; slept = -1;
+        Check(!Helper.ResolveSessionEnd(() => { calls++; return "wait:4000"; }, ms => slept = ms)
+            && calls == 2 && slept == 4500, "連続 wait でも再試行は 1 回だけ");
     }
 }

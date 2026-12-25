@@ -109,9 +109,9 @@ internal static partial class Launcher
                 L.T("Android 12 以前のスマホでは、ロック中はアプリを PC に表示できません。スマホのロックを解除すると表示されます。",
                     "On Android 12 and earlier, apps can’t be shown on the PC while the phone is locked. Unlock the phone and the app will appear.",
                     "在 Android 12 及更早版本上，手机锁定时无法在电脑上显示应用。解锁手机后即可显示。"), null);
-        // ヘルパー 0.6.0 以降＋ユーザー補助オンなら、アプリ使用中の電源の扱いはヘルパーに任せる
+        // ヘルパー 0.6.0 以降なら、アプリ使用中の電源の扱いはヘルパーに任せる
         // （スマホを本当には寝かせず、本体の画面は --turn-screen-off で消す。PC 側は止まらない。
-        // 0.9.18 からは黒い覆いを使わない。Google Play プロテクトに「ほかのアプリの上に表示している」と疑われたため）
+        // 0.9.18 からは黒い覆いを使わず、0.9.21 からはユーザー補助も使わない）
         string? helperVersion = null;
         bool helperPower = package != null && Helper.HandlesPower(cfg, serial, out helperVersion);
         // ヘルパーが同梱の版より古ければ、トレイに知らせる。更新はトレイがつながったときに行う

@@ -96,11 +96,19 @@ internal static unsafe class StatusWindow
         {
             sb.AppendLine(L.T($"  バージョン: {st.Version}", $"  Version: {st.Version}", $"  版本：{st.Version}") + (Helper.IsOutdated(st.Version)
                 ? L.T($"  → 新しい版（{Helper.BundledVersion}）があります。つながったときに自動で更新します（「ヘルパーを入れる」ですぐ更新できます）", $"  → A newer version ({Helper.BundledVersion}) is available. It updates automatically when connected (or press “Install helper app” now)", $"  → 有新版本（{Helper.BundledVersion}）。连接时会自动更新（也可点击“安装助手应用”立即更新）") : L.T("  （最新）", "  (up to date)", "  （最新）")));
-            sb.AppendLine(L.T("  貼り付け用のユーザー補助: ", "  Accessibility service for pasting: ", "  用于粘贴的无障碍服务：") + st.Accessibility switch
-            { true => L.T("オン", "On", "开"),
-              false when st.Granted == true => L.T("オフ（PC でアプリを開いている間だけ、自動でオンになります）", "Off (turns on automatically only while an app is open on the PC)", "关（仅在电脑上打开应用期间自动开启）"),
-              false => L.T("オフ →「権限を付与」を押してください", "Off → press “Grant permissions”", "关 → 请点击“授予权限”"),
-              null => L.T("不明", "Unknown", "未知") });
+            if (st.Accessibility != null)
+            {
+                sb.AppendLine(L.T("  貼り付け用のユーザー補助: ", "  Accessibility service for pasting: ", "  用于粘贴的无障碍服务：") + st.Accessibility switch
+                { true => L.T("オン", "On", "开"),
+                  false when st.Granted == true => L.T("オフ（PC でアプリを開いている間だけ、自動でオンになります）", "Off (turns on automatically only while an app is open on the PC)", "关（仅在电脑上打开应用期间自动开启）"),
+                  false => L.T("オフ →「権限を付与」を押してください", "Off → press “Grant permissions”", "关 → 请点击“授予权限”") });
+            }
+            else if (st.Granted != null)
+            {
+                sb.AppendLine(L.T("  権限（Wi-Fi の自動切り替え）: ", "  Permission (auto Wi-Fi switching): ", "  权限（Wi-Fi 自动切换）：") + (st.Granted == true
+                    ? L.T("付与済み", "Granted", "已授予")
+                    : L.T("未付与 →「権限を付与」を押してください", "Not granted → press “Grant permissions”", "未授予 → 请点击“授予权限”")));
+            }
             sb.AppendLine(L.T("  ワイヤレスデバッグを自動でオンにする Wi-Fi: ", "  Wi-Fi networks that auto-enable Wireless debugging: ", "  自动开启无线调试的 Wi-Fi：") + (string.IsNullOrEmpty(st.Trusted) ? L.T("未設定（スマホのヘルパーアプリで登録）", "None (add them in the helper app on the phone)", "未设置（在手机上的助手应用中添加）") : st.Trusted));
         }
         sb.AppendLine(L.T($"  ワイヤレスデバッグ: {(st.WirelessDebug ? "オン" : "オフ")}", $"  Wireless debugging: {(st.WirelessDebug ? "On" : "Off")}", $"  无线调试：{(st.WirelessDebug ? "开" : "关")}"));
