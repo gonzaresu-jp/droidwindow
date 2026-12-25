@@ -155,27 +155,47 @@ public final class KeepAwakeService extends Service implements DisplayManager.Di
         return scrcpyDisplayExists(dm);
     }
 
+    /** SESSION_END の判定（単体テスト用に純粋関数として切り出し） */
+    static String decideSessionEnd(boolean displayExists, boolean serviceRunning, boolean inGrace,
+                                   boolean sleepOnEnd, boolean userWoke, boolean deferredSleep) {
+        if (displayExists) return "busy";
+        if (serviceRunning) {
+            // onDisplayRemoved と同じ開始直後の猶予（graceUntil）: 別の PC が仮想ディスプレイを作っている途中の可能性があるため止めない
+            if (inGrace) return "busy";
+            return (sleepOnEnd && !userWoke) ? "sleep" : "keep";
+        }
+        return deferredSleep ? "sleep" : "keep";
+    }
+
     /**
      * PC のウィンドウが閉じたときに InfoReceiver（SESSION_END）から呼ばれる。
-     * ほかの仮想ディスプレイがまだ動いていれば "busy"。
+     * ほかの仮想ディスプレイがまだ動いている、またはサービス開始直後の猶予（graceUntil）内であれば "busy"。
      * どれも残っていなければサービスを止め、「画面が消えていたスマホを使い始め、誰も本体を起こさなかった」なら "sleep" を返す
      * （PC が adb shell input keyevent KEYCODE_SLEEP で画面を消す）。そうでなければ "keep"
      */
     static String checkEnd(Context c) {
-        if (scrcpyDisplayExists(c.getSystemService(DisplayManager.class))) {
+        boolean displayExists = scrcpyDisplayExists(c.getSystemService(DisplayManager.class));
+        KeepAwakeService k = instance;
+        boolean inGrace = k != null && android.os.SystemClock.uptimeMillis() < k.graceUntil;
+        boolean deferredSleep = pendingSleepUntil > android.os.SystemClock.elapsedRealtime();
+        String decision = decideSessionEnd(displayExists, k != null, inGrace,
+                k != null && k.sleepOnEnd, k != null && k.userWoke, deferredSleep);
+        if ("busy".equals(decision)) {
             pendingSleepUntil = 0;
+            if (!displayExists && inGrace) {
+                Log.i(Restorer.TAG, "keep awake: session end ignored during grace period");
+            }
             return "busy";
         }
-        KeepAwakeService k = instance;
         if (k != null) {
-            boolean sleep = k.sleepOnEnd && !k.userWoke;
+            boolean sleep = "sleep".equals(decision);
             k.sleepOnEnd = false;
             pendingSleepUntil = 0;
             k.stopSelf(k.lastStartId);
             Log.i(Restorer.TAG, "keep awake: session end, sleep=" + sleep);
-            return sleep ? "sleep" : "keep";
+            return decision;
         }
-        if (pendingSleepUntil > android.os.SystemClock.elapsedRealtime()) {
+        if ("sleep".equals(decision)) {
             pendingSleepUntil = 0;
             Log.i(Restorer.TAG, "keep awake: session end (deferred), sleep=true");
             return "sleep";

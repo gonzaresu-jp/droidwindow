@@ -239,12 +239,23 @@ internal static unsafe partial class KeyHook
                 Tools.Error(L.T("スマホのヘルパーが入っていないため貼り付けできません。\nPC とつないだ状態で、DroidWindow のホームの「ヘルパーを入れる」を押してください。", "Can’t paste because the helper app isn’t installed on the phone.\nWith the phone connected, press “Install helper app” on the DroidWindow Home tab.", "手机上未安装助手应用，无法粘贴。\n请在手机连接电脑时，点击 DroidWindow 主页上的“安装助手应用”。"));
                 return;
             }
-            if (res != "no_shell_tool") return;
+            if (res is "no_focus" or "failed")
+            {
+                Tools.Error(L.T("貼り付けできませんでした。\nPC で開いているアプリの入力欄を選んでから、もう一度 Ctrl+V を押してください。", "Couldn’t paste.\nClick a text field in the app opened on the PC, then press Ctrl+V again.", "无法粘贴。\n请先选中电脑上所打开应用的输入框，再按一次 Ctrl+V。"));
+                return;
+            }
+            if (res != "no_shell_tool")
+            {
+                Tools.Error(L.T("貼り付けできませんでした。\n", "Couldn’t paste.\n", "无法粘贴。\n") + res);
+                return;
+            }
             // 旧ヘルパー（0.9.20 以下）へのフォールバック
             var (_, o) = Tools.Run(Tools.Adb(cfg), ["-s", serial, "shell", "am", "broadcast",
                 "-a", "jp.yuzuki17.droidwindow.PASTE", "-n", "jp.yuzuki17.droidwindow/.PasteReceiver", "--es", "b64", b64, "--ei", "display", display.ToString()]);
             if (o.Contains("result=2"))
                 Tools.Error(L.T("スマホのヘルパーの「ユーザー補助」がオフのため貼り付けできません。\nPC とつないだ状態で、DroidWindow のホームの「権限を付与」を押してください。", "Can’t paste because the helper app’s accessibility service is off.\nWith the phone connected, press “Grant permissions” on the DroidWindow Home tab.", "助手应用的无障碍服务已关闭，无法粘贴。\n请在手机连接电脑时，点击 DroidWindow 主页上的“授予权限”。"));
+            else if (o.Contains("result=1"))
+                Tools.Error(L.T("貼り付けできませんでした。\nPC で開いているアプリの入力欄を選んでから、もう一度 Ctrl+V を押してください。", "Couldn’t paste.\nClick a text field in the app opened on the PC, then press Ctrl+V again.", "无法粘贴。\n请先选中电脑上所打开应用的输入框，再按一次 Ctrl+V。"));
         }
     }
 

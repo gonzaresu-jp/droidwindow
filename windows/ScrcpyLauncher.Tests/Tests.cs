@@ -34,6 +34,9 @@ static unsafe class Tests
         Run("通り道: 確かめ合う前の長い行はすぐ切る", LongLine);
         Run("通り道: 本文の違う画像・SHA-256 の無い画像は断る", ImageRefused);
         Run("通り道: 確かめ合いは合計の時間で切り、本文は切らない", Deadline);
+        Run("ShellTool 出力: 正常・既知の応答・旧ヘルパー・無応答を区別する", ShellToolOutput);
+        Run("通知から開く: 成功・想定内失敗・フォールバック・エラー報告", OpenNoticeDecision);
+        Run("ヘルパー判定: 旧版ユーザー補助の版判定と a11y=none の解釈", HelperA11yStatus);
         Console.WriteLine(_failed == 0 ? "OK" : $"失敗: {_failed} 件");
         return _failed == 0 ? 0 : 1;
     }
@@ -261,5 +264,66 @@ static unsafe class Tests
         Check(Line(slow) == "NG", "確かめ合ったあとの本文まで、合計の時間で切った");
         Check(SayHello() == "OK usb", "枠が空いたのに答えない");
         foreach (var c in drips) c.Dispose();
+    }
+
+    // ---- ShellTool / 通知オープン / 旧ヘルパー判定 ----
+
+    static void ShellToolOutput()
+    {
+        Check(Helper.ParseShellToolOutput(0, "ok\n") == (0, "ok"), "ok");
+        Check(Helper.ParseShellToolOutput(0, "WARNING: test\nok\n") == (0, "ok"), "警告つき ok");
+        Check(Helper.ParseShellToolOutput(1, "no_focus\n") == (1, "no_focus"), "no_focus");
+        Check(Helper.ParseShellToolOutput(3, "locked\n") == (3, "locked"), "locked");
+        Check(Helper.ParseShellToolOutput(1, "failed\n") == (1, "failed"), "failed");
+        Check(Helper.ParseShellToolOutput(1, "no_helper\n") == (1, "no_helper"), "no_helper");
+        Check(Helper.ParseShellToolOutput(1, "error=canceled\n") == (1, "error=canceled"), "error=");
+        Check(Helper.ParseShellToolOutput(1, "error=ClassNotFoundException:foo\n") == (1, "error=ClassNotFoundException:foo"), "ShellTool 内部の ClassNotFoundException");
+        // 旧ヘルパー（0.9.20 以下）のみ no_shell_tool
+        Check(Helper.ParseShellToolOutput(1, "java.lang.ClassNotFoundException: Didn't find class \"jp.yuzuki17.droidwindow.ShellTool\"\n") == (1, "no_shell_tool"), "旧ヘルパー ClassNotFoundException");
+        Check(Helper.ParseShellToolOutput(1, "java.lang.NoClassDefFoundError: jp.yuzuki17.droidwindow.ShellTool\n") == (1, "no_shell_tool"), "旧ヘルパー NoClassDefFoundError");
+        // 時間切れ・無応答は no_shell_tool にしない（旧方式フォールバックで result=0 成功扱いになるのを防ぐ）
+        Check(Helper.ParseShellToolOutput(-1, "timeout") == (1, "error=timeout"), "timeout");
+        Check(Helper.ParseShellToolOutput(1, "") == (1, "error=no_response"), "空出力");
+        Check(Helper.ParseShellToolOutput(1, "error: device offline\n") == (1, "error=error: device offline"), "adb エラー");
+    }
+
+    static void OpenNoticeDecision()
+    {
+        bool called = false;
+        var ok = Helper.ResolveOpenNotice((0, "ok"), () => { called = true; return "ok"; });
+        Check(ok == (true, null) && !called, "ShellTool 成功時はフォールバックしない");
+
+        foreach (var benign in new[] { "error=gone", "error=nodisplay", "error=canceled" })
+        {
+            called = false;
+            var r = Helper.ResolveOpenNotice((1, benign), () => { called = true; return "ok"; });
+            Check(r == (false, null) && !called, benign + " は想定内失敗");
+        }
+
+        // 旧ヘルパー（no_shell_tool）は OPEN_NOTICE へフォールバック
+        called = false;
+        Check(Helper.ResolveOpenNotice((1, "no_shell_tool"), () => { called = true; return "ok"; }) == (true, null) && called, "旧ヘルパーフォールバック成功");
+        Check(Helper.ResolveOpenNotice((1, "no_shell_tool"), () => "error=gone") == (false, null), "旧ヘルパー gone はエラーなし");
+
+        // ShellTool が想定外エラー（NPE 等）のとき: 旧方式へフォールバックし、それも駄目なら理由を返す（無言にしない）
+        called = false;
+        Check(Helper.ResolveOpenNotice((1, "error=NullPointerException:boom"), () => { called = true; return "ok"; }) == (true, null) && called, "想定外エラー→フォールバック成功");
+        Check(Helper.ResolveOpenNotice((1, "error=NullPointerException:boom"), () => "error=canceled") == (false, "error=NullPointerException:boom"), "想定外エラー→フォールバック失敗は理由を返す");
+    }
+
+    static void HelperA11yStatus()
+    {
+        Check(Helper.UsesLegacyA11y("0.9.20"), "0.9.20 は旧方式");
+        Check(Helper.UsesLegacyA11y("0.9.0"), "0.9.0 は旧方式");
+        Check(!Helper.UsesLegacyA11y("0.9.21"), "0.9.21 は新方式");
+        Check(!Helper.UsesLegacyA11y("0.9.22"), "0.9.22 は新方式");
+        Check(!Helper.UsesLegacyA11y("1.0.0"), "1.0.0 は新方式");
+        Check(!Helper.UsesLegacyA11y(null), "null");
+        Check(!Helper.UsesLegacyA11y("0.4.0 以前"), "読めない版");
+
+        Check(Helper.ParseA11yStatus("true") == true, "a11y=true");
+        Check(Helper.ParseA11yStatus("false") == false, "a11y=false");
+        Check(Helper.ParseA11yStatus("none") == null, "a11y=none");
+        Check(Helper.ParseA11yStatus(null) == null, "a11y=null");
     }
 }

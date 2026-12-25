@@ -54,6 +54,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        // 旧ヘルパー（0.9.20 以下）からの更新直後に画面を開いた場合にも、残留した自分のユーザー補助登録を掃除する
+        Restorer.cleanupLegacyAccessibility(this);
         dp = getResources().getDisplayMetrics().density;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);

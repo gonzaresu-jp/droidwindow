@@ -278,6 +278,54 @@ final class Restorer {
         am.set(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, android.os.SystemClock.elapsedRealtime() + delayMs, pi);
     }
 
+    /**
+     * enabled_accessibility_services の値から、このアプリ（旧 0.9.20 以下の InputService）の項目だけを除く。
+     * 変更が不要なとき（自分の項目が無いとき）は null を返す。他のアプリの項目はそのまま残す。
+     */
+    static String removeOwnAccessibilityEntries(String cur, String pkg) {
+        if (cur == null || cur.isEmpty() || pkg == null || pkg.isEmpty()) return null;
+        String shortName = pkg + "/.InputService";
+        String fullName = pkg + "/" + pkg + ".InputService";
+        String[] parts = cur.split(":", -1);
+        java.util.List<String> kept = new java.util.ArrayList<>(parts.length);
+        boolean removed = false;
+        for (String raw : parts) {
+            String token = raw.trim();
+            if (token.isEmpty()) continue;
+            if (token.equals(shortName) || token.equals(fullName)) {
+                removed = true;
+                continue;
+            }
+            kept.add(token);
+        }
+        if (!removed) return null;
+        return String.join(":", kept);
+    }
+
+    /**
+     * 旧ヘルパー（0.9.20 以下）で登録された .InputService が enabled_accessibility_services に残っていれば消す。
+     * 権限が無いときは何もしない。他のアプリの項目はそのまま残し、項目が空になったときだけ accessibility_enabled を 0 にする。
+     */
+    static void cleanupLegacyAccessibility(Context c) {
+        if (!hasPermission(c)) return;
+        android.content.ContentResolver cr = c.getContentResolver();
+        String cur = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        String next = removeOwnAccessibilityEntries(cur, c.getPackageName());
+        if (next == null) return;
+        try {
+            if (!Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, next)) {
+                Log.w(TAG, "legacy a11y cleanup: putString failed");
+                return;
+            }
+            if (next.isEmpty()) {
+                Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 0);
+            }
+            Log.i(TAG, "legacy a11y cleanup: removed old InputService entry");
+        } catch (SecurityException e) {
+            Log.w(TAG, "legacy a11y cleanup failed", e);
+        }
+    }
+
     private static PendingIntent networkIntent(Context c) {
         Intent i = new Intent(c, RestoreReceiver.class).setAction(ACTION_NETWORK);
         // registerNetworkCallback は extras を書き込むので MUTABLE が必要

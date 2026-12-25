@@ -14,6 +14,7 @@ import android.os.Bundle;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Base64;
 import android.util.SparseArray;
 import android.view.Display;
@@ -24,6 +25,9 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.function.LongConsumer;
+import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 
 /**
  * PC 側ランチャーから adb shell の app_process（com.android.shell / UID 2000）で呼ぶ補助ツール。
@@ -40,6 +44,9 @@ import java.util.List;
 public final class ShellTool {
     private static final String SHELL_PKG = "com.android.shell";
     private static final int SHELL_UID = 2000;
+    /** UiAutomation 接続直後はウィンドウ一覧が空のことがあるため、入力欄が見つかるまで短い間隔で再試行する */
+    private static final long FOCUS_RETRY_TIMEOUT_MS = 1500;
+    private static final long FOCUS_RETRY_INTERVAL_MS = 50;
 
     private ShellTool() {}
 
@@ -86,7 +93,7 @@ public final class ShellTool {
             return 1;
         }
         return withUiAutomation(ua -> {
-            AccessibilityNodeInfo node = focusedInput(ua, display);
+            AccessibilityNodeInfo node = waitFocusedInput(ua, display);
             if (node == null) { System.out.println("no_focus"); return 1; }
             CharSequence cur = node.isShowingHintText() || node.getText() == null ? "" : node.getText();
             int s = node.getTextSelectionStart(), e = node.getTextSelectionEnd();
@@ -126,7 +133,7 @@ public final class ShellTool {
         if (uriStr == null) { System.out.println("failed"); return 1; }
 
         return withUiAutomation(ua -> {
-            AccessibilityNodeInfo node = focusedInput(ua, display);
+            AccessibilityNodeInfo node = waitFocusedInput(ua, display);
             if (node == null) { System.out.println("no_focus"); return 1; }
             ClipData clip = new ClipData(
                     new ClipDescription("image", new String[]{"image/png"}),
@@ -166,7 +173,7 @@ public final class ShellTool {
             o.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
         }
         try {
-            pi.send(null, 0, null, null, null, null, o.toBundle());
+            sendPendingIntent(pi, o.toBundle());
         } catch (PendingIntent.CanceledException e) {
             System.out.println("error=canceled");
             return 1;
@@ -176,6 +183,61 @@ public final class ShellTool {
         }
         System.out.println("ok");
         return 0;
+    }
+
+    /**
+     * PendingIntent を IActivityManager.sendIntentSender で直接送信する。
+     * Android 14 以降の PendingIntent.send() は ActivityThread.currentActivityThread().getApplicationThread() を
+     * null チェックなしで呼ぶため、app_process（ActivityThread なし）では必ず NullPointerException になる。
+     * IActivityManager.sendIntentSender を直接呼ぶことで、Android 11〜13（8 引数）と 14 以降（9 引数、先頭に
+     * IApplicationThread）の両方で ActivityThread なしのまま送信できる。
+     */
+    private static void sendPendingIntent(PendingIntent pi, Bundle options) throws Exception {
+        Object target = invokeHiddenNoArg(pi, "getTarget");
+        Object allowlistToken = null;
+        try {
+            allowlistToken = invokeHiddenNoArg(pi, "getWhitelistToken");
+        } catch (NoSuchMethodException ignored) {
+            // 将来の Android でメソッド名が変わった場合もトークンなしで続行する
+        }
+        Object iam = Class.forName("android.app.IActivityManager$Stub")
+                .getDeclaredMethod("asInterface", IBinder.class)
+                .invoke(null, getService("activity"));
+        for (Method m : iam.getClass().getMethods()) {
+            if (!"sendIntentSender".equals(m.getName())) continue;
+            Class<?>[] p = m.getParameterTypes();
+            if (p.length == 9
+                    && "android.app.IApplicationThread".equals(p[0].getName())
+                    && "android.content.IIntentSender".equals(p[1].getName())) {
+                // Android 14+ (API 34+): (IApplicationThread caller, IIntentSender target, IBinder allowlistToken,
+                //   int code, Intent intent, String resolvedType, IIntentReceiver finishedReceiver,
+                //   String requiredPermission, Bundle options)
+                int res = (Integer) m.invoke(iam, null, target, allowlistToken, 0, null, null, null, null, options);
+                if (res < 0) throw new PendingIntent.CanceledException();
+                return;
+            }
+            if (p.length == 8
+                    && "android.content.IIntentSender".equals(p[0].getName())) {
+                // Android 11-13 (API 30-33): (IIntentSender target, IBinder whitelistToken,
+                //   int code, Intent intent, String resolvedType, IIntentReceiver finishedReceiver,
+                //   String requiredPermission, Bundle options)
+                int res = (Integer) m.invoke(iam, target, allowlistToken, 0, null, null, null, null, options);
+                if (res < 0) throw new PendingIntent.CanceledException();
+                return;
+            }
+        }
+        // 未知のシグネチャだった場合（Android 13 以前など）は従来の PendingIntent.send へフォールバック
+        pi.send(null, 0, null, null, null, null, options);
+    }
+
+    private static Object invokeHiddenNoArg(Object obj, String methodName) throws Exception {
+        try {
+            return obj.getClass().getMethod(methodName).invoke(obj);
+        } catch (NoSuchMethodException e) {
+            Method m = obj.getClass().getDeclaredMethod(methodName);
+            m.setAccessible(true);
+            return m.invoke(obj);
+        }
     }
 
     private interface UiAction {
@@ -217,12 +279,33 @@ public final class ShellTool {
         }
     }
 
+    private static AccessibilityNodeInfo waitFocusedInput(UiAutomation ua, int display) {
+        return retryUntil(() -> focusedInput(ua, display),
+                FOCUS_RETRY_TIMEOUT_MS, FOCUS_RETRY_INTERVAL_MS,
+                SystemClock::uptimeMillis, SystemClock::sleep);
+    }
+
+    /** probe が非 null を返すまで、最大 timeoutMs のあいだ intervalMs 間隔で再試行する */
+    static <T> T retryUntil(Supplier<T> probe, long timeoutMs, long intervalMs,
+                            LongSupplier nowMs, LongConsumer sleepMs) {
+        long deadline = nowMs.getAsLong() + timeoutMs;
+        while (true) {
+            T hit = probe.get();
+            if (hit != null) return hit;
+            long remaining = deadline - nowMs.getAsLong();
+            if (remaining <= 0) return null;
+            sleepMs.accept(Math.min(intervalMs, remaining));
+        }
+    }
+
     /** InputService.focusedInput と同じ優先順位で入力欄を探す */
     private static AccessibilityNodeInfo focusedInput(UiAutomation ua, int display) {
         SparseArray<List<AccessibilityWindowInfo>> all = ua.getWindowsOnAllDisplays();
+        if (all == null) return null;
         if (display > 0) {
             List<AccessibilityWindowInfo> ws = all.get(display);
             if (ws != null) for (AccessibilityWindowInfo w : ws) {
+                if (w == null) continue;
                 AccessibilityNodeInfo root = w.getRoot();
                 AccessibilityNodeInfo f = root == null ? null : root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
                 if (f != null && f.isEditable()) return f;
@@ -232,7 +315,10 @@ public final class ShellTool {
         AccessibilityNodeInfo fallback = null;
         for (int i = 0; i < all.size(); i++) {
             int displayId = all.keyAt(i);
-            for (AccessibilityWindowInfo w : all.valueAt(i)) {
+            List<AccessibilityWindowInfo> ws = all.valueAt(i);
+            if (ws == null) continue;
+            for (AccessibilityWindowInfo w : ws) {
+                if (w == null) continue;
                 AccessibilityNodeInfo root = w.getRoot();
                 AccessibilityNodeInfo f = root == null ? null : root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
                 if (f == null || !f.isEditable()) continue;
@@ -304,12 +390,12 @@ public final class ShellTool {
                 return;
             }
             if (p.length == 4 && p[0] == ClipData.class) {
-                // Android 12-13 (API 31-33): (ClipData, callingPkg, attributionTag, userId)
+                // 一部の Android 12-13 / メーカー独自版: (ClipData, callingPkg, attributionTag, userId)
                 m.invoke(icb, clip, SHELL_PKG, null, 0);
                 return;
             }
             if (p.length == 3 && p[0] == ClipData.class) {
-                // Android 11 (API 30): (ClipData, callingPkg, userId)
+                // Android 11-13 (API 30-33, AOSP): (ClipData, callingPkg, userId)
                 m.invoke(icb, clip, SHELL_PKG, 0);
                 return;
             }

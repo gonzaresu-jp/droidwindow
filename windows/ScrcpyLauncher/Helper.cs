@@ -22,8 +22,11 @@ internal static partial class Helper
     /// 0.9.21 以降のヘルパーはユーザー補助サービスを使わず、ShellTool（app_process）と SESSION_END を使う
     static readonly Version NoA11yVersion = new(0, 9, 21);
 
-    static bool UsesLegacyA11y(string? version) =>
+    internal static bool UsesLegacyA11y(string? version) =>
         version != null && Version.TryParse(version, out var v) && v < NoA11yVersion;
+
+    internal static bool? ParseA11yStatus(string? value) =>
+        value switch { "true" => true, "false" => false, _ => null };
 
     /// スマホのヘルパーが同梱の版より古いか（"0.4.0 以前" のように版が読めないものも古いとみなす）
     public static bool IsOutdated(string? version) =>
@@ -55,7 +58,7 @@ internal static partial class Helper
             return new(true, L.T("0.4.0 以前", "0.4.0 or earlier", "0.4.0 或更早"), null, null, wifi);
         // 同じ名前が二度出ても落ちないよう、最初のものを使う（古いヘルパーが返す Wi-Fi の名前に ; や = が入っていても、ほかの値を壊さない）
         var kv = data.Split(';').Select(p => p.Split('=', 2)).Where(p => p.Length == 2).GroupBy(p => p[0]).ToDictionary(g => g.Key, g => g.First()[1]);
-        bool? a11y = kv.GetValueOrDefault("a11y") switch { "true" => true, "false" => false, _ => null };
+        bool? a11y = ParseA11yStatus(kv.GetValueOrDefault("a11y"));
         return new(true, kv.GetValueOrDefault("version"), a11y,
             kv.GetValueOrDefault("trusted")?.Replace("|", L.T("、", ", ", "、")), wifi,
             kv.TryGetValue("grant", out var g) ? g == "true" : null);
@@ -249,23 +252,40 @@ internal static partial class Helper
 
     internal static (int Code, string Output) ParseShellToolOutput(int code, string raw)
     {
+        if (code == -1 && raw == "timeout") return (1, "error=timeout");
         var line = raw.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? "";
         if (line == "no_helper") return (1, "no_helper");
         if (line is "ok" or "no_focus" or "locked" or "failed" || line.StartsWith("error=", StringComparison.Ordinal))
             return (code, line);
-        return (1, "no_shell_tool");
+        // 旧ヘルパー（0.9.20 以下）で ShellTool クラスが存在しないときだけ no_shell_tool として旧方式へフォールバックする
+        if (raw.Contains("ClassNotFoundException", StringComparison.Ordinal)
+            || raw.Contains("NoClassDefFoundError", StringComparison.Ordinal)
+            || raw.Contains("Missing class when invoking static main", StringComparison.Ordinal))
+            return (1, "no_shell_tool");
+        return (1, line.Length > 0 ? "error=" + line : "error=no_response");
     }
 
-    /// 通知の番号 id を押したときの画面（contentIntent）を、scrcpy の仮想ディスプレイで開いてもらう（ヘルパー 0.9.3 以降）。開けたら true
-    /// 0.9.21 以降は ShellTool（com.android.shell の START_ACTIVITIES_FROM_BACKGROUND）経由で開く。
-    /// 旧ヘルパー（0.9.20 以下）では従来の OPEN_NOTICE ブロードキャストへフォールバックする
-    public static bool OpenNotice(Config cfg, string serial, int id, int display = -1)
+    internal static (bool Ok, string? Error) ResolveOpenNotice((int Code, string Output) shellResult, Func<string?> legacyFallback)
     {
-        var (code, o) = RunShellTool(cfg, serial, "open-notice", id.ToString(), display.ToString());
-        if (code == 0 && o == "ok") return true;
-        if (o != "no_shell_tool") return false;
-        return Broadcast(cfg, serial, "OPEN_NOTICE", "--ei", "id", id.ToString(), "--ei", "display", display.ToString()) == "ok";
+        var (code, o) = shellResult;
+        if (code == 0 && o == "ok") return (true, null);
+        // 通知が既に消えた・キャンセル済み・仮想ディスプレイ無しは想定内の状態なのでエラー通知を出さない
+        if (o is "error=gone" or "error=nodisplay" or "error=canceled") return (false, null);
+        var fb = legacyFallback();
+        if (fb == "ok") return (true, null);
+        if (o == "no_shell_tool")
+            return (false, fb is null or "error=gone" or "error=nodisplay" or "error=canceled" ? null : fb);
+        return (false, string.IsNullOrEmpty(o) ? (fb ?? "error=unknown") : o);
     }
+
+    /// 通知の番号 id を押したときの画面（contentIntent）を、scrcpy の仮想ディスプレイで開いてもらう（ヘルパー 0.9.3 以降）。
+    /// 0.9.21 以降は ShellTool（com.android.shell の START_ACTIVITIES_FROM_BACKGROUND）経由で開く。
+    /// 旧ヘルパー（0.9.20 以下）や ShellTool の想定外エラー時は従来の OPEN_NOTICE ブロードキャストへフォールバックする。
+    /// 成功時は (true, null)、想定内失敗時は (false, null)、想定外エラー時は (false, 理由) を返す
+    public static (bool Ok, string? Error) OpenNotice(Config cfg, string serial, int id, int display = -1) =>
+        ResolveOpenNotice(
+            RunShellTool(cfg, serial, "open-notice", id.ToString(), display.ToString()),
+            () => Broadcast(cfg, serial, "OPEN_NOTICE", "--ei", "id", id.ToString(), "--ei", "display", display.ToString()));
 
     /// PC のアプリウィンドウが閉じたときに呼ぶ（0.9.21 以降）。
     /// ほかの仮想ディスプレイが無く、画面が消えていたスマホを使い始めて誰も本体を起こさなかったときだけ KEYCODE_SLEEP で画面を消す

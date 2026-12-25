@@ -32,6 +32,8 @@ public final class RestoreReceiver extends BroadcastReceiver {
         }
         if (boot || replaced) {
             Restorer.registerNetworkTrigger(c);
+            // 旧ヘルパー（0.9.20 以下）で登録された .InputService が enabled_accessibility_services に残っていれば消す
+            Restorer.cleanupLegacyAccessibility(c);
         }
         // 信頼する Wi-Fi があれば、常駐の見張りを始める（省電力などで止められていたら、ここで始め直す。
         // バックグラウンドから始められないときは何もしない。この受信だけでも今までどおり合わせる）

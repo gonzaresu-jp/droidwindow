@@ -6,8 +6,10 @@ import android.content.ContentValues;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
+import android.os.Binder;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
+import android.os.Process;
 import android.provider.OpenableColumns;
 
 import java.io.File;
@@ -106,8 +108,15 @@ public final class ImageProvider extends ContentProvider {
         return c;
     }
 
+    /** app_process（com.android.shell / root）からの呼び出しか（マルチユーザー環境でも appId で判定） */
+    static boolean isAllowedCallerUid(int uid) {
+        if (uid < 0) return false;
+        int appId = uid % 100000;
+        return appId == Process.SHELL_UID || appId == Process.ROOT_UID;
+    }
+
     /**
-     * app_process（ShellTool。DUMP 権限を持つ com.android.shell のみ）からの IPC 窓口:
+     * app_process（ShellTool。DUMP 権限を持つ com.android.shell / root のみ）からの IPC 窓口:
      *  - take_image (arg=name)    : ロック確認＋届いた画像を rename して URI を返す
      *  - take_notice (extras=id, display) : NotifyService が保持する PendingIntent と送信先ディスプレイを返す
      *  - cancel_notice (arg=key)  : autoCancel 通知を消す
@@ -115,6 +124,13 @@ public final class ImageProvider extends ContentProvider {
     @Override public Bundle call(String method, String arg, Bundle extras) {
         android.content.Context c = getContext();
         if (c == null) return null;
+        // ContentProvider.call() は URI 権限を 1 つでも持つアプリにマニフェストの read/writePermission を通過させる。
+        // クリップボード経由で画像の URI 権限を得た無関係アプリを拒否するため、UID（shell/root）と DUMP 権限を両方検査する
+        int uid = Binder.getCallingUid();
+        if (!isAllowedCallerUid(uid)) {
+            throw new SecurityException("Unauthorized caller uid=" + uid);
+        }
+        c.enforceCallingPermission(android.Manifest.permission.DUMP, "android.permission.DUMP is required");
         if ("take_image".equals(method)) {
             Bundle out = new Bundle();
             KeyguardManager km = c.getSystemService(KeyguardManager.class);
