@@ -35,7 +35,7 @@
 
 <main><div class="wrap">
   <h1>Privacy policy</h1>
-  <p>Effective: December 6, 2026　Last updated: December 24, 2026</p>
+  <p>Effective: December 6, 2026　Last updated: December 25, 2026</p>
   <p>This policy explains the information handled by the Windows app "DroidWindow" and the Android app "DroidWindow helper" (below, "the helper"). Together, the two are called "this app".</p>
 
   <h2>Summary</h2>
@@ -106,6 +106,7 @@
       <td>So that, while you are using your phone on your PC, the phone doesn't fall asleep and stop the PC window. It is released automatically when you close the PC window.</td>
     </tr>
   </table>
+  <p>From version 0.9.21, the helper does not use an Android Accessibility service. Instead, only when needed — such as when you press Ctrl+V on your PC — the PC briefly runs a small tool inside the helper with USB / wireless debugging (adb) privileges to read the current text and cursor position of the focused input field and update it, or to place an image on the clipboard and paste it (the same mechanism is used to open the target screen when you click a forwarded notification). It never saves or sends the contents of your input fields or screen anywhere outside.</p>
   <p>The helper does not have the permission to connect to the internet (INTERNET).</p>
 
   <h2>How the Wi-Fi connection works</h2>
