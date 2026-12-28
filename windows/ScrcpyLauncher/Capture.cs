@@ -128,8 +128,17 @@ internal static unsafe partial class Capture
         }
     }
 
-    static void ShowInFolder(string path) =>
+    /// Explorer でファイルを選択した状態でフォルダーを開く
+    public static void ShowInFolder(string path) =>
         Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { "/select," + path }, UseShellExecute = false });
+
+    /// スクリーンショット（MyPictures）・録画（MyVideos）の保存フォルダーを開く（無ければ作る）
+    public static void OpenFolder(Environment.SpecialFolder root)
+    {
+        var dir = Folder(root);
+        Directory.CreateDirectory(dir);
+        Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { dir }, UseShellExecute = false });
+    }
 
     /// 録画の保存先（scrcpy の --record に渡す）。フォルダーはここで作る
     public static string RecordPath(string name)

@@ -8,7 +8,8 @@ namespace ScrcpyLauncher;
 internal static unsafe class Tray
 {
     const uint WM_TRAY = WM_APP + 1, WM_STATUS = WM_APP + 2, WM_AUTOUPDATED = WM_APP + 3;
-    const int ID_MIRROR = 1, ID_PICK = 2, ID_EXIT = 4, ID_WINDOW = 5, ID_BUY = 6, ID_RECORD_MIRROR = 8, ID_CONN = 9, ID_REPORT = 7, ID_APP = 1000, ID_RECORD = 3000, ID_SIZE = 10000;
+    const int ID_MIRROR = 1, ID_PICK = 2, ID_EXIT = 4, ID_WINDOW = 5, ID_BUY = 6, ID_RECORD_MIRROR = 8, ID_CONN = 9, ID_REPORT = 7,
+        ID_FOLDER_PICS = 10, ID_FOLDER_VIDEOS = 11, ID_APP = 1000, ID_RECORD = 3000, ID_SIZE = 10000;
     /// 画面の形の選択肢（表示名, 大きさ/密度）。--new-display に渡す。
     /// 横長・正方形は密度を下げて（240dpi）、スマホ用の拡大表示ではなくタブレット／PC 向けの表示にする
     static readonly (string Label, string Size)[] Sizes =
@@ -373,6 +374,10 @@ internal static unsafe class Tray
         var rec = CreatePopupMenu();
         for (int i = 0; i < _menuApps.Count; i++) AppendMenuW(rec, MF_STRING, ID_RECORD + i, _menuApps[i].Name.Replace("&", "&&"));
         AppendMenuW(rec, MF_STRING, ID_RECORD_MIRROR, L.T("スマホの画面をそのまま", "Phone screen (mirror)", "手机屏幕（镜像）"));
+        // スクリーンショット・録画の保存先を開く
+        AppendMenuW(rec, MF_SEPARATOR, 0, null);
+        AppendMenuW(rec, MF_STRING, ID_FOLDER_PICS, L.T("スクリーンショットの保存先を開く", "Open screenshots folder", "打开截图文件夹"));
+        AppendMenuW(rec, MF_STRING, ID_FOLDER_VIDEOS, L.T("録画の保存先を開く", "Open recordings folder", "打开录像文件夹"));
         AppendMenuW(m, MF_POPUP, rec, L.T("録画して開く", "Open and record", "打开并录屏"));
         // スマホを選ぶ・切る・つなぐ・足す・一覧から外す
         AppendMenuW(m, MF_POPUP, PhoneMenu(cfg), L.T("スマホ", "Phones", "手机"));
@@ -480,6 +485,8 @@ internal static unsafe class Tray
             case >= ID_FORGET and < ID_FORGET + MaxPhones when cmd - ID_FORGET < _menuPhones.Count: PhoneAction(_menuPhones[cmd - ID_FORGET].Hw, _menuPhones[cmd - ID_FORGET].Name, ID_FORGET); break;
             case ID_MIRROR: Background(null); break;
             case ID_REPORT: { var owner = _hwnd; ThreadPool.QueueUserWorkItem(_ => Diag.CopyAndOpenIssue(owner)); break; }
+            case ID_FOLDER_PICS: OpenFolder(Environment.SpecialFolder.MyPictures); break;
+            case ID_FOLDER_VIDEOS: OpenFolder(Environment.SpecialFolder.MyVideos); break;
             case ID_RECORD_MIRROR: Background(null, true); break;
             case >= ID_RECORD when cmd - ID_RECORD < _menuApps.Count: Background(_menuApps[cmd - ID_RECORD].Package, true); break;
             case ID_PICK: MainWindow.Open(MainWindow.Tab.Apps); break;
@@ -491,6 +498,12 @@ internal static unsafe class Tray
                 break;
             case >= ID_APP when cmd - ID_APP < _menuApps.Count: Background(_menuApps[cmd - ID_APP].Package); break;
         }
+    }
+
+    static void OpenFolder(Environment.SpecialFolder root)
+    {
+        try { Capture.OpenFolder(root); }
+        catch (Exception e) { Tools.Error(e.Message); }
     }
 
     static void SetSize(string package, string size) => Config.Update(cfg =>

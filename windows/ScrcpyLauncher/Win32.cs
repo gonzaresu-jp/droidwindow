@@ -87,6 +87,11 @@ internal static unsafe partial class Win32
     [LibraryImport("user32.dll")] public static partial int GetWindowTextW(nint h, char* buf, int max);
     [LibraryImport("user32.dll")] public static partial int GetWindowTextLengthW(nint h);
     [LibraryImport("user32.dll")] public static partial nint GetForegroundWindow();
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool BringWindowToTop(nint h);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool AttachThreadInput(uint idAttach, uint idAttachTo, [MarshalAs(UnmanagedType.Bool)] bool attach);
+    [LibraryImport("kernel32.dll")] public static partial uint GetCurrentThreadId();
+    [LibraryImport("user32.dll")] public static partial nint GetWindow(nint h, uint cmd);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool EnumWindows(delegate* unmanaged<nint, nint, int> proc, nint l);
     [LibraryImport("user32.dll")] public static partial nint GetDlgItem(nint h, int id);
     [LibraryImport("user32.dll")] public static partial nint GetSysColorBrush(int index);
     [LibraryImport("user32.dll")] public static partial nint LoadIconW(nint inst, nint id);

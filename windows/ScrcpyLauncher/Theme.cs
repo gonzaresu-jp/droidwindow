@@ -438,8 +438,10 @@ internal static unsafe partial class Theme
                 if (_hot == h) { _hot = 0; InvalidateRect(h, 0, 0); }
                 break;
             case 0x0203 /* WM_LBUTTONDBLCLK */:
-                // 自前で描くボタンは、すばやく 2 回押すと 2 回目がダブルクリック（BN_DOUBLECLICKED）になり、押したことにならない。
+                // ホームのアプリのタイルは、ダブルクリックで 2 回起動しない（1 回目のクリックだけで起動する）。
+                // それ以外の自前で描くボタンは、すばやく 2 回押すと 2 回目がダブルクリック（BN_DOUBLECLICKED）になり、押したことにならないので、
                 // 2 回目もふつうの押下として扱う（トグルが 2 回切り替わる・ボタンが 2 回押される）
+                if (_tiles.Contains(h)) return 0;
                 return DefSubclassProc(h, 0x0201 /* WM_LBUTTONDOWN */, w, l);
             case 0x00F0 /* BM_GETCHECK */:
                 if (_checked.TryGetValue(h, out var c)) return c ? 1 : 0;

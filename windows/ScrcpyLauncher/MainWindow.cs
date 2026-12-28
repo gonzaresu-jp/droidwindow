@@ -15,7 +15,7 @@ internal static unsafe partial class MainWindow
     public const int ContentWidth = 640, ContentHeight = 680;
     /// 左の帯（ロゴとタブ）の幅と、ロゴの部分の高さ
     const int NavWidth = 200, HeaderHeight = 72, ContentX = NavWidth + 4, ContentY = 0;
-    const int ID_NAV = 100, ID_MIRROR = 101, ID_PICK = 102, ID_PHONE = 103, ID_BUY = 104, ID_APP = 200, MaxAppButtons = 12;
+    const int ID_NAV = 100, ID_MIRROR = 101, ID_PICK = 102, ID_PHONE = 103, ID_BUY = 104, ID_SHOTS = 105, ID_VIDEOS = 106, ID_APP = 200, MaxAppButtons = 12;
     const int IDOK = 1, IDCANCEL = 2;
     const uint WM_STATUS = WM_APP + 10, WM_PHONECHANGED = WM_APP + 11, WM_ACTIVATE = 0x0006, LB_SETCURSEL = 0x186, LB_GETCURSEL = 0x188;
     const int SW_RESTORE = 9;
@@ -216,7 +216,10 @@ internal static unsafe partial class MainWindow
         _buy = Child(_home, "BUTTON", "", WS_TABSTOP, 404, 87, 220, 34, ID_BUY);
         _mirror = Child(_home, "BUTTON", L.T("スマホの画面をそのまま表示", "Mirror the phone screen", "镜像手机屏幕"), WS_TABSTOP | BS_DEFPUSHBUTTON, 16, 290, 300, 36, ID_MIRROR);
         _pick = Child(_home, "BUTTON", L.T("アプリを選ぶ…", "Choose apps…", "选择应用…"), WS_TABSTOP, 324, 290, 160, 36, ID_PICK);
-        Theme.Title(Child(_home, "STATIC", L.T("スマホとヘルパーの状態", "Phone and helper app status", "手机与助手应用状态"), 0, 16, 346, 608, 26, 0));
+        Theme.Title(Child(_home, "STATIC", L.T("スマホとヘルパーの状態", "Phone and helper app status", "手机与助手应用状态"), 0, 16, 346, 280, 26, 0));
+        // スクリーンショット・録画の保存先を開く
+        Child(_home, "BUTTON", L.T("スクショの保存先", "Screenshots folder", "截图文件夹"), WS_TABSTOP, 304, 340, 150, 32, ID_SHOTS);
+        Child(_home, "BUTTON", L.T("録画の保存先", "Recordings folder", "录像文件夹"), WS_TABSTOP, 460, 340, 148, 32, ID_VIDEOS);
         StatusWindow.Create(_home, 0, 380, ContentHeight - 380);
         UpdateConnection();
         FillApps();
@@ -291,6 +294,12 @@ internal static unsafe partial class MainWindow
         StatusChanged();
     }
 
+    static void OpenCaptureFolder(Environment.SpecialFolder root)
+    {
+        try { Capture.OpenFolder(root); }
+        catch (Exception e) { Tools.Error(_hwnd, e.Message); }
+    }
+
     /// アプリ（package が null ならスマホの画面そのまま）を開く。トレイのプロセスならトレイが開き、
     /// コマンドから開いた画面なら、ショートカットと同じく別のプロセスに任せる（この画面を閉じても開いたままにするため）
     static void Launch(string? package)
@@ -320,6 +329,8 @@ internal static unsafe partial class MainWindow
                 else if (id == ID_PICK) Select(Tab.Apps);
                 else if (id == ID_PHONE) Tray.ChoosePhone(_hwnd);
                 else if (id == ID_BUY) License.OpenStore();
+                else if (id == ID_SHOTS) OpenCaptureFolder(Environment.SpecialFolder.MyPictures);
+                else if (id == ID_VIDEOS) OpenCaptureFolder(Environment.SpecialFolder.MyVideos);
                 else if (id >= ID_APP && id - ID_APP < _apps.Count) Launch(_apps[id - ID_APP].Package);
                 return 0;
             case WM_DESTROY:
