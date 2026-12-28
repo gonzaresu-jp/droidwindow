@@ -13,9 +13,10 @@
     <string name="notify_hidden">新しい通知があります</string>
 
     <string name="share_ok">PC のクリップボードにコピーしました</string>
-    <string name="share_not_connected">PC につながっていません（PC でアプリかスマホの画面を一度開くと使えます）</string>
+    <string name="share_not_connected">PC につながっていません（PC で DroidWindow を起動し、スマホとつながっている状態でもう一度試してください）</string>
     <string name="share_failed">PC にコピーできませんでした（%1$s）</string>
     <string name="share_too_large">画像が大きすぎて、PC にコピーできませんでした</string>
+    <string name="share_text_too_large">テキストが長すぎて、PC にコピーできませんでした</string>
 
     <string name="main_toggle">Wi-Fi に合わせてワイヤレスデバッグを自動で切り替える</string>
     <string name="main_trusted_head">\n信頼する Wi-Fi（ここでだけワイヤレスデバッグをオン。ほかの Wi-Fi ではオフ）</string>
@@ -54,7 +55,7 @@
     <string name="check_permission">権限 WRITE_SECURE_SETTINGS（ワイヤレスデバッグの自動切り替えに必要）</string>
     <string name="check_notify">PC への通知の転送（任意）</string>
     <string name="steps_head">つなぎかた</string>
-    <string name="steps">1. このスマホで開発者向けオプションと USB デバッグをオンにします。\n2. 初回は USB ケーブルで PC につなぎ、PC で DroidWindow を開きます。PC の「はじめに」の案内（トレイのアイコンを左クリックして開く画面の「はじめに」のタブ）に沿って進めてください。\n3. 次からは、スマホと PC が同じ Wi-Fi にいれば Wi-Fi でつながります（下で Wi-Fi を信頼してください）。\n4. PC でアプリを選ぶと、ウィンドウで開きます。\n5. 写真などを PC へ送るときは、フォトなどの「共有」→ アプリの一覧の「PC にコピー」を選びます（上の「コピー」ボタンはスマホの中だけにコピーします）。</string>
+    <string name="steps">1. このスマホで開発者向けオプションと USB デバッグをオンにします。\n2. 初回は USB ケーブルで PC につなぎ、PC で DroidWindow を開きます。PC の「はじめに」の案内（トレイのアイコンを左クリックして開く画面の「はじめに」のタブ）に沿って進めてください。\n3. 次からは、スマホと PC が同じ Wi-Fi にいれば Wi-Fi でつながります（下で Wi-Fi を信頼してください）。\n4. PC でアプリを選ぶと、ウィンドウで開きます。\n5. 写真や URL・テキストを PC へ送るときは、アプリの「共有」→「PC にコピー」を選びます（上の「コピー」ボタンはスマホの中だけにコピーします）。</string>
     <string name="btn_dev_settings">開発者向けオプションを開く</string>
     <string name="btn_wireless_debugging">ワイヤレス デバッグを開く（QR コード用）</string>
     <string name="btn_wifi_settings">Wi-Fi の設定を開く</string>

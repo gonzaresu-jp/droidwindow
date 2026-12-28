@@ -40,6 +40,9 @@ static unsafe class Tests
         Run("SESSION_END 判定: 猶予中の wait 応答と 1 回限りの再試行", SessionEndDecision);
         Run("アプリ保存: 形を変えたアプリだけ新しい形にし、ほかは今の設定の形とウィンドウを残す", PickerMerge);
         Run("通知フィルタ: すべてのアプリ / PC で開くアプリのみ", NotifyFilter);
+        Run("テキスト共有: 本文の SHA-256 が一致する UTF-8 のみ受け取る", TextShare);
+        Run("通り道: 本文の違うテキスト・不正な見出しは断る", TextRefused);
+        Run("貼り付け失敗の分類: 一時的失敗はトレイ通知、要対処はモーダル", PasteErrorClassification);
         Console.WriteLine(_failed == 0 ? "OK" : $"失敗: {_failed} 件");
         return _failed == 0 ? 0 : 1;
     }
@@ -411,5 +414,53 @@ static unsafe class Tests
         Check(!Channel.NotificationAllowed(cfg, "com.example.b"), "PC で開かないアプリは出さない");
         cfg.PinnedApps.Clear();
         Check(!Channel.NotificationAllowed(cfg, "com.example.a"), "ピン留めが無ければ何も出さない");
+    }
+
+    static void TextShare()
+    {
+        // "hello" の UTF-8 と SHA-256（Android 側の ChannelTest.java と同じ値）
+        const string helloSha = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+        byte[] hello = "hello"u8.ToArray();
+        Check(Channel.ReadText(new MemoryStream(hello), ["TXT", "5", helloSha]) == "hello", "ASCII テキスト");
+
+        var jp = "https://droidwindow.app/\nこんにちは";
+        var jpBytes = Encoding.UTF8.GetBytes(jp);
+        var jpSha = Hex(SHA256.HashData(jpBytes));
+        Check(Channel.ReadText(new MemoryStream(jpBytes), ["TXT", jpBytes.Length.ToString(), jpSha]) == jp, "UTF-8 複数行テキスト");
+
+        // 改ざん・見出し不正は null
+        var tampered = (byte[])hello.Clone();
+        tampered[0] ^= 1;
+        Check(Channel.ReadText(new MemoryStream(tampered), ["TXT", "5", helloSha]) == null, "本文改ざん");
+        Check(Channel.ReadText(new MemoryStream(hello), ["TXT", "5", new string('0', 64)]) == null, "SHA-256 不一致");
+        foreach (var h in new[] { "TXT 5", "TXT 0 " + helloSha, "TXT 1048577 " + helloSha, "TXT 5 " + helloSha[1..], "TXT 5 z" + helloSha[1..] })
+            Check(Channel.ReadText(new MemoryStream(hello), h.Split(' ')) == null, h);
+    }
+
+    static void TextRefused()
+    {
+        foreach (var head in new[] { "TXT 5 " + new string('0', 64), "TXT 5", "TXT 0 " + new string('0', 64) })
+        {
+            using var c = Dial();
+            Open(c, head);
+            if (head.StartsWith("TXT 5 ", StringComparison.Ordinal)) c.GetStream().Write("hello"u8);
+            Check(Line(c) == "NG", head);
+        }
+    }
+
+    static void PasteErrorClassification()
+    {
+        Check(KeyHook.ClassifyPasteShellResult(0, "ok").Message == null, "paste ok");
+        Check(KeyHook.ClassifyPasteShellResult(1, "no_focus") is { Message: not null, Modal: false }, "paste no_focus -> balloon");
+        Check(KeyHook.ClassifyPasteShellResult(1, "failed") is { Message: not null, Modal: false }, "paste failed -> balloon");
+        Check(KeyHook.ClassifyPasteShellResult(1, "no_helper") is { Message: not null, Modal: true }, "paste no_helper -> modal");
+        Check(KeyHook.ClassifyPasteShellResult(1, "error=boom") is { Message: not null, Modal: true }, "paste error -> modal");
+
+        Check(KeyHook.ClassifyPasteImageShellResult(0, "ok").Message == null, "image ok");
+        Check(KeyHook.ClassifyPasteImageShellResult(3, "locked") is { Message: not null, Modal: false }, "image locked -> balloon");
+        Check(KeyHook.ClassifyPasteImageShellResult(1, "no_focus") is { Message: not null, Modal: false }, "image no_focus -> balloon");
+        Check(KeyHook.ClassifyPasteImageShellResult(1, "failed") is { Message: not null, Modal: false }, "image failed -> balloon");
+        Check(KeyHook.ClassifyPasteImageShellResult(1, "no_helper") is { Message: not null, Modal: true }, "image no_helper -> modal");
+        Check(KeyHook.ClassifyPasteImageShellResult(1, "error=boom") is { Message: not null, Modal: true }, "image error -> modal");
     }
 }

@@ -10,7 +10,7 @@ namespace ScrcpyLauncher;
 /// NativeAOT なので System.Drawing は使わず、PNG は自前で書く（無圧縮の 24/32 ビットだけ対応。それ以外は null）
 internal static unsafe partial class ClipboardImage
 {
-    const uint CF_DIB = 8, BI_RGB = 0, BI_BITFIELDS = 3;
+    const uint CF_DIB = 8, CF_UNICODETEXT = 13, BI_RGB = 0, BI_BITFIELDS = 3;
 
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool OpenClipboard(nint h);
     [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool CloseClipboard();
@@ -42,6 +42,26 @@ internal static unsafe partial class ClipboardImage
             {
                 EmptyClipboard();
                 return Put(CF_DIB, dib) & Put(CF_PNG, png);
+            }
+            finally { CloseClipboard(); }
+        }
+        return false;
+    }
+
+    /// テキストを PC のクリップボードに入れる（CF_UNICODETEXT）。
+    /// 持ち主のウィンドウが無いと SetClipboardData が失敗するので、トレイのウィンドウを持ち主にする
+    public static bool WriteText(string text)
+    {
+        var owner = Win32.FindWindowW("ScrcpyLauncherTray", null);
+        var normalized = text.Replace("\0", "").Replace("\r\n", "\n").Replace("\n", "\r\n");
+        var bytes = System.Text.Encoding.Unicode.GetBytes(normalized + "\0");
+        for (int i = 0; i < 5; i++)
+        {
+            if (!OpenClipboard(owner)) { Thread.Sleep(10); continue; }
+            try
+            {
+                EmptyClipboard();
+                return Put(CF_UNICODETEXT, bytes);
             }
             finally { CloseClipboard(); }
         }

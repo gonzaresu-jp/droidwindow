@@ -258,6 +258,7 @@ internal static unsafe partial class Launcher
         // 0.9.18 からは黒い覆いを使わず、0.9.21 からはユーザー補助も使わない）
         string? helperVersion = null;
         bool helperPower = package != null && Helper.HandlesPower(cfg, serial, out helperVersion);
+        bool mirrorHelper = package == null && Helper.IsInstalled(cfg, serial);
         // ヘルパーが同梱の版より古ければ、トレイに知らせる。更新はトレイがつながったときに行う
         // （ここで更新すると、ウィンドウが開くまで待たせるうえ、別のプロセスの更新と重なるため。今は使用中なのでトレイは通知だけ出す）
         if (Helper.IsOutdated(helperVersion)) Tray.NotifyHelperUpdate();
@@ -339,12 +340,12 @@ internal static unsafe partial class Launcher
         {
             int pid = proc.Id;
             try { _started[pid] = proc.StartTime; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-            Windows[pid] = new OpenWindow { Serial = serial, Display = -1, Package = package };
+            Windows[pid] = new OpenWindow { Serial = serial, Display = package == null ? 0 : -1, Package = package };
             lease.Complete(serial, pid);
             WatchWindow(pid);
-            // そのままの画面では、文字の貼り付けを scrcpy に任せる（KeyHook）
+            // そのままの画面では、文字の貼り付けは scrcpy に任せ、画像のみヘルパー導入時なら display=0 宛てに貼る（KeyHook）
             bool mirror = package == null;
-            if (mirror) KeyHook.MarkMirror(pid);
+            if (mirror) KeyHook.MarkMirror(pid, mirrorHelper);
             // 終わったら外す。Exited は EnableRaisingEvents より前に付ける（すぐ終わったときに取りこぼさないように）。
             // Session.Watch も終わったときに外す（こちらが届かなくても残らないように）
             proc.Exited += (_, _) => Forget(pid);

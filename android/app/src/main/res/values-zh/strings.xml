@@ -13,9 +13,10 @@
     <string name="notify_hidden">有新通知</string>
 
     <string name="share_ok">已复制到电脑剪贴板</string>
-    <string name="share_not_connected">未连接到电脑（请先在电脑上打开一次应用或手机画面）</string>
+    <string name="share_not_connected">未连接到电脑（请确认电脑上正在运行 DroidWindow 且已连接本手机后再重试）</string>
     <string name="share_failed">无法复制到电脑（%1$s）</string>
     <string name="share_too_large">图片太大，无法复制到电脑</string>
+    <string name="share_text_too_large">文字太长，无法复制到电脑</string>
 
     <string name="main_toggle">根据 Wi-Fi 自动开关无线调试</string>
     <string name="main_trusted_head">\n信任的 Wi-Fi（仅在这些 Wi-Fi 下开启无线调试，其他 Wi-Fi 下关闭）</string>
@@ -54,7 +55,7 @@
     <string name="check_permission">WRITE_SECURE_SETTINGS 权限（自动切换无线调试所需）</string>
     <string name="check_notify">将通知转发到电脑（可选）</string>
     <string name="steps_head">连接方法</string>
-    <string name="steps">1. 在本手机上开启开发者选项和 USB 调试。\n2. 首次使用时，用 USB 数据线连接电脑，并在电脑上打开 DroidWindow。按照电脑上的“入门指南”（左键单击托盘图标打开的窗口中的“入门”标签）操作。\n3. 之后，只要手机和电脑在同一 Wi-Fi 下，即可通过 Wi-Fi 连接（请在下方信任该 Wi-Fi）。\n4. 在电脑上选择应用，即可在窗口中打开。\n5. 要把照片等发到电脑，请在相册等应用中点“分享”→ 在应用列表中选择“复制到电脑”（上方的“复制”按钮只会复制到手机）。</string>
+    <string name="steps">1. 在本手机上开启开发者选项和 USB 调试。\n2. 首次使用时，用 USB 数据线连接电脑，并在电脑上打开 DroidWindow。按照电脑上的“入门指南”（左键单击托盘图标打开的窗口中的“入门”标签）操作。\n3. 之后，只要手机和电脑在同一 Wi-Fi 下，即可通过 Wi-Fi 连接（请在下方信任该 Wi-Fi）。\n4. 在电脑上选择应用，即可在窗口中打开。\n5. 要把照片、链接或文字发到电脑，请在应用中点“分享”→ 在应用列表中选择“复制到电脑”（上方的“复制”按钮只会复制到手机）。</string>
     <string name="btn_dev_settings">打开开发者选项</string>
     <string name="btn_wireless_debugging">打开无线调试（用于二维码）</string>
     <string name="btn_wifi_settings">打开 Wi-Fi 设置</string>

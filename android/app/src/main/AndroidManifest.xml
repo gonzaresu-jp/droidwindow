@@ -80,7 +80,7 @@
                 <action android:name="jp.yuzuki17.droidwindow.SESSION_END" />
             </intent-filter>
         </receiver>
-        <!-- 共有メニューの「PC にコピー」（画像を PC のクリップボードへ）。画面は出さない。
+        <!-- 共有メニューの「PC にコピー」（画像・テキストを PC のクリップボードへ）。画面は出さない。
              送っている途中に回転などで作り直されると二重に送るので、作り直させない -->
         <activity android:name=".ShareActivity" android:exported="true"
             android:label="@string/label_share"
@@ -91,6 +91,11 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
         <!-- スマホの通知を PC へ（PC の設定でオンにしたときだけ、PC が adb で許可する） -->

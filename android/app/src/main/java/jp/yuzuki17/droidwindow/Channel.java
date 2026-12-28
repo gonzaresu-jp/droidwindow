@@ -35,6 +35,8 @@ import javax.crypto.spec.SecretKeySpec;
  */
 final class Channel {
     static final String SOCKET = "scrcpyhelper_pc";
+    /** PC へ送るテキスト（UTF-8）の最大バイト数（PC 側の Channel.MaxText と同じ） */
+    static final int MAX_TEXT_BYTES = 1 << 20;
     private static final SecureRandom RANDOM = new SecureRandom();
 
     /** 本文の続き（画像の画素など、大きいものを流し込む） */
@@ -176,6 +178,20 @@ final class Channel {
         for (Pc pc : to) need |= pc.imgsha;
         String digest = need ? digest(body) : null;
         return requestAll(c, to, pc -> pc.imageHead(head, digest), body).contains("OK");
+    }
+
+    /** テキスト送信の見出し "TXT <UTF-8 のバイト数> <本文の SHA-256（16 進 64 桁）>" */
+    static String textHead(byte[] utf8) throws IOException {
+        return "TXT " + utf8.length + " " + digest(out -> out.write(utf8));
+    }
+
+    /** 共有されたテキスト（UTF-8 バイト列）を、覚えている PC のそれぞれへ送る。どれかが OK を返したら true */
+    static boolean sendText(Context c, byte[] utf8) throws IOException {
+        if (utf8 == null || utf8.length == 0 || utf8.length > MAX_TEXT_BYTES) return false;
+        List<Pc> to = pcs(c);
+        if (to.isEmpty()) return false;
+        String head = textHead(utf8);
+        return requestAll(c, to, pc -> head, out -> out.write(utf8)).contains("OK");
     }
 
     /** body が書くもの全体の SHA-256（16 進 64 桁）。ためずに計算する（画素は最大 64 MB ある） */
