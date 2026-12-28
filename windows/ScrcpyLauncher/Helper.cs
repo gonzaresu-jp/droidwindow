@@ -17,7 +17,7 @@ internal static partial class Helper
     /// Install が成功したときの先頭の文言（WelcomeWindow が成功かどうかの判定に使う）
     public static string InstalledMessage => L.T("ヘルパーを入れました。", "Installed the helper app.", "已安装助手应用。");
 
-    public static readonly Version BundledVersion = new(0, 9, 21);
+    public static readonly Version BundledVersion = new(0, 9, 22);
 
     /// 0.9.21 以降のヘルパーはユーザー補助サービスを使わず、ShellTool（app_process）と SESSION_END を使う
     static readonly Version NoA11yVersion = new(0, 9, 21);

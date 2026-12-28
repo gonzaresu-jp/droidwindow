@@ -47,8 +47,8 @@ android {
         applicationId "jp.yuzuki17.droidwindow"
         minSdk 30 // ワイヤレスデバッグ（adb_wifi_enabled）は Android 11 から
         targetSdk 34
-        versionCode 30
-        versionName "0.9.21" // 上げたら windows/ScrcpyLauncher/Helper.cs の BundledVersion も同じにする
+        versionCode 31
+        versionName "0.9.22" // 上げたら windows/ScrcpyLauncher/Helper.cs の BundledVersion も同じにする
     }
     signingConfigs {
         if (keystoreFile.exists()) {
