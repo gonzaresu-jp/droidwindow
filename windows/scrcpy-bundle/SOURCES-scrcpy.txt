@@ -1,9 +1,9 @@
-同梱の scrcpy（Windows 版 v5.1）に入っているライブラリの、版・ライセンス・ソースの入手先
+同梱の scrcpy（Windows 版 v5.2）に入っているライブラリの、版・ライセンス・ソースの入手先
 
-scrcpy 5.1（Apache License 2.0。ライセンス文は同じフォルダーの LICENSE.txt）
-  ソース: https://github.com/Genymobile/scrcpy/tree/v5.1（コミット 3d624f8bab1295f3e8afc104296024128f62189a）
-  配布物: https://github.com/Genymobile/scrcpy/releases/download/v5.1/scrcpy-win64-v5.1.zip
-          SHA-256 c605b06a5875f54dcceecc499dcee0eca0e3102ecfacf738660c12dbcbdc78d4（同じリリースの SHA256SUMS.txt と一致）
+scrcpy 5.2（Apache License 2.0。ライセンス文は同じフォルダーの LICENSE.txt）
+  ソース: https://github.com/Genymobile/scrcpy/tree/v5.2（コミット ac19d5fc07d4fa6c14afd90c9f882952f7a5b59b）
+  配布物: https://github.com/Genymobile/scrcpy/releases/download/v5.2/scrcpy-win64-v5.2.zip
+          SHA-256 f5f70ed1f7fa09577f1b6d79743623bfd52f325c5e4d3c37eec6771d8234e0fa（同じリリースの SHA256SUMS.txt と一致、GPG 署名検証済み）
   依存ライブラリのビルド手順: 上のソースの app/deps/*.sh と release/build_windows.sh
   （adb.exe・AdbWinApi.dll・AdbWinUsbApi.dll は scrcpy のものを使わず、AOSP のソースからビルドしたものに差し替えている。SOURCES.txt を参照）
 
@@ -11,7 +11,7 @@ FFmpeg 9.1（avcodec-63.dll・avformat-63.dll・avutil-61.dll・swresample-7.dll
   ライセンス: GNU LGPL 2.1 以降（--enable-gpl なしでビルドされている。licenses/ffmpeg/）
   ソース: https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
           SHA-256 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
-  ビルドの設定: scrcpy v5.1 の app/deps/ffmpeg.sh（各 DLL の中にも configure の引数が残っている）
+  ビルドの設定: scrcpy v5.2 の app/deps/ffmpeg.sh（各 DLL の中にも configure の引数が残っている。v5.1 から依存ライブラリの変更なし）
   avcodec-63.dll に静的に組み込まれているもの:
     dav1d 1.5.5（BSD 2-Clause。licenses/dav1d/）
       ソース: https://downloads.videolan.org/pub/videolan/dav1d/1.5.5/dav1d-1.5.5.tar.xz
@@ -32,7 +32,7 @@ libusb 1.0.30（libusb-1.0.dll）
           SHA-256 2ae28adb0bb9558c86135c4e1c11b320b0805461e207a64a6e520a114094bf07
 
 コンパイラーの実行時ライブラリ（libgcc・mingw-w64 の CRT）が静的に組み込まれている。
-  v5.1 の各ファイルには「GCC: (GNU) 15-win32」と「GCC: (GNU) 13-win32」の両方の痕跡がある（v5.0.1 は 13 だけ）。
+  v5.2 の各ファイルには「GCC: (GNU) 15-win32」と「GCC: (GNU) 13-win32」の両方の痕跡がある（v5.0.1 は 13 だけ）。
   GCC と mingw-w64 の正確な版は未確認（scrcpy のリリースは GitHub Actions の ubuntu-latest で、Ubuntu の mingw-w64 パッケージでビルドしている）。
   mingw-w64 の CRT のライセンスと表示: licenses/mingw-w64/COPYING.MinGW-w64-runtime.txt
   （https://github.com/mingw-w64/mingw-w64 の COPYING.MinGW-w64-runtime/。コミット 6bbf64ca2c67b4571e8bd46024f6cdfe2f9c4875 のもの。

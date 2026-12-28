@@ -1,16 +1,16 @@
-# 上の SOURCES-scrcpy.txt とライセンス文を書いたときの scrcpy（Windows 版 v5.1）のファイル。
+# 上の SOURCES-scrcpy.txt とライセンス文を書いたときの scrcpy（Windows 版 v5.2）のファイル。
 # 同梱する scrcpy がこれと違えば dotnet publish が止まる（版を上げたら、ライブラリの版とライセンスを調べ直して、
 # SOURCES-scrcpy.txt・licenses/・このファイルを更新する。docs/STORE.md §4-2）。
 # Google の adb（adb.exe・AdbWinApi.dll・AdbWinUsbApi.dll）と、コマンドプロンプト用の .bat / .vbs は同梱しないので載せない。
 # 行の書式: SHA-256（小文字）・空白 2 つ・scrcpy のフォルダーからの相対パス（サブフォルダーは \ 区切り）。# で始まる行は読まない
 01c12035bf35af37241298dc7ad538eb2a07e5c940437bc6876feeaa9d1951d0  LICENSE.txt
-c9397f04d06497f6c369540e7d9c2983a0d90330cce41e83ff865272929c2d19  SDL3.dll
-465e451564c2ee8c657877e87dae08432d4bb6484315d8fc804cdc00bb9e0cce  avcodec-63.dll
-3b484c9c36b96aae5b4dff3c78989c2c54785a2f4817c3103e836d6a050813b7  avformat-63.dll
-dcd1da270d5a3858fe1361a4173acd2241fd29426acec063c957145f07196983  avutil-61.dll
+a78c840cf773a5d1eb405d6b0838c15374aa89ee8212dc7fa58644e5409ea0ed  SDL3.dll
+d8ebb4f2e2e001a1a16db2e972f267dd8669259aa511f6ed6df4f8e2d909c050  avcodec-63.dll
+83f4c2b223f9780a8f0f01fa2ee5e47cbc98772fb6d0265b8d40e194d244e2e5  avformat-63.dll
+84b0d543a008437dcad2f3e0c73860e83b64fbcbb5246cccfffb1b68d14521a4  avutil-61.dll
 e394873cd3e2cc3ab0cca6212b10ed2a8a0fad11a05675c8a9fa6f26f3ae12c0  disconnected.png
-e526ebc7c3610a12d1d3cecd31f98acaf0d0d02db1ab2bdda6a5c57991ceb33b  libusb-1.0.dll
-7adb82c9634e015df3b34d7eef44a2a0fde4cd2a5d302a886e438e47f15c1739  scrcpy-server
-2d5262cff7b7848f31e42d01538de358743339ab502657aeb96213aaa9b833ce  scrcpy.exe
+1540083373f61e8255f1f5c664989320c99e3592242ece36979c4108f5aee3af  libusb-1.0.dll
+24c077cb675b72adfa759e9d46a561585201a999fba172e196de85c71aae7e56  scrcpy-server
+ab93971344fe2a46b50fd8417337abe10c86e1fd1d8f9f585a7edc9ef7b36c56  scrcpy.exe
 8e8ca237898faa16014cdd118396af53405b423f3db0508c50cc3edce08eb313  scrcpy.png
-f146320fbe04d746b61228ce78c3df3bf5739e60748bb2f87facbf85c8080f0b  swresample-7.dll
+81a4123012dddac9e3f807b751f642df419d2b58a166673a5b5fdd9c058270ba  swresample-7.dll
