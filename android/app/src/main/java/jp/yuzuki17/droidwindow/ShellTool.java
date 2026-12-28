@@ -378,11 +378,11 @@ public final class ShellTool {
         }
     }
 
-    /** InputService.focusedInput と同じ優先順位で入力欄を探す */
+    /** InputService.focusedInput と同じ優先順位で入力欄を探す。display >= 0 なら指定ディスプレイ（0 = 本体ミラーリング）のみを見る */
     private static AccessibilityNodeInfo focusedInput(UiAutomation ua, int display) {
         SparseArray<List<AccessibilityWindowInfo>> all = ua.getWindowsOnAllDisplays();
         if (all == null) return null;
-        if (display > 0) {
+        if (display >= 0) {
             List<AccessibilityWindowInfo> ws = all.get(display);
             if (ws != null) for (AccessibilityWindowInfo w : ws) {
                 if (w == null) continue;

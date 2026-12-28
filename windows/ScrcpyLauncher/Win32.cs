@@ -35,6 +35,20 @@ internal static unsafe partial class Win32
     [StructLayout(LayoutKind.Sequential)]
     public struct POINT { public int X, Y; }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BROWSEINFOW
+    {
+        public nint hwndOwner, pidlRoot;
+        public char* pszDisplayName, lpszTitle;
+        public uint ulFlags;
+        public delegate* unmanaged<nint, uint, nint, nint, int> lpfn;
+        public nint lParam;
+        public int iImage;
+    }
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     public struct NOTIFYICONDATAW
     {
@@ -87,6 +101,11 @@ internal static unsafe partial class Win32
     [LibraryImport("user32.dll")] public static partial int GetWindowTextW(nint h, char* buf, int max);
     [LibraryImport("user32.dll")] public static partial int GetWindowTextLengthW(nint h);
     [LibraryImport("user32.dll")] public static partial nint GetForegroundWindow();
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool BringWindowToTop(nint h);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool AttachThreadInput(uint idAttach, uint idAttachTo, [MarshalAs(UnmanagedType.Bool)] bool attach);
+    [LibraryImport("kernel32.dll")] public static partial uint GetCurrentThreadId();
+    [LibraryImport("user32.dll")] public static partial nint GetWindow(nint h, uint cmd);
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool EnumWindows(delegate* unmanaged<nint, nint, int> proc, nint l);
     [LibraryImport("user32.dll")] public static partial nint GetDlgItem(nint h, int id);
     [LibraryImport("user32.dll")] public static partial nint GetSysColorBrush(int index);
     [LibraryImport("user32.dll")] public static partial nint LoadIconW(nint inst, nint id);
@@ -100,9 +119,23 @@ internal static unsafe partial class Win32
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial uint RegisterWindowMessageW(string s);
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial nint FindWindowW(string cls, string? title);
     [LibraryImport("user32.dll")] public static partial uint GetDpiForSystem();
+    [LibraryImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool AdjustWindowRectEx(ref RECT r, uint style, [MarshalAs(UnmanagedType.Bool)] bool menu, uint ex);
+    [LibraryImport("user32.dll")] public static partial short GetKeyState(int key);
+    [LibraryImport("comctl32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetWindowSubclass(nint h, delegate* unmanaged<nint, uint, nint, nint, nuint, nuint, nint> proc, nuint id, nuint data);
+    [LibraryImport("comctl32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool RemoveWindowSubclass(nint h, delegate* unmanaged<nint, uint, nint, nint, nuint, nuint, nint> proc, nuint id);
+    [LibraryImport("comctl32.dll")] public static partial nint DefSubclassProc(nint h, uint msg, nint w, nint l);
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial int SetCurrentProcessExplicitAppUserModelID(string id);
     [LibraryImport("shell32.dll")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool Shell_NotifyIconW(uint msg, in NOTIFYICONDATAW d);
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)] public static partial nint ExtractIconW(nint inst, string file, uint index);
+    [LibraryImport("shell32.dll")] public static partial nint SHBrowseForFolderW(ref BROWSEINFOW bi);
+    [LibraryImport("shell32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SHGetPathFromIDListW(nint pidl, char* path);
+    [LibraryImport("ole32.dll")] public static partial int CoInitializeEx(nint reserved, uint coInit);
+    [LibraryImport("ole32.dll")] public static partial void CoUninitialize();
+    [LibraryImport("ole32.dll")] public static partial void CoTaskMemFree(nint pv);
     [LibraryImport("kernel32.dll")] public static partial nint GetModuleHandleW(nint name);
     [LibraryImport("kernel32.dll")] public static partial uint GetACP();
     [LibraryImport("kernel32.dll")]
@@ -129,6 +162,43 @@ internal static unsafe partial class Win32
         var buf = stackalloc char[512];
         int n = GetWindowTextW(h, buf, 512);
         return new string(buf, 0, n);
+    }
+
+    /// フォルダーを選ぶダイアログを開く（キャンセルなら null）。initial がフォルダーなら、そこを選んだ状態で開く
+    public static string? PickFolder(nint owner, string title, string initial)
+    {
+        const uint BIF_RETURNONLYFSDIRS = 0x1, BIF_EDITBOX = 0x10, BIF_NEWDIALOGSTYLE = 0x40;
+        int hr = CoInitializeEx(0, 2 /* COINIT_APARTMENTTHREADED */);
+        try
+        {
+            var display = stackalloc char[260];
+            fixed (char* t = title)
+            fixed (char* init = initial)
+            {
+                var bi = new BROWSEINFOW
+                {
+                    hwndOwner = owner, pszDisplayName = display, lpszTitle = t,
+                    ulFlags = BIF_RETURNONLYFSDIRS | BIF_EDITBOX | BIF_NEWDIALOGSTYLE,
+                    lpfn = &BrowseProc, lParam = (nint)init,
+                };
+                nint pidl = SHBrowseForFolderW(ref bi);
+                if (pidl == 0) return null;
+                try
+                {
+                    var path = stackalloc char[260];
+                    return SHGetPathFromIDListW(pidl, path) ? new string(path) : null;
+                }
+                finally { CoTaskMemFree(pidl); }
+            }
+        }
+        finally { if (hr >= 0) CoUninitialize(); }
+    }
+
+    [UnmanagedCallersOnly]
+    static int BrowseProc(nint h, uint msg, nint w, nint l)
+    {
+        if (msg == 1 /* BFFM_INITIALIZED */) SendMessageW(h, 0x467 /* BFFM_SETSELECTIONW */, 1, l);
+        return 0;
     }
 
     public static void RegisterClass(string name, delegate* unmanaged<nint, uint, nint, nint, nint> proc)

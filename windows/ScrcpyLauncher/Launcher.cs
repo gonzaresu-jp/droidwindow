@@ -1,18 +1,138 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace ScrcpyLauncher;
 
-internal static partial class Launcher
+internal static unsafe partial class Launcher
 {
     /// 最後に scrcpy を起動した端末（どの scrcpy のウィンドウか分からないときの、トレイのキー処理の送り先）
     public static string? LastSerial;
 
-    /// トレイが開いた scrcpy のプロセスごとの、端末と仮想ディスプレイの番号（分かるまでは -1）。
-    /// 貼り付け・入力の切り替え・通知を開く先を、前面のウィンドウのもの（そのスマホの、その画面）にするため
-    public static readonly System.Collections.Concurrent.ConcurrentDictionary<int, (string Serial, int Display)> Windows = new();
+    /// トレイが開いた scrcpy のプロセスごとの情報（端末・仮想ディスプレイの番号・アプリのパッケージ・ウィンドウ）。
+    /// 貼り付け・入力の切り替え・通知を開く先を、前面のウィンドウのもの（そのスマホの、その画面）にするため。
+    /// 仮想ディスプレイの番号は分かるまで -1。パッケージが null ならスマホの画面そのまま（ミラーリング）
+    public sealed class OpenWindow
+    {
+        public string Serial = "";
+        public int Display = -1;
+        public string? Package;
+        public nint Hwnd;
+    }
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<int, OpenWindow> Windows = new();
 
     /// トレイが開いた scrcpy のプロセスの起動時刻（PID が別のプロセスに使い回されたときに、取り違えて閉じないため）
     static readonly System.Collections.Concurrent.ConcurrentDictionary<int, DateTime> _started = new();
+
+    /// 起動処理中の app（パッケージまたはミラーリング）を見分ける印。連続で押されたときの二重起動を防ぎ、軽く知らせる
+    sealed class LaunchLease : IDisposable
+    {
+        readonly string _key;
+        readonly System.Threading.ManualResetEventSlim _done = new(false);
+        public string Serial = "";
+        public int Pid;
+        public LaunchLease(string key) => _key = key;
+        public void Complete(string serial, int pid) { Serial = serial; Pid = pid; _done.Set(); }
+        public bool Wait(int ms) => _done.Wait(ms);
+        public void Dispose()
+        {
+            lock (_launchGate) _launching.TryRemove(new KeyValuePair<string, LaunchLease>(_key, this));
+            _done.Set();
+        }
+    }
+    static readonly object _launchGate = new();
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, LaunchLease> _launching = new();
+
+    /// 起動中のアプリの表示名（通知・フィードバック用）
+    static string LaunchName(Config cfg, string? package, string? title) =>
+        package == null ? L.T("スマホの画面", "Phone screen", "手机屏幕")
+        : cfg.PinnedApps.FirstOrDefault(p => p.Package == package)?.Name ?? title ?? package;
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct EnumState { public int Pid; public nint Found; }
+
+    [UnmanagedCallersOnly]
+    static int EnumWindowProc(nint h, nint l)
+    {
+        var st = (EnumState*)l;
+        Win32.GetWindowThreadProcessId(h, out var pid);
+        if (pid != (uint)st->Pid || !Win32.IsWindowVisible(h)) return 1;
+        // 所有されていないトップレベルのウィンドウ（scrcpy のメインウィンドウ）だけ
+        if (Win32.GetWindow(h, 4 /* GW_OWNER */) != 0) return 1;
+        st->Found = h;
+        return 0;
+    }
+
+    /// pid の scrcpy のトップレベルウィンドウを探す（無ければ 0）
+    static nint FindScrcpyWindow(int pid)
+    {
+        var st = new EnumState { Pid = pid };
+        Win32.EnumWindows(&EnumWindowProc, (nint)(&st));
+        return st.Found;
+    }
+
+    /// 起動直後の scrcpy のウィンドウハンドルを覚えておく（前面に出すときにすぐ使うため。届かなくても Foreground で探し直す）
+    static void WatchWindow(int pid) => ThreadPool.QueueUserWorkItem(_ =>
+    {
+        try
+        {
+            for (int i = 0; i < 100; i++)
+            {
+                if (!Windows.TryGetValue(pid, out var w)) return;
+                if (w.Hwnd == 0 || !Win32.IsWindow(w.Hwnd)) w.Hwnd = FindScrcpyWindow(pid);
+                if (w.Hwnd != 0 && w.Display >= 0) return;
+                Thread.Sleep(100);
+            }
+        }
+        catch (Exception) { }
+    });
+
+    /// scrcpy のウィンドウを前面に出す（最小化されていれば元に戻す）。pid がトレイの開いた scrcpy でなければ false
+    public static bool Foreground(int pid)
+    {
+        if (!Windows.TryGetValue(pid, out var w)) return false;
+        using var p = OurProcess(pid);
+        if (p == null) { Forget(pid); return false; }
+        var hwnd = w.Hwnd;
+        if (hwnd == 0 || !Win32.IsWindow(hwnd))
+        {
+            hwnd = FindScrcpyWindow(pid);
+            if (hwnd == 0)
+            {
+                try { p.Refresh(); hwnd = p.MainWindowHandle; }
+                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { return false; }
+            }
+            w.Hwnd = hwnd;
+        }
+        if (hwnd == 0 || !Win32.IsWindow(hwnd)) return false;
+        if (Win32.IsIconic(hwnd)) Win32.ShowWindow(hwnd, 9 /* SW_RESTORE */);
+        else Win32.ShowWindow(hwnd, 5 /* SW_SHOW */);
+        if (!Win32.SetForegroundWindow(hwnd))
+        {
+            // 前面の権利が無いとき（別のプロセスが前面のとき）は、前面のスレッドに一時的に入力をつないで頼む
+            var fg = Win32.GetForegroundWindow();
+            uint cur = Win32.GetCurrentThreadId();
+            uint fgTid = fg != 0 ? Win32.GetWindowThreadProcessId(fg, out _) : 0;
+            bool attached = fgTid != 0 && fgTid != cur && Win32.AttachThreadInput(cur, fgTid, true);
+            try { Win32.BringWindowToTop(hwnd); Win32.SetForegroundWindow(hwnd); }
+            finally { if (attached) Win32.AttachThreadInput(cur, fgTid, false); }
+        }
+        return true;
+    }
+
+    /// 同じ端末・同じアプリの既存ウィンドウがあれば前面に出す。あれば true（Opened も埋める）
+    static bool ForegroundExisting(string serial, string? package, Opened? opened)
+    {
+        foreach (var (pid, w) in Windows)
+        {
+            if (w.Serial != serial || w.Package != package) continue;
+            using var p = OurProcess(pid);
+            if (p == null) { Forget(pid); continue; }
+            Foreground(pid);
+            if (opened != null) { opened.Serial = serial; opened.Pid = pid; }
+            return true;
+        }
+        return false;
+    }
 
     /// 終わった scrcpy を一覧から外す（Exited と Session.Watch の両方から呼ぶ）
     public static void Forget(int pid)
@@ -97,6 +217,32 @@ internal static partial class Launcher
             Tools.Error(L.T("スマホが見つかりません。\n・USB で繋ぐ、または\n・スマホのワイヤレスデバッグをオンにして同じ Wi-Fi に接続（初回はペアリングが必要）\nしてから、もう一度開いてください。", "Phone not found.\nEither:\n• connect it by USB, or\n• turn on Wireless debugging on the phone and join the same Wi-Fi (pairing needed the first time)\nthen open it again.", "找不到手机。\n请先：\n・用 USB 连接，或\n・在手机上开启无线调试并连接同一 Wi-Fi（首次需要配对）\n然后再打开一次。") + paused);
             return 1;
         }
+        // すでに同じスマホ・同じアプリ（ミラーリングも含む）のウィンドウが開いていれば、新しく開かずに前面に出す。
+        // 録画は別のファイルに録りたいので、開いてあっても新しく開く
+        if (!record && ForegroundExisting(serial, package, opened)) return 0;
+        // 起動処理中（端末を起こす・scrcpy がウィンドウを出すまで）に続けて押されたら、二重に起動しない。
+        // 軽く知らせて、先の起動が終わったら既存のウィンドウを前面に出す
+        string launchKey = serial + "\t" + (package ?? "") + "\t" + (record ? "r" : "n");
+        LaunchLease? busy, lease = null;
+        lock (_launchGate)
+        {
+            if (!_launching.TryGetValue(launchKey, out busy)) _launching[launchKey] = lease = new LaunchLease(launchKey);
+        }
+        if (lease == null)
+        {
+            var name = LaunchName(cfg, package, title);
+            if (Tray.InTray)
+                Tray.Balloon(L.T("開いています…", "Opening…", "正在打开…"),
+                    L.T($"「{name}」を開いています。しばらくお待ちください。", $"Opening “{name}”. Please wait a moment.", $"正在打开“{name}”，请稍候。"), null, diag: false);
+            bool done = busy!.Wait(15000);
+            if (!record)
+            {
+                if (!done || busy.Pid == 0) return 1;
+                if (!ForegroundExisting(serial, package, opened) && opened != null) { opened.Serial = busy.Serial != "" ? busy.Serial : serial; opened.Pid = busy.Pid; }
+            }
+            return 0;
+        }
+        using var held = lease;
         LastSerial = serial;
         Tray.EnsureRunning(); // Ctrl+V / 半角全角の処理はトレイが行う
         bool wasAsleep = WakeIfAsleep(cfg, serial);
@@ -114,6 +260,7 @@ internal static partial class Launcher
         // 0.9.18 からは黒い覆いを使わず、0.9.21 からはユーザー補助も使わない）
         string? helperVersion = null;
         bool helperPower = package != null && Helper.HandlesPower(cfg, serial, out helperVersion);
+        bool mirrorHelper = package == null && Helper.IsInstalled(cfg, serial);
         // ヘルパーが同梱の版より古ければ、トレイに知らせる。更新はトレイがつながったときに行う
         // （ここで更新すると、ウィンドウが開くまで待たせるうえ、別のプロセスの更新と重なるため。今は使用中なのでトレイは通知だけ出す）
         if (Helper.IsOutdated(helperVersion)) Tray.NotifyHelperUpdate();
@@ -156,10 +303,12 @@ internal static partial class Launcher
             }
             a.AddRange(cfg.AppArgs);
         }
+        string? recordPath = null;
         if (record)
         {
             var name = package == null ? L.T("スマホ", "Phone", "手机") : cfg.PinnedApps.FirstOrDefault(p => p.Package == package)?.Name ?? package;
-            a.Add("--record=" + Capture.RecordPath(name));
+            recordPath = Capture.RecordPath(name);
+            a.Add("--record=" + recordPath);
             Tray.Balloon(L.T("録画しています", "Recording", "正在录屏"), L.T($"「{name}」のウィンドウを閉じると、「ビデオ」の DroidWindow フォルダーに保存します。", $"Close the “{name}” window to save the video to the DroidWindow folder in Videos.", $"关闭“{name}”窗口后，录像将保存到“视频”中的 DroidWindow 文件夹。"), null, diag: false);
         }
         // 音は圧縮せずに送る（scrcpy の既定の Opus は、無音でもスマホで圧縮し続けて CPU 1 コアの約 27% を使う。
@@ -193,10 +342,12 @@ internal static partial class Launcher
         {
             int pid = proc.Id;
             try { _started[pid] = proc.StartTime; } catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-            Windows[pid] = (serial, -1);
-            // そのままの画面では、文字の貼り付けを scrcpy に任せる（KeyHook）
+            Windows[pid] = new OpenWindow { Serial = serial, Display = package == null ? 0 : -1, Package = package };
+            lease.Complete(serial, pid);
+            WatchWindow(pid);
+            // そのままの画面では、文字の貼り付けは scrcpy に任せ、画像のみヘルパー導入時なら display=0 宛てに貼る（KeyHook）
             bool mirror = package == null;
-            if (mirror) KeyHook.MarkMirror(pid);
+            if (mirror) KeyHook.MarkMirror(pid, mirrorHelper);
             // 終わったら外す。Exited は EnableRaisingEvents より前に付ける（すぐ終わったときに取りこぼさないように）。
             // Session.Watch も終わったときに外す（こちらが届かなくても残らないように）
             proc.Exited += (_, _) => Forget(pid);
@@ -205,10 +356,10 @@ internal static partial class Launcher
             {
                 if (string.IsNullOrWhiteSpace(e.Data)) return;
                 // scrcpy は作った仮想ディスプレイの番号を出す（例 "[server] INFO: New display: 1080x2400/420 (id=115)"）。
-                // 終わって外したあとに遅れて届いた行で、登録し直さない（TryUpdate はまだあるときだけ書き換える）
+                // 終わって外したあとに遅れて届いた行で、登録し直さない（まだあるときだけ書き換える）
                 if (NewDisplay().Match(e.Data) is { Success: true } m && int.TryParse(m.Groups[1].Value, out var id)
                     && Windows.TryGetValue(pid, out var cur))
-                    Windows.TryUpdate(pid, (serial, id), cur);
+                    cur.Display = id;
                 lock (tail) { tail.Enqueue(e.Data); while (tail.Count > 12) tail.Dequeue(); }
             };
             proc.OutputDataReceived += keep;
@@ -219,7 +370,7 @@ internal static partial class Launcher
         }
         // トレイで開いたときは、トレイが見守る（スマホとの通り道・切れたときのつなぎ直し）
         if (opened != null) { opened.Serial = serial; opened.Pid = proc?.Id ?? 0; }
-        if (proc != null && Tray.InTray) Session.Track(cfg, serial, package, record, proc, tail);
+        if (proc != null && Tray.InTray) Session.Track(cfg, serial, package, record, proc, tail, recordPath);
         else proc?.Dispose();
         // ロック画面中は Android が約 10 秒でスリープさせ描画が止まる。Android ヘルパーに使用中だけ起こしておいてもらう。
         // ヘルパーは scrcpy の仮想ディスプレイが消えたら自分で止まる。未インストールなら何もしない

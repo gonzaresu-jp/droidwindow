@@ -14,11 +14,12 @@ import android.widget.Toast;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 /**
- * 共有メニューの「PC にコピー」。共有された画像を PC のクリップボードに入れる（Channel の IMG）。
+ * 共有メニューの「PC にコピー」。共有された画像（Channel の IMG）またはテキスト（Channel の TXT）を PC のクリップボードに入れる。
  * 画面は出さず、結果だけトーストで知らせる。
- * PC へは PNG と画素（BGRA、上から下）の両方を送る: PNG を受け付けるアプリと、DIB（画素）しか受け付けないアプリがあるため。
+ * 画像は PNG と画素（BGRA、上から下）の両方を送る: PNG を受け付けるアプリと、DIB（画素）しか受け付けないアプリがあるため。
  * ImageDecoder で読む（写真の向き（EXIF）を反映する）。大きすぎる画像は、一辺が 4096 以下になるまで縮める（PC のクリップボードとメモリのため）
  */
 public final class ShareActivity extends Activity {
@@ -34,9 +35,37 @@ public final class ShareActivity extends Activity {
         super.onCreate(b);
         // 作り直された（回転などで Manifest の configChanges にない変化があった）ときは、もう送っている最中なので二度は送らない
         if (b != null) { finish(); return; }
-        Uri uri = sharedUri(getIntent());
-        if (uri == null) { finish(); return; }
+        Intent intent = getIntent();
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) { finish(); return; }
         Context app = getApplicationContext();
+        String type = intent.getType();
+        if (type != null && type.startsWith("text/")) {
+            String text = sharedText(intent);
+            if (text == null) { finish(); return; }
+            byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
+            if (utf8.length > Channel.MAX_TEXT_BYTES) {
+                Toast.makeText(app, getString(R.string.share_text_too_large), Toast.LENGTH_SHORT).show();
+                finish();
+                return;
+            }
+            new Thread(() -> {
+                String msg;
+                try {
+                    msg = Channel.sendText(this, utf8) ? getString(R.string.share_ok)
+                            : getString(R.string.share_not_connected);
+                } catch (IOException | RuntimeException e) {
+                    msg = getString(R.string.share_failed, e.getClass().getSimpleName());
+                }
+                String m = msg;
+                runOnUiThread(() -> {
+                    Toast.makeText(app, m, Toast.LENGTH_SHORT).show();
+                    finish();
+                });
+            }, "share-text").start();
+            return;
+        }
+        Uri uri = sharedUri(intent);
+        if (uri == null) { finish(); return; }
         // 読み取りの許可はこの画面に与えられているので、読み終わるまで閉じない
         new Thread(() -> {
             // 文はこの画面の Context で作る（Android 12 までは、選んだ表示言語になっているのは画面の Context だけ: Lang.wrap）
@@ -55,6 +84,17 @@ public final class ShareActivity extends Activity {
                 finish();
             });
         }, "share").start();
+    }
+
+    /** 共有されたテキスト（EXTRA_TEXT）。読めない・空なら null */
+    private static String sharedText(Intent i) {
+        try {
+            CharSequence cs = i.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            if (cs == null || cs.length() == 0) return null;
+            return cs.toString();
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /**

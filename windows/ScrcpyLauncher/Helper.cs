@@ -17,7 +17,7 @@ internal static partial class Helper
     /// Install が成功したときの先頭の文言（WelcomeWindow が成功かどうかの判定に使う）
     public static string InstalledMessage => L.T("ヘルパーを入れました。", "Installed the helper app.", "已安装助手应用。");
 
-    public static readonly Version BundledVersion = new(0, 9, 21);
+    public static readonly Version BundledVersion = new(0, 9, 22);
 
     /// 0.9.21 以降のヘルパーはユーザー補助サービスを使わず、ShellTool（app_process）と SESSION_END を使う
     static readonly Version NoA11yVersion = new(0, 9, 21);
@@ -48,10 +48,14 @@ internal static partial class Helper
     /// Granted: WRITE_SECURE_SETTINGS があるか（0.9.1 より前のヘルパーは null）
     public sealed record Status(bool Installed, string? Version, bool? Accessibility, string? Trusted, bool WirelessDebug, bool? Granted = null);
 
+    /// ヘルパーが端末に入っているか（ミラーリング時の画像貼り付け可否や状態確認に使う）
+    public static bool IsInstalled(Config cfg, string serial) =>
+        Shell(cfg, serial, "pm", "path", Package).StartsWith("package:");
+
     public static Status GetStatus(Config cfg, string serial)
     {
         bool wifi = Shell(cfg, serial, "settings", "get", "global", "adb_wifi_enabled") == "1";
-        if (!Shell(cfg, serial, "pm", "path", Package).StartsWith("package:"))
+        if (!IsInstalled(cfg, serial))
             return new(false, null, null, null, wifi);
         var data = Broadcast(cfg, serial, "STATUS");
         if (data == null) // 0.4.0 以前は STATUS を持たない
@@ -427,6 +431,7 @@ internal static partial class Helper
         // 新しいヘルパーに、この PC が受け取れるもの（imgsha など）をすぐ伝え直す（待つと最大 5 分、「PC にコピー」が断られることがある）。
         // 画面を途中で閉じても伝わるよう、ボタンの画面（ホーム・はじめに）ではなくここで呼ぶ
         TrayStatus.Relink();
+        KeyHook.NotifyHelperInstalled();
         return msg;
     }
 

@@ -8,6 +8,7 @@ namespace ScrcpyLauncher;
 
 /// スマホのヘルパーから PC へ知らせる通り道（トレイ常駐中だけ）。
 ///  - IMG: スマホの共有メニュー「PC にコピー」で送られた画像を、PC のクリップボードに入れる
+///  - TXT: スマホの共有メニュー「PC にコピー」で送られたテキスト（URL・文章）を、PC のクリップボードに入れる
 ///  - HELLO: ヘルパーの画面を開いている間（5 秒ごと）の「PC とつながっていますか？」。"OK usb" か "OK wifi" を返す
 ///  - NTF: スマホの通知を PC の通知に出す（設定でオンにしたときだけ）。アプリのアイコン付き。押すとそのアプリを PC で開き、
 ///         通知の番号があればヘルパーに通知の開く画面（LINE ならそのトーク）を PC のウィンドウで開いてもらう（Tray.OpenNotice）
@@ -27,7 +28,7 @@ internal static class Channel
     /// この PC 用のスマホ側の入口の名前。複数の PC につないでいても、それぞれの PC へ通知などを送れるよう、PC ごとに変える
     /// （同じ名前だと、あとからつないだ PC は入口を作れない）。PC の名前とユーザー名から作り、変わらないようにする
     public static readonly string PcSocket = "droidwindow_pc_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Environment.MachineName + "\\" + Environment.UserName)))[..12].ToLowerInvariant();
-    const int MaxSide = 4096, MaxLine = 8192, MaxPng = 64 << 20, MaxConnections = 4;
+    const int MaxSide = 4096, MaxLine = 8192, MaxPng = 64 << 20, MaxText = 1 << 20, MaxConnections = 4;
     /// 確かめ合う前の行の長さの上限（"SH2 <32 桁> <16 桁>" と HMAC の行。本文の見出しは通知の中身が入るので MaxLine まで）
     const int MaxHelloLine = 256;
     /// 確かめ合う（合言葉を知っていると分かる）までに使ってよい時間の合計。1 バイトずつゆっくり送って
@@ -254,6 +255,7 @@ internal static class Channel
         bool ok = head[0] switch
         {
             "IMG" => Image(s, head),
+            "TXT" => Text(s, head),
             "NTF" => Notice(head, serial),
             "CALL" => Call(head, serial, hello[2]),
             _ => false,
@@ -325,6 +327,49 @@ internal static class Channel
         return (dib, png);
     }
 
+    /// 送られたテキスト（UTF-8）を、本文の SHA-256 を確かめてから PC のクリップボードに入れる（中身は報告に残さない）
+    static bool Text(Stream s, string[] head)
+    {
+        if (!TextHead(head, out _, out _)) return false;
+        if (ReadText(s, head) is not { } text)
+        {
+            Tray.Balloon(L.T("スマホのテキストをコピーできませんでした", "Couldn’t copy text from the phone", "无法复制手机上的文字"),
+                L.T("届いたテキストが、スマホから送ったものと一致しませんでした。もう一度試してください。", "The text received didn’t match what was sent from the phone. Please try again.", "收到的文字与手机发送的不一致。请重试。"), null, diag: false);
+            return false;
+        }
+        if (!ClipboardImage.WriteText(text))
+        {
+            Tray.Balloon(L.T("スマホのテキストをコピーできませんでした", "Couldn’t copy text from the phone", "无法复制手机上的文字"),
+                L.T("PC のクリップボードを使っているアプリがあります。もう一度試してください。", "Another app is using the PC clipboard. Please try again.", "有其他应用正在使用电脑剪贴板。请重试。"), null, diag: false);
+            return false;
+        }
+        Tray.Balloon(L.T("スマホのテキストをコピーしました", "Copied text from the phone", "已复制手机上的文字"),
+            L.T($"{text.Length} 文字。PC のアプリに Ctrl+V で貼り付けられます。", $"{text.Length} characters. Paste it into a PC app with Ctrl+V.", $"{text.Length} 个字符。可在电脑应用中按 Ctrl+V 粘贴。"), null, diag: false);
+        return true;
+    }
+
+    /// テキストの見出し "TXT <UTF-8 のバイト数> <本文の SHA-256（16 進 64 桁）>" を読む。形や大きさがおかしければ false
+    static bool TextHead(string[] head, out int len, out byte[] digest)
+    {
+        len = 0;
+        digest = [];
+        if (head.Length != 3 || head[0] != "TXT" || !int.TryParse(head[1], out len)
+            || len is < 1 or > MaxText
+            || head[2].Length != 64 || !head[2].All(char.IsAsciiHexDigit)) return false;
+        digest = Convert.FromHexString(head[2]);
+        return true;
+    }
+
+    /// 見出しの後に続く UTF-8 バイト列を読み、全体の SHA-256 が見出しのものと同じときだけ文字列を返す（違えば null）
+    internal static string? ReadText(Stream s, string[] head)
+    {
+        if (!TextHead(head, out var len, out var digest)) return null;
+        var buf = new byte[len];
+        s.ReadExactly(buf);
+        if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(buf), digest)) return null;
+        return Encoding.UTF8.GetString(buf);
+    }
+
     /// "NTF <パッケージ> <アプリ名> <題名> <本文> [<通知の番号>]"（番号の他は UTF-8 の base64）。
     /// 番号は 0.9.3 以降のヘルパーが、この PC が受け取れると知っているとき（ChannelToken の ntfid）だけ付ける。0 は押して開く画面が無い通知
     static bool Notice(string[] head, string serial)
@@ -339,10 +384,16 @@ internal static class Channel
         if (!cfg.ForwardNotifications) return true; // 設定でオフにした後に届いた分は出さない
         var (pkg, label, title, text) = (f[0], f[1], f[2], f[3]);
         if (!Helper.ValidPackage(pkg)) return false;
+        if (!NotificationAllowed(cfg, pkg)) return true; // 「PC で開くアプリのみ」の設定。受け取ったが PC には出さない
         Tray.Balloon(title == "" ? label : $"{label}: {title}", text == "" ? " " : text,
             () => Tray.OpenNotice(pkg, label, serial, id), AppIcon(cfg, serial, pkg), diag: false); // 通知の中身は報告に残さない
         return true;
     }
+
+    /// 通知を PC に出すか。ForwardOnlyPinnedApps がオンなら、PC で開くアプリ（PinnedApps）からの通知だけを出す。
+    /// ヘルパーではなく PC 側で絞るので、ヘルパーを更新しなくても設定がすぐ効き、アプリを選び直すたびに入口を作り直さなくてよい
+    internal static bool NotificationAllowed(Config cfg, string pkg) =>
+        !cfg.ForwardOnlyPinnedApps || cfg.PinnedApps.Any(a => a.Package == pkg);
 
     /// "CALL RING <着信の番号> <パッケージ> <アプリ名> <題名> <本文> <通知の番号>"（着信の番号と通知の番号の他は UTF-8 の base64）か
     /// "CALL END <着信の番号>"。0.9.20 以降のヘルパーが、この PC が受け取れると知っているとき（ChannelToken の call）だけ送る。

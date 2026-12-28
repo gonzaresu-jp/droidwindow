@@ -41,7 +41,7 @@ internal static partial class Shortcut
     /// ピン留めの増減に合わせてスタートメニューのショートカットを作成・削除する。
     /// lang: 固定の名前（「スマホの画面」など）に使う言語。省略すると今の画面の言語（設定で言語を変えた直後は、新しい言語を渡す）
     /// 作る・消すをまとめて、PowerShell は 1 回だけ起動する
-    public static void Sync(IEnumerable<PinnedApp> before, IEnumerable<PinnedApp> after, L.Lang? lang = null)
+    public static void Sync(IEnumerable<PinnedApp> before, IEnumerable<PinnedApp> after, L.Lang? lang = null, Action? onDone = null)
     {
         var lg = lang ?? L.Current;
         // 形の正しくないパッケージ名（設定ファイルを手で書き換えたなど）のアプリは、ショートカットを作らない
@@ -67,6 +67,8 @@ internal static partial class Shortcut
         ops.Add(Op.Make(PathFor(L.For(lg, FixedNames[0][0], FixedNames[0][1], FixedNames[0][2])), ""));
         ops.Add(Op.Make(PathFor(L.For(lg, FixedNames[1][0], FixedNames[1][1], FixedNames[1][2])), "tray"));
         Run(ops);
+        // アイコンの保存まで終わったら知らせる（ホームのタイルを描き直す。Picker.Save）
+        onDone?.Invoke();
     }
 
     static string PathFor(string name) => PathIn(Folder, name);

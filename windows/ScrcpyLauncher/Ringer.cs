@@ -27,6 +27,9 @@ internal static partial class Ringer
     static Timer? _limit;
     static bool _playing;
 
+    /// 着信音が鳴っているか。トレイのメニューに「着信音を止める」を出すのに使う
+    public static bool IsRinging { get { lock (_gate) return _playing; } }
+
     /// 着信が鳴り始めた。key はスマホと着信の番号（終わりを受け取るときに同じものを渡す）
     public static void Ring(string key, bool sound, string title, string text, Action onClick, string? icon)
     {

@@ -38,6 +38,13 @@ static unsafe class Tests
         Run("通知から開く: 成功・想定内失敗・フォールバック・エラー報告", OpenNoticeDecision);
         Run("ヘルパー判定: 旧版ユーザー補助の版判定と a11y=none の解釈", HelperA11yStatus);
         Run("SESSION_END 判定: 猶予中の wait 応答と 1 回限りの再試行", SessionEndDecision);
+        Run("アプリ保存: 形を変えたアプリだけ新しい形にし、ほかは今の設定の形とウィンドウを残す", PickerMerge);
+        Run("アプリ一覧のキー操作: WM_SYSKEYDOWN の Alt+↑/↓ 並び替えと Space/Delete", PickerListKey);
+        Run("録画完了通知: 0 バイト・未存在ファイルを除外する", RecordedFileCheck);
+        Run("通知フィルタ: すべてのアプリ / PC で開くアプリのみ", NotifyFilter);
+        Run("テキスト共有: 本文の SHA-256 が一致する UTF-8 のみ受け取る", TextShare);
+        Run("通り道: 本文の違うテキスト・不正な見出しは断る", TextRefused);
+        Run("貼り付け失敗の分類: 一時的失敗はトレイ通知、要対処はモーダル", PasteErrorClassification);
         Console.WriteLine(_failed == 0 ? "OK" : $"失敗: {_failed} 件");
         return _failed == 0 ? 0 : 1;
     }
@@ -374,5 +381,122 @@ static unsafe class Tests
         calls = 0; slept = -1;
         Check(!Helper.ResolveSessionEnd(() => { calls++; return "wait:4000"; }, ms => slept = ms)
             && calls == 2 && slept == 4500, "連続 wait でも再試行は 1 回だけ");
+    }
+
+    static void PickerMerge()
+    {
+        var before = new List<PinnedApp>
+        {
+            new() { Name = "A", Package = "com.example.a", Size = "1920x1080/240", Window = "10,20,800,600" },
+            new() { Name = "B", Package = "com.example.b", Size = "", Window = "1,2,3,4" },
+            new() { Name = "C", Package = "com.example.c", Size = "1440x1440/240", Window = "" },
+        };
+        // 画面側は古い値を持っている（開いている間にトレイがウィンドウ位置を書き換えた場合も含む）
+        var pinned = new List<PinnedApp>
+        {
+            new() { Name = "A", Package = "com.example.a", Size = "", Window = "" },
+            new() { Name = "B", Package = "com.example.b", Size = "1440x1440/240", Window = "" },
+            new() { Name = "D", Package = "com.example.d", Size = "", Window = "" },
+        };
+        var edits = new Dictionary<string, string> { ["com.example.b"] = "1440x1440/240" };
+        var merged = Picker.MergeForSave(before, pinned, edits);
+        Check(merged.Count == 3, "件数");
+        Check(merged[0].Name == "A" && merged[0].Size == "1920x1080/240" && merged[0].Window == "10,20,800,600", "形を変えていないアプリは今の設定を引き継ぐ");
+        Check(merged[1].Name == "B" && merged[1].Size == "1440x1440/240" && merged[1].Window == "", "形を変えたアプリは新しい形・ウィンドウ記憶クリア");
+        Check(merged[2].Name == "D" && merged[2].Size == "" && merged[2].Window == "", "新しく追加したアプリ");
+        Check(before[0].Size == "1920x1080/240" && before[1].Window == "1,2,3,4", "元の設定の一覧を書き換えない");
+    }
+
+    static void NotifyFilter()
+    {
+        var cfg = new Config { PinnedApps = [new() { Name = "A", Package = "com.example.a" }] };
+        Check(Channel.NotificationAllowed(cfg, "com.example.a") && Channel.NotificationAllowed(cfg, "com.example.b"), "すべてのアプリ（既定）");
+        cfg.ForwardOnlyPinnedApps = true;
+        Check(Channel.NotificationAllowed(cfg, "com.example.a"), "PC で開くアプリは通す");
+        Check(!Channel.NotificationAllowed(cfg, "com.example.b"), "PC で開かないアプリは出さない");
+        cfg.PinnedApps.Clear();
+        Check(!Channel.NotificationAllowed(cfg, "com.example.a"), "ピン留めが無ければ何も出さない");
+    }
+
+    static void TextShare()
+    {
+        // "hello" の UTF-8 と SHA-256（Android 側の ChannelTest.java と同じ値）
+        const string helloSha = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+        byte[] hello = "hello"u8.ToArray();
+        Check(Channel.ReadText(new MemoryStream(hello), ["TXT", "5", helloSha]) == "hello", "ASCII テキスト");
+
+        var jp = "https://droidwindow.app/\nこんにちは";
+        var jpBytes = Encoding.UTF8.GetBytes(jp);
+        var jpSha = Hex(SHA256.HashData(jpBytes));
+        Check(Channel.ReadText(new MemoryStream(jpBytes), ["TXT", jpBytes.Length.ToString(), jpSha]) == jp, "UTF-8 複数行テキスト");
+
+        // 改ざん・見出し不正は null
+        var tampered = (byte[])hello.Clone();
+        tampered[0] ^= 1;
+        Check(Channel.ReadText(new MemoryStream(tampered), ["TXT", "5", helloSha]) == null, "本文改ざん");
+        Check(Channel.ReadText(new MemoryStream(hello), ["TXT", "5", new string('0', 64)]) == null, "SHA-256 不一致");
+        foreach (var h in new[] { "TXT 5", "TXT 0 " + helloSha, "TXT 1048577 " + helloSha, "TXT 5 " + helloSha[1..], "TXT 5 z" + helloSha[1..] })
+            Check(Channel.ReadText(new MemoryStream(hello), h.Split(' ')) == null, h);
+    }
+
+    static void TextRefused()
+    {
+        foreach (var head in new[] { "TXT 5 " + new string('0', 64), "TXT 5", "TXT 0 " + new string('0', 64) })
+        {
+            using var c = Dial();
+            Open(c, head);
+            if (head.StartsWith("TXT 5 ", StringComparison.Ordinal)) c.GetStream().Write("hello"u8);
+            Check(Line(c) == "NG", head);
+        }
+    }
+
+    static void PasteErrorClassification()
+    {
+        Check(KeyHook.ClassifyPasteShellResult(0, "ok").Message == null, "paste ok");
+        Check(KeyHook.ClassifyPasteShellResult(1, "no_focus") is { Message: not null, Modal: false }, "paste no_focus -> balloon");
+        Check(KeyHook.ClassifyPasteShellResult(1, "failed") is { Message: not null, Modal: false }, "paste failed -> balloon");
+        Check(KeyHook.ClassifyPasteShellResult(1, "no_helper") is { Message: not null, Modal: true }, "paste no_helper -> modal");
+        Check(KeyHook.ClassifyPasteShellResult(1, "error=boom") is { Message: not null, Modal: true }, "paste error -> modal");
+
+        Check(KeyHook.ClassifyPasteImageShellResult(0, "ok").Message == null, "image ok");
+        Check(KeyHook.ClassifyPasteImageShellResult(3, "locked") is { Message: not null, Modal: false }, "image locked -> balloon");
+        Check(KeyHook.ClassifyPasteImageShellResult(1, "no_focus") is { Message: not null, Modal: false }, "image no_focus -> balloon");
+        Check(KeyHook.ClassifyPasteImageShellResult(1, "failed") is { Message: not null, Modal: false }, "image failed -> balloon");
+        Check(KeyHook.ClassifyPasteImageShellResult(1, "no_helper") is { Message: not null, Modal: true }, "image no_helper -> modal");
+        Check(KeyHook.ClassifyPasteImageShellResult(1, "error=boom") is { Message: not null, Modal: true }, "image error -> modal");
+    }
+
+    static void PickerListKey()
+    {
+        const uint WM_KEYDOWN = 0x100, WM_SYSKEYDOWN = 0x104;
+        const int VK_SPACE = 0x20, VK_DELETE = 0x2E, VK_UP = 0x26, VK_DOWN = 0x28;
+        Check(Picker.ResolveListKey(false, true, WM_SYSKEYDOWN, VK_UP, alt: true, ctrl: false) == Picker.ListAction.MoveUp, "Alt+Up (WM_SYSKEYDOWN)");
+        Check(Picker.ResolveListKey(false, true, WM_SYSKEYDOWN, VK_DOWN, alt: true, ctrl: false) == Picker.ListAction.MoveDown, "Alt+Down (WM_SYSKEYDOWN)");
+        Check(Picker.ResolveListKey(false, true, WM_KEYDOWN, VK_UP, alt: false, ctrl: false) == Picker.ListAction.None, "Up without Alt");
+        Check(Picker.ResolveListKey(false, true, WM_SYSKEYDOWN, VK_UP, alt: true, ctrl: true) == Picker.ListAction.None, "Ctrl+Alt+Up ignored");
+        Check(Picker.ResolveListKey(true, false, WM_SYSKEYDOWN, VK_UP, alt: true, ctrl: false) == Picker.ListAction.None, "Alt+Up on left list ignored");
+        Check(Picker.ResolveListKey(true, false, WM_KEYDOWN, VK_SPACE, alt: false, ctrl: false) == Picker.ListAction.Add, "Space on left list");
+        Check(Picker.ResolveListKey(true, false, WM_SYSKEYDOWN, VK_SPACE, alt: true, ctrl: false) == Picker.ListAction.None, "Alt+Space ignored");
+        Check(Picker.ResolveListKey(false, true, WM_KEYDOWN, VK_DELETE, alt: false, ctrl: false) == Picker.ListAction.Remove, "Delete on right list");
+    }
+
+    static void RecordedFileCheck()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "droidwindow-rec-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var missing = Path.Combine(dir, "missing.mp4");
+            var empty = Path.Combine(dir, "empty.mp4");
+            var ok = Path.Combine(dir, "ok.mp4");
+            File.WriteAllBytes(empty, []);
+            File.WriteAllBytes(ok, [1, 2, 3, 4]);
+            Check(!Session.IsRecordedFile(null), "null");
+            Check(!Session.IsRecordedFile(""), "empty path");
+            Check(!Session.IsRecordedFile(missing), "missing file");
+            Check(!Session.IsRecordedFile(empty), "0-byte file");
+            Check(Session.IsRecordedFile(ok), "non-empty file");
+        }
+        finally { Directory.Delete(dir, recursive: true); }
     }
 }
