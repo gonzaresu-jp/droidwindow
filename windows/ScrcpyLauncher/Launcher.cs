@@ -234,9 +234,11 @@ internal static unsafe partial class Launcher
             if (Tray.InTray)
                 Tray.Balloon(L.T("開いています…", "Opening…", "正在打开…"),
                     L.T($"「{name}」を開いています。しばらくお待ちください。", $"Opening “{name}”. Please wait a moment.", $"正在打开“{name}”，请稍候。"), null, diag: false);
-            if (busy!.Wait(15000) && !record && busy.Pid != 0)
+            bool done = busy!.Wait(15000);
+            if (!record)
             {
-                if (!ForegroundExisting(serial, package, opened) && opened != null) { opened.Serial = serial; opened.Pid = busy.Pid; }
+                if (!done || busy.Pid == 0) return 1;
+                if (!ForegroundExisting(serial, package, opened) && opened != null) { opened.Serial = busy.Serial != "" ? busy.Serial : serial; opened.Pid = busy.Pid; }
             }
             return 0;
         }

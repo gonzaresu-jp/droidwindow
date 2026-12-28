@@ -11,9 +11,9 @@ internal static unsafe partial class Picker
 {
     const int ID_FILTER = 10, ID_ALL = 11, ID_STATUS = 12, ID_PINNED = 13, ID_ADD = 14, ID_REMOVE = 15, ID_RELOAD = 16,
         ID_UP = 17, ID_DOWN = 18, ID_SHAPE = 19, ID_SEL = 20, ID_OK = 1, ID_CANCEL = 2;
-    const uint WM_LOADED = WM_APP + 2, WM_KEYDOWN = 0x100, LBN_SELCHANGE = 1, LBN_DBLCLK = 2, LB_GETCURSEL = 0x188,
+    const uint WM_LOADED = WM_APP + 2, WM_KEYDOWN = 0x100, WM_SYSKEYDOWN = 0x104, LBN_SELCHANGE = 1, LBN_DBLCLK = 2, LB_GETCURSEL = 0x188,
         CBN_SELCHANGE = 1, CB_ADDSTRING = 0x143, CB_GETCURSEL = 0x147, CB_SETCURSEL = 0x14E, VK_SPACE = 0x20, VK_DELETE = 0x2E,
-        VK_UP = 0x26, VK_DOWN = 0x28, VK_MENU = 0x12;
+        VK_UP = 0x26, VK_DOWN = 0x28, VK_CONTROL = 0x11, VK_MENU = 0x12;
 
     static nint _hwnd, _filter, _allList, _pinnedList, _status, _ok, _reload, _up, _down, _shape, _sel, _selList;
     static bool _registered, _loading, _dirty;
@@ -323,6 +323,24 @@ internal static unsafe partial class Picker
         UpdateSel();
     }
 
+    internal enum ListAction { None, Add, Remove, MoveUp, MoveDown }
+
+    /// 一覧のキー入力から実行する操作を決める。Alt+↑/↓ は Win32 では WM_SYSKEYDOWN で届く
+    internal static ListAction ResolveListKey(bool isAllList, bool isPinnedList, uint msg, int key, bool alt, bool ctrl)
+    {
+        if (msg == WM_KEYDOWN && !alt && !ctrl)
+        {
+            if (isAllList && key == VK_SPACE) return ListAction.Add;
+            if (isPinnedList && key == VK_DELETE) return ListAction.Remove;
+        }
+        if ((msg == WM_SYSKEYDOWN || msg == WM_KEYDOWN) && isPinnedList && alt && !ctrl)
+        {
+            if (key == VK_UP) return ListAction.MoveUp;
+            if (key == VK_DOWN) return ListAction.MoveDown;
+        }
+        return ListAction.None;
+    }
+
     /// 左一覧 = Enter/Space で追加、右一覧 = Delete で削除、Alt+↑/↓ で並べ替え。
     /// Enter はダイアログの処理（IsDialogMessage）が先に IDOK に変えるので、WndProcCore の IDOK 側で扱う
     [UnmanagedCallersOnly]
@@ -331,13 +349,13 @@ internal static unsafe partial class Picker
         switch (msg)
         {
             case WM_KEYDOWN:
-                int key = (int)w;
-                if (h == _allList && key == VK_SPACE) { Add(); return 0; }
-                if (h == _pinnedList)
-                {
-                    if (key == VK_DELETE) { Remove(); return 0; }
-                    if ((key == VK_UP || key == VK_DOWN) && (GetKeyState((int)VK_MENU) & 0x8000) != 0) { Move(key == VK_UP ? -1 : 1); return 0; }
-                }
+            case WM_SYSKEYDOWN:
+                var action = ResolveListKey(h == _allList, h == _pinnedList, msg, (int)w,
+                    (GetKeyState((int)VK_MENU) & 0x8000) != 0, (GetKeyState((int)VK_CONTROL) & 0x8000) != 0);
+                if (action == ListAction.Add) { Add(); return 0; }
+                if (action == ListAction.Remove) { Remove(); return 0; }
+                if (action == ListAction.MoveUp) { Move(-1); return 0; }
+                if (action == ListAction.MoveDown) { Move(1); return 0; }
                 break;
             case 0x0082 /* WM_NCDESTROY */:
                 RemoveWindowSubclass(h, &ListProc, 1);

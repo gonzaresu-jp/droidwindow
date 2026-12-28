@@ -73,10 +73,10 @@ internal static class Session
                 {
                     try { Helper.SessionEnd(Config.Load(), serial); } catch (Exception) { }
                 }
-                // 録画はウィンドウを閉じたときに MP4 が書き終わる。保存できていれば、クリックで Explorer の選択表示を開けるようにする
-                if (p.ExitCode == 0 && record && recordPath != null && File.Exists(recordPath))
+                // 録画はウィンドウを閉じたときに MP4 が書き終わる。0 バイトでないファイルが保存できていれば、クリックで Explorer の選択表示を開けるようにする
+                if (p.ExitCode == 0 && record && IsRecordedFile(recordPath))
                 {
-                    var path = recordPath;
+                    var path = recordPath!;
                     Tray.Balloon(L.T("録画を保存しました", "Recording saved", "录屏已保存"),
                         L.T($"{path}\nここをクリックすると、保存した場所を開きます。", $"{path}\nClick here to show the saved file.", $"{path}\n点击此处可在文件夹中显示保存的文件。"),
                         () => Capture.ShowInFolder(path), diag: false);
@@ -116,5 +116,14 @@ internal static class Session
             return;
         }
         Tray.Balloon(L.T("スマホにつなぎ直せませんでした", "Couldn’t reconnect to the phone", "无法重新连接手机"), L.T("スマホの Wi-Fi やケーブルを確かめて、もう一度開いてください。", "Check the phone’s Wi-Fi or cable, then open it again.", "请检查手机的 Wi-Fi 或数据线，然后再打开一次。"), null);
+    }
+
+    /// 録画ファイルが存在し、0 バイトより大きいか（フレーム到達前に閉じた空ファイルを除外するため）
+    internal static bool IsRecordedFile(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return false;
+        try { var fi = new FileInfo(path); return fi.Exists && fi.Length > 0; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
     }
 }

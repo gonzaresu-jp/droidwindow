@@ -276,7 +276,7 @@ internal static unsafe class Tray
             serial = Channel.OnlineSerialOf(cfg, serial, loneFallback: false) ?? serial; // USB を抜いて Wi-Fi だけになっていても、同じスマホで開く
             if (Launcher.Launch(cfg, package, false, label, target: serial, opened: opened) == 0 && id > 0)
             {
-                var (ok, err) = Helper.OpenNotice(cfg, serial, id, Launcher.DisplayOf(opened.Pid, 3000));
+                var (ok, err) = Helper.OpenNotice(cfg, opened.Serial ?? serial, id, Launcher.DisplayOf(opened.Pid, 3000));
                 if (!ok && err != null)
                     Balloon(L.T("通知の画面を開けませんでした", "Couldn’t open the notification screen", "无法打开通知页面"),
                         L.T($"アプリの最初の画面を開きました（{err}）。", $"Opened the app’s main screen instead ({err}).", $"已改为打开应用主界面（{err}）。"), null);

@@ -39,6 +39,8 @@ static unsafe class Tests
         Run("ヘルパー判定: 旧版ユーザー補助の版判定と a11y=none の解釈", HelperA11yStatus);
         Run("SESSION_END 判定: 猶予中の wait 応答と 1 回限りの再試行", SessionEndDecision);
         Run("アプリ保存: 形を変えたアプリだけ新しい形にし、ほかは今の設定の形とウィンドウを残す", PickerMerge);
+        Run("アプリ一覧のキー操作: WM_SYSKEYDOWN の Alt+↑/↓ 並び替えと Space/Delete", PickerListKey);
+        Run("録画完了通知: 0 バイト・未存在ファイルを除外する", RecordedFileCheck);
         Run("通知フィルタ: すべてのアプリ / PC で開くアプリのみ", NotifyFilter);
         Run("テキスト共有: 本文の SHA-256 が一致する UTF-8 のみ受け取る", TextShare);
         Run("通り道: 本文の違うテキスト・不正な見出しは断る", TextRefused);
@@ -462,5 +464,39 @@ static unsafe class Tests
         Check(KeyHook.ClassifyPasteImageShellResult(1, "failed") is { Message: not null, Modal: false }, "image failed -> balloon");
         Check(KeyHook.ClassifyPasteImageShellResult(1, "no_helper") is { Message: not null, Modal: true }, "image no_helper -> modal");
         Check(KeyHook.ClassifyPasteImageShellResult(1, "error=boom") is { Message: not null, Modal: true }, "image error -> modal");
+    }
+
+    static void PickerListKey()
+    {
+        const uint WM_KEYDOWN = 0x100, WM_SYSKEYDOWN = 0x104;
+        const int VK_SPACE = 0x20, VK_DELETE = 0x2E, VK_UP = 0x26, VK_DOWN = 0x28;
+        Check(Picker.ResolveListKey(false, true, WM_SYSKEYDOWN, VK_UP, alt: true, ctrl: false) == Picker.ListAction.MoveUp, "Alt+Up (WM_SYSKEYDOWN)");
+        Check(Picker.ResolveListKey(false, true, WM_SYSKEYDOWN, VK_DOWN, alt: true, ctrl: false) == Picker.ListAction.MoveDown, "Alt+Down (WM_SYSKEYDOWN)");
+        Check(Picker.ResolveListKey(false, true, WM_KEYDOWN, VK_UP, alt: false, ctrl: false) == Picker.ListAction.None, "Up without Alt");
+        Check(Picker.ResolveListKey(false, true, WM_SYSKEYDOWN, VK_UP, alt: true, ctrl: true) == Picker.ListAction.None, "Ctrl+Alt+Up ignored");
+        Check(Picker.ResolveListKey(true, false, WM_SYSKEYDOWN, VK_UP, alt: true, ctrl: false) == Picker.ListAction.None, "Alt+Up on left list ignored");
+        Check(Picker.ResolveListKey(true, false, WM_KEYDOWN, VK_SPACE, alt: false, ctrl: false) == Picker.ListAction.Add, "Space on left list");
+        Check(Picker.ResolveListKey(true, false, WM_SYSKEYDOWN, VK_SPACE, alt: true, ctrl: false) == Picker.ListAction.None, "Alt+Space ignored");
+        Check(Picker.ResolveListKey(false, true, WM_KEYDOWN, VK_DELETE, alt: false, ctrl: false) == Picker.ListAction.Remove, "Delete on right list");
+    }
+
+    static void RecordedFileCheck()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "droidwindow-rec-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var missing = Path.Combine(dir, "missing.mp4");
+            var empty = Path.Combine(dir, "empty.mp4");
+            var ok = Path.Combine(dir, "ok.mp4");
+            File.WriteAllBytes(empty, []);
+            File.WriteAllBytes(ok, [1, 2, 3, 4]);
+            Check(!Session.IsRecordedFile(null), "null");
+            Check(!Session.IsRecordedFile(""), "empty path");
+            Check(!Session.IsRecordedFile(missing), "missing file");
+            Check(!Session.IsRecordedFile(empty), "0-byte file");
+            Check(Session.IsRecordedFile(ok), "non-empty file");
+        }
+        finally { Directory.Delete(dir, recursive: true); }
     }
 }
