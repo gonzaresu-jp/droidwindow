@@ -86,6 +86,11 @@
       "default": false,
       "description": "スマホの通知を PC の通知にも出す（ヘルパー 0.8.0 以降、トレイ常駐中。通知の内容が PC に表示される）"
     },
+    "forwardOnlyPinnedApps": {
+      "type": "boolean",
+      "default": false,
+      "description": "通知の転送を、PC で開くアプリ（pinnedApps）だけにする。false はすべてのアプリ。電話の着信（CALL）は対象外"
+    },
     "ringOnIncomingCall": {
       "type": "boolean",
       "default": true,

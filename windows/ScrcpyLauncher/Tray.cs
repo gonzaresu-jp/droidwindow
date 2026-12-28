@@ -9,7 +9,7 @@ internal static unsafe class Tray
 {
     const uint WM_TRAY = WM_APP + 1, WM_STATUS = WM_APP + 2, WM_AUTOUPDATED = WM_APP + 3;
     const int ID_MIRROR = 1, ID_PICK = 2, ID_EXIT = 4, ID_WINDOW = 5, ID_BUY = 6, ID_RECORD_MIRROR = 8, ID_CONN = 9, ID_REPORT = 7,
-        ID_FOLDER_PICS = 10, ID_FOLDER_VIDEOS = 11, ID_APP = 1000, ID_RECORD = 3000, ID_SIZE = 10000;
+        ID_FOLDER_PICS = 10, ID_FOLDER_VIDEOS = 11, ID_STOP_RING = 12, ID_APP = 1000, ID_RECORD = 3000, ID_SIZE = 10000;
     /// 画面の形の選択肢（表示名, 大きさ/密度）。--new-display に渡す。
     /// 横長・正方形は密度を下げて（240dpi）、スマホ用の拡大表示ではなくタブレット／PC 向けの表示にする
     internal static readonly (string Label, string Size)[] Sizes =
@@ -346,6 +346,12 @@ internal static unsafe class Tray
         var cfg = Config.Load();
         _menuApps = cfg.PinnedApps.ToList();
         var m = CreatePopupMenu();
+        // 着信が鳴っている間は、いちばん上に止める項目を出す（電話に出ずに PC 側で鳴り終わらせるとき）
+        if (Ringer.IsRinging)
+        {
+            AppendMenuW(m, MF_STRING, ID_STOP_RING, L.T("着信音を止める", "Stop ringing", "停止响铃"));
+            AppendMenuW(m, MF_SEPARATOR, 0, null);
+        }
         // 先頭に今の接続状態（押すとメイン画面のホーム）
         AppendMenuW(m, MF_STRING, ID_CONN, (TrayStatus.Connected ? "● " : "○ ") + TrayStatus.Text);
         // Store 版の体験中・体験期間が終わったとき
@@ -483,6 +489,7 @@ internal static unsafe class Tray
             case >= ID_CUT and < ID_CUT + MaxPhones when cmd - ID_CUT < _menuPhones.Count: PhoneAction(_menuPhones[cmd - ID_CUT].Hw, _menuPhones[cmd - ID_CUT].Name, ID_CUT); break;
             case >= ID_RESUME and < ID_RESUME + MaxPhones when cmd - ID_RESUME < _menuPhones.Count: PhoneAction(_menuPhones[cmd - ID_RESUME].Hw, _menuPhones[cmd - ID_RESUME].Name, ID_RESUME); break;
             case >= ID_FORGET and < ID_FORGET + MaxPhones when cmd - ID_FORGET < _menuPhones.Count: PhoneAction(_menuPhones[cmd - ID_FORGET].Hw, _menuPhones[cmd - ID_FORGET].Name, ID_FORGET); break;
+            case ID_STOP_RING: Ringer.StopAll(); break;
             case ID_MIRROR: Background(null); break;
             case ID_REPORT: { var owner = _hwnd; ThreadPool.QueueUserWorkItem(_ => Diag.CopyAndOpenIssue(owner)); break; }
             case ID_FOLDER_PICS: OpenFolder(Environment.SpecialFolder.MyPictures); break;

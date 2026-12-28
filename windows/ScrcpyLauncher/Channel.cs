@@ -339,10 +339,16 @@ internal static class Channel
         if (!cfg.ForwardNotifications) return true; // 設定でオフにした後に届いた分は出さない
         var (pkg, label, title, text) = (f[0], f[1], f[2], f[3]);
         if (!Helper.ValidPackage(pkg)) return false;
+        if (!NotificationAllowed(cfg, pkg)) return true; // 「PC で開くアプリのみ」の設定。受け取ったが PC には出さない
         Tray.Balloon(title == "" ? label : $"{label}: {title}", text == "" ? " " : text,
             () => Tray.OpenNotice(pkg, label, serial, id), AppIcon(cfg, serial, pkg), diag: false); // 通知の中身は報告に残さない
         return true;
     }
+
+    /// 通知を PC に出すか。ForwardOnlyPinnedApps がオンなら、PC で開くアプリ（PinnedApps）からの通知だけを出す。
+    /// ヘルパーではなく PC 側で絞るので、ヘルパーを更新しなくても設定がすぐ効き、アプリを選び直すたびに入口を作り直さなくてよい
+    internal static bool NotificationAllowed(Config cfg, string pkg) =>
+        !cfg.ForwardOnlyPinnedApps || cfg.PinnedApps.Any(a => a.Package == pkg);
 
     /// "CALL RING <着信の番号> <パッケージ> <アプリ名> <題名> <本文> <通知の番号>"（着信の番号と通知の番号の他は UTF-8 の base64）か
     /// "CALL END <着信の番号>"。0.9.20 以降のヘルパーが、この PC が受け取れると知っているとき（ChannelToken の call）だけ送る。

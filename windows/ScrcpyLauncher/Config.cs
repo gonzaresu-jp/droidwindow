@@ -57,8 +57,11 @@ public sealed class Config
     public bool AutoConnectWifi { get; set; } = true;
     /// スマホの通知を PC の通知にも出す（ヘルパー 0.8.0 以降。通知の内容が PC に表示されるので既定はオフ）
     public bool ForwardNotifications { get; set; } = false;
+    /// 通知の転送を、PC で開くアプリ（PinnedApps）だけにする。false はすべてのアプリ。
+    /// 電話の着信（CALL）は着信専用の別の知らせなので、このフィルタの対象外（ForwardNotifications だけで決まる）
+    public bool ForwardOnlyPinnedApps { get; set; } = false;
     /// 通知の転送がオンのとき、スマホに電話がかかってきて鳴っている間は、PC でも着信音を繰り返し鳴らす（ヘルパー 0.9.20 以降。Ringer）。
-    /// オフなら、着信の通知を 1 回出すだけ。気づけることを優先して既定はオン（設定画面には出さず、設定ファイルで変える）
+    /// オフなら、着信の通知を 1 回出すだけ。気づけることを優先して既定はオン
     public bool RingOnIncomingCall { get; set; } = true;
     /// 画面の言語。"" = Windows の表示言語に合わせる（既定）、"ja" / "en" / "zh"。変えたら DroidWindow の再起動で反映（L.cs）
     public string Language { get; set; } = "";

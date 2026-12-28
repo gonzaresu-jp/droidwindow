@@ -39,6 +39,7 @@ static unsafe class Tests
         Run("ヘルパー判定: 旧版ユーザー補助の版判定と a11y=none の解釈", HelperA11yStatus);
         Run("SESSION_END 判定: 猶予中の wait 応答と 1 回限りの再試行", SessionEndDecision);
         Run("アプリ保存: 形を変えたアプリだけ新しい形にし、ほかは今の設定の形とウィンドウを残す", PickerMerge);
+        Run("通知フィルタ: すべてのアプリ / PC で開くアプリのみ", NotifyFilter);
         Console.WriteLine(_failed == 0 ? "OK" : $"失敗: {_failed} 件");
         return _failed == 0 ? 0 : 1;
     }
@@ -399,5 +400,16 @@ static unsafe class Tests
         Check(merged[1].Name == "B" && merged[1].Size == "1440x1440/240" && merged[1].Window == "", "形を変えたアプリは新しい形・ウィンドウ記憶クリア");
         Check(merged[2].Name == "D" && merged[2].Size == "" && merged[2].Window == "", "新しく追加したアプリ");
         Check(before[0].Size == "1920x1080/240" && before[1].Window == "1,2,3,4", "元の設定の一覧を書き換えない");
+    }
+
+    static void NotifyFilter()
+    {
+        var cfg = new Config { PinnedApps = [new() { Name = "A", Package = "com.example.a" }] };
+        Check(Channel.NotificationAllowed(cfg, "com.example.a") && Channel.NotificationAllowed(cfg, "com.example.b"), "すべてのアプリ（既定）");
+        cfg.ForwardOnlyPinnedApps = true;
+        Check(Channel.NotificationAllowed(cfg, "com.example.a"), "PC で開くアプリは通す");
+        Check(!Channel.NotificationAllowed(cfg, "com.example.b"), "PC で開かないアプリは出さない");
+        cfg.PinnedApps.Clear();
+        Check(!Channel.NotificationAllowed(cfg, "com.example.a"), "ピン留めが無ければ何も出さない");
     }
 }
