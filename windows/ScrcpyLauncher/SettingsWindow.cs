@@ -11,14 +11,17 @@ internal static unsafe class SettingsWindow
     const int ID_STARTUP = 10, ID_KEEPOFF = 11, ID_NAVBAR = 12, ID_REMEMBER = 20, ID_KEYBOARD = 13, ID_TIMEOUT = 14,
         ID_DIR = 15, ID_HOSTS = 16, ID_ARGS = 17, ID_APPARGS = 18, ID_OPENFILE = 19, ID_LICENSES = 24, ID_RECONNECT = 21, ID_NOTIFY = 22, ID_LANG = 23, ID_AUTOWIFI = 25, ID_SAVE = 1, ID_CANCEL = 2;
     const uint BS_AUTOCHECKBOX = 0x3, BS_PUSHBUTTON = 0x0, BM_GETCHECK = 0xF0, BM_SETCHECK = 0xF1, CBS_DROPDOWNLIST = 0x3,
-        CB_ADDSTRING = 0x143, CB_GETCURSEL = 0x147, CB_SETCURSEL = 0x14E,
+        CB_ADDSTRING = 0x143, CB_GETCURSEL = 0x147, CB_SETCURSEL = 0x14E, CBN_SELCHANGE = 1,
         ES_NUMBER = 0x2000, ES_MULTILINE = 0x4, ES_AUTOVSCROLL = 0x40, ES_WANTRETURN = 0x1000;
 
     static nint _hwnd, _startup, _keepOff, _navbar, _remember, _reconnect, _autoWifi, _notify, _keyboard, _lang, _timeout, _dir, _hosts, _args, _appArgs, _saved;
-    static bool _registered;
+    static bool _registered, _dirty;
 
     /// 保存したら呼ぶ（scrcpy の場所を聞くために設定画面だけを出したとき、保存したら閉じるため）
     public static Action? Saved;
+
+    /// 未保存の変更があるか（メイン画面を閉じるときの確認に使う）
+    public static bool HasUnsaved => _hwnd != 0 && _dirty;
 
     /// メイン画面の「設定」タブの中身を parent の中に作る（作ったパネルを返す。表示はメイン画面がする）
     public static nint Create(nint parent, int x, int top)
@@ -126,6 +129,14 @@ internal static unsafe class SettingsWindow
         SetWindowTextW(_hosts, string.Join("\r\n", c.FallbackHosts));
         SetWindowTextW(_args, JoinArgs(c.ScrcpyArgs));
         SetWindowTextW(_appArgs, JoinArgs(c.AppArgs));
+        _dirty = false;
+    }
+
+    /// 編集されたら未保存の印を付け、前に出した「保存しました」を消す
+    static void MarkDirty()
+    {
+        _dirty = true;
+        SetWindowTextW(_saved, "");
     }
 
     /// 保存できたら true。入力に問題があれば理由を出して false。langChanged: 画面の言語の設定を変えたか
@@ -290,7 +301,8 @@ internal static unsafe class SettingsWindow
         switch (msg)
         {
             case WM_COMMAND:
-                switch ((int)(w & 0xFFFF))
+                int id = (int)(w & 0xFFFF), code = (int)((w >> 16) & 0xFFFF);
+                switch (id)
                 {
                     case ID_SAVE:
                         bool ok, langChanged = false;
@@ -299,21 +311,33 @@ internal static unsafe class SettingsWindow
                         catch (Exception e) { ok = false; SetWindowTextW(_saved, L.T("保存できませんでした: ", "Couldn’t save: ", "无法保存：") + e.Message); }
                         if (ok)
                         {
+                            _dirty = false;
                             SetWindowTextW(_saved, langChanged ? L.T("保存しました（言語は再起動後）", "Saved (language after restart)", "已保存（语言在重启后生效）") : L.T("保存しました", "Saved", "已保存"));
                             if (langChanged) OfferRestart();
                             Saved?.Invoke();
                         }
                         break;
                     case ID_CANCEL: Load(); SetWindowTextW(_saved, ""); break;
-                    case ID_OPENFILE: OpenFile(); break;
-                    case ID_LICENSES: OpenLicenses(); break;
-                    case ID_STARTUP when Shortcut.Packaged:
-                        try { Shortcut.OpenStartupSettings(); } catch (Exception e) { Tools.Error(h, e.Message); }
+                    case ID_OPENFILE: if (code == 0) OpenFile(); break;
+                    case ID_LICENSES: if (code == 0) OpenLicenses(); break;
+                    case ID_STARTUP:
+                        if (Shortcut.Packaged)
+                        {
+                            if (code == 0) try { Shortcut.OpenStartupSettings(); } catch (Exception e) { Tools.Error(h, e.Message); }
+                        }
+                        else if (code == 0) MarkDirty();
+                        break;
+                    case ID_KEEPOFF or ID_NAVBAR or ID_REMEMBER or ID_RECONNECT or ID_AUTOWIFI or ID_NOTIFY:
+                        if (code == 0) MarkDirty();
+                        break;
+                    default:
+                        if (code == (int)EN_CHANGE || code == (int)CBN_SELCHANGE) MarkDirty();
                         break;
                 }
                 return 0;
             case WM_DESTROY:
                 _hwnd = 0;
+                _dirty = false;
                 return 0;
         }
         return DefWindowProcW(h, msg, w, l);

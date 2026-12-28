@@ -361,6 +361,14 @@ internal static unsafe partial class MainWindow
                 // Esc では閉じない（設定やアプリの選択を保存しないまま、確かめずに消えてしまうため）。閉じるのは右上の ×
                 else if (id == IDOK && _panels[(int)_tab] != 0) SendMessageW(_panels[(int)_tab], WM_COMMAND, w, l);
                 return 0;
+            // 右上の × で閉じるとき、保存していない変更があれば確かめる（Esc では閉じない）
+            case WM_CLOSE:
+                if (Picker.HasUnsaved || SettingsWindow.HasUnsaved)
+                {
+                    if (!Tools.Ask(h, L.T("保存していない変更があります。保存せずに閉じますか？", "You have unsaved changes. Close without saving?", "有未保存的更改。不保存就关闭吗？"))) return 0;
+                }
+                DestroyWindow(h);
+                return 0;
             case WM_PHONECHANGED:
                 PhoneChanged();
                 return 0;

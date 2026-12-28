@@ -12,7 +12,7 @@ internal static unsafe class Tray
         ID_FOLDER_PICS = 10, ID_FOLDER_VIDEOS = 11, ID_APP = 1000, ID_RECORD = 3000, ID_SIZE = 10000;
     /// 画面の形の選択肢（表示名, 大きさ/密度）。--new-display に渡す。
     /// 横長・正方形は密度を下げて（240dpi）、スマホ用の拡大表示ではなくタブレット／PC 向けの表示にする
-    static readonly (string Label, string Size)[] Sizes =
+    internal static readonly (string Label, string Size)[] Sizes =
     [
         (L.T("スマホと同じ（縦長）", "Same as phone (portrait)", "与手机相同（竖屏）"), ""),
         (L.T("横長 16:9（1920×1080）", "Landscape 16:9 (1920×1080)", "横屏 16:9（1920×1080）"), "1920x1080/240"),

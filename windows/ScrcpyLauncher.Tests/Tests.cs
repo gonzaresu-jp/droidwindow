@@ -38,6 +38,7 @@ static unsafe class Tests
         Run("通知から開く: 成功・想定内失敗・フォールバック・エラー報告", OpenNoticeDecision);
         Run("ヘルパー判定: 旧版ユーザー補助の版判定と a11y=none の解釈", HelperA11yStatus);
         Run("SESSION_END 判定: 猶予中の wait 応答と 1 回限りの再試行", SessionEndDecision);
+        Run("アプリ保存: 形を変えたアプリだけ新しい形にし、ほかは今の設定の形とウィンドウを残す", PickerMerge);
         Console.WriteLine(_failed == 0 ? "OK" : $"失敗: {_failed} 件");
         return _failed == 0 ? 0 : 1;
     }
@@ -374,5 +375,29 @@ static unsafe class Tests
         calls = 0; slept = -1;
         Check(!Helper.ResolveSessionEnd(() => { calls++; return "wait:4000"; }, ms => slept = ms)
             && calls == 2 && slept == 4500, "連続 wait でも再試行は 1 回だけ");
+    }
+
+    static void PickerMerge()
+    {
+        var before = new List<PinnedApp>
+        {
+            new() { Name = "A", Package = "com.example.a", Size = "1920x1080/240", Window = "10,20,800,600" },
+            new() { Name = "B", Package = "com.example.b", Size = "", Window = "1,2,3,4" },
+            new() { Name = "C", Package = "com.example.c", Size = "1440x1440/240", Window = "" },
+        };
+        // 画面側は古い値を持っている（開いている間にトレイがウィンドウ位置を書き換えた場合も含む）
+        var pinned = new List<PinnedApp>
+        {
+            new() { Name = "A", Package = "com.example.a", Size = "", Window = "" },
+            new() { Name = "B", Package = "com.example.b", Size = "1440x1440/240", Window = "" },
+            new() { Name = "D", Package = "com.example.d", Size = "", Window = "" },
+        };
+        var edits = new Dictionary<string, string> { ["com.example.b"] = "1440x1440/240" };
+        var merged = Picker.MergeForSave(before, pinned, edits);
+        Check(merged.Count == 3, "件数");
+        Check(merged[0].Name == "A" && merged[0].Size == "1920x1080/240" && merged[0].Window == "10,20,800,600", "形を変えていないアプリは今の設定を引き継ぐ");
+        Check(merged[1].Name == "B" && merged[1].Size == "1440x1440/240" && merged[1].Window == "", "形を変えたアプリは新しい形・ウィンドウ記憶クリア");
+        Check(merged[2].Name == "D" && merged[2].Size == "" && merged[2].Window == "", "新しく追加したアプリ");
+        Check(before[0].Size == "1920x1080/240" && before[1].Window == "1,2,3,4", "元の設定の一覧を書き換えない");
     }
 }
