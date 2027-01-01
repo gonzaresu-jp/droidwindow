@@ -60,8 +60,9 @@ header.site {
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
 }
 header.site .wrap {
+  max-width: 1040px;
   display: flex; flex-wrap: wrap; align-items: center;
-  gap: 8px 16px; padding-top: 11px; padding-bottom: 11px;
+  gap: 8px 14px; padding-top: 11px; padding-bottom: 11px;
 }
 header.site .brand {
   display: inline-flex; align-items: center; gap: 10px;
@@ -99,6 +100,16 @@ header.site .lang a[aria-current="true"],
 header.site .lang a[aria-current="page"] {
   color: var(--green); background: var(--green-soft); font-weight: 600;
 }
+header.site .header-cta {
+  padding: 6px 13px; border-radius: 8px;
+  font-size: 13.5px; line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: 0 3px 12px rgba(61, 218, 129, 0.18);
+}
+header.site .header-cta:hover {
+  box-shadow: 0 4px 16px rgba(61, 218, 129, 0.28);
+}
+.ms-icon { flex: none; display: inline-block; vertical-align: -0.125em; }
 /* 旧ヘッダー構造のフォールバック */
 header.site > .wrap > nav:not(.nav-main):not(.lang) {
   display: flex; flex-wrap: wrap; gap: 2px 4px; font-size: 14.5px;
@@ -171,6 +182,11 @@ li { margin-bottom: 6px; }
   justify-content: center;
   margin: 26px 0 0;
 }
+.hero-inner .store-meta {
+  margin: 10px 0 0;
+  font-size: 13.5px;
+  color: var(--muted);
+}
 .hero-visual {
   max-width: 1040px; margin: 28px auto 0; padding: 0 20px;
 }
@@ -214,6 +230,19 @@ li { margin-bottom: 6px; }
   background: var(--green-hover); border-color: var(--green-hover); color: var(--on-green);
   box-shadow: 0 8px 24px rgba(61, 218, 129, 0.30);
 }
+.button.button-lg {
+  padding: 13px 26px; font-size: 16px; border-radius: 10px; gap: 10px;
+}
+.store-box {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px;
+  margin: 18px 0 20px; padding: 18px 20px;
+  background: var(--surface); border: 1px solid var(--line-strong);
+  border-radius: 12px;
+}
+.store-box .store-meta {
+  margin: 0; color: var(--muted); font-size: 14.5px;
+}
+.mobile-bar { display: none; }
 .button[aria-disabled="true"] {
   background: transparent; border-color: var(--line); color: var(--muted);
   cursor: default; box-shadow: none;
@@ -529,6 +558,40 @@ td.col-dw .st-note { color: #c5ccd4; }
 }
 
 /* タブレット・スマホ対応 */
+@media (max-width: 1020px) {
+  header.site .wrap { gap: 8px 10px; }
+  header.site .nav-main a { padding: 5px 8px; }
+}
+
+@media (max-width: 960px) {
+  body { padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px)); }
+  header.site .header-cta { display: none; }
+  header.site .nav-main a { padding: 5px 7px; }
+  .mobile-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: rgba(20, 21, 24, 0.96);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid var(--line-strong);
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.42);
+  }
+  .mobile-bar-info {
+    display: flex; flex-direction: column; min-width: 0; line-height: 1.3;
+  }
+  .mobile-bar-title {
+    font-size: 13.5px; font-weight: 700; color: var(--fg);
+  }
+  .mobile-bar-sub {
+    font-size: 12px; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .mobile-bar-btn {
+    padding: 9px 14px; font-size: 13.5px; border-radius: 8px;
+    white-space: nowrap; flex: none;
+  }
+}
+
 @media (max-width: 860px) {
   .compare-hint { display: block; }
   .compare-wrap {
@@ -557,7 +620,7 @@ td.col-dw .st-note { color: #c5ccd4; }
 @media (max-width: 720px) {
   .wrap { padding: 0 16px; }
   header.site { position: static; }
-  header.site .wrap { gap: 8px 12px; }
+  header.site .wrap { gap: 8px 10px; }
   header.site .nav-main {
     order: 3; width: 100%;
     padding-top: 8px; border-top: 1px solid var(--line);
@@ -568,6 +631,8 @@ td.col-dw .st-note { color: #c5ccd4; }
   .hero-inner { padding: 0 16px; }
   .hero-eyebrow { font-size: 12px; padding: 4px 12px; }
   .hero-visual { margin-top: 22px; padding: 0 10px; }
+  .store-box { padding: 16px; }
+  .store-box .button-lg { width: 100%; }
   .cards { grid-template-columns: 1fr; }
   .gallery { grid-template-columns: 1fr; gap: 16px; }
   .gallery figure,
